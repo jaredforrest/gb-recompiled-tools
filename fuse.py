@@ -103,7 +103,7 @@ def runs(text):
                 yield chain
             chain=[]
 
-def emit(chain):
+def emit(chain, probe=None):
     cost=sum(x[3] for x in chain)
     last=chain[-1]
     body='\n        '.join(x[4] for x in chain)
@@ -125,6 +125,16 @@ def emit(chain):
     body=body.replace('break; ', 'break;\n        ')
     load=', '.join('.'+x+'=ctx->'+x for x in active)
     save=' '.join('ctx->'+x+'=r.'+x+';' for x in active)
+    if probe is not None:
+        # No reservation or store. Execute the original instructions afterwards.
+        return f"""
+    do {{
+        if (ctx->wram_bank!=1 || ctx->single_step_mode) break;
+        FuseRegs r={{ {load} }};
+        {body}
+        gb_fuse_hits[{probe}]++;
+    }} while (0);
+    """
     return f"""
     do {{
         if (ctx->wram_bank!=1 || ctx->single_step_mode) break;
@@ -143,22 +153,36 @@ def main():
     parser.add_argument('directory',type=Path)
     parser.add_argument('--counts',type=Path)
     parser.add_argument('--report',type=Path)
-    parser.add_argument('--limit',type=int,default=64)
+    budget=parser.add_mutually_exclusive_group()
+    budget.add_argument('--limit',type=int,default=64)
+    budget.add_argument('--all',action='store_true',help='select every group with a positive score')
     parser.add_argument('--test-header',type=Path)
-    parser.add_argument('--profile',action='store_true')
+    profiling=parser.add_mutually_exclusive_group()
+    profiling.add_argument('--profile',action='store_true')
+    profiling.add_argument('--profile-eligible',action='store_true',
+                           help='count group visits passing memory and register guards')
     args=parser.parse_args()
     paths=sorted(args.directory.glob('cart_funcs_*.c'))
     data={p:p.read_text() for p in paths}
     if not paths or any('gb_fuse_' in s for s in data.values()):
         parser.error('expected fresh cart_funcs sources')
     count=sum(len(list(SITE.finditer(s))) for s in data.values())
-    if args.profile:
+    if args.profile or args.profile_eligible:
         if args.counts or args.test_header or args.report:
             parser.error("profile and fusion require separate fresh trees")
         n=iter(range(count))
+        offset=0
         for p,s in data.items():
-            p.write_text(f'extern unsigned gb_fuse_hits[{count}];\n'+SITE.sub(
-                lambda m:m[0]+f' gb_fuse_hits[{next(n)}]++; ',s))
+            if args.profile_eligible:
+                helpers=header((args.directory/'runtime/src/gbrt.c').read_text())
+                for chain in reversed(list(runs(s))):
+                    pos=chain[0][1]
+                    s=s[:pos]+emit(chain,offset+chain[0][0])+s[pos:]
+                offset+=len(list(SITE.finditer(s)))
+                s=s.replace('#include "cart_internal.h"','#include "cart_internal.h"\n'+helpers,1)
+            else:
+                s=SITE.sub(lambda m:m[0]+f' gb_fuse_hits[{next(n)}]++; ',s)
+            p.write_text(f'extern unsigned gb_fuse_hits[{count}];\n'+s)
         with paths[0].open('a') as out:
             out.write(f"""
 #include <stdio.h>
@@ -180,7 +204,7 @@ __attribute__((destructor)) static void gb_fuse_report(void) {{
                 choices.append((score,path,chain))
         offset+=len(list(SITE.finditer(s)))
     choices.sort(key=lambda item:-item[0])
-    selected=choices[:max(0,args.limit)]
+    selected=choices if args.all else choices[:max(0,args.limit)]
     helpers=header((args.directory/'runtime/src/gbrt.c').read_text())
     if args.report:
         sites={p:list(SITE.finditer(s)) for p,s in data.items()}

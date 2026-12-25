@@ -78,3 +78,32 @@ A runtime without that contract should omit the pass. A rejecting adapter can be
 ### Verification
 
 CTest also compiles a synthetic cartridge with fused groups. It checks speculative exits for unchanged state, compares successful arithmetic and memory effects with the interpreter and requires every selected test group to execute. Generated `groups.h` contains those same block bodies in a form that can be tested independently of dispatch. Keep it private. Test real target scheduling in separate full replays with varied slice lengths. Matching CPU tests cannot establish device timing on their own.
+
+## Compact dispatch for flash-constrained targets
+
+Use a fresh pinned generated project. This pass is independent of fusion and needs no new runtime hooks. If also using fusion, apply it after the fusion pass. It expects the generated project basename `cart` and GCC-compatible function aliases. Keep an untouched copy for validation.
+
+~~~sh
+cp -r generated original
+python3 compact.py generated
+python3 dispatch_test.py original generated cc
+~~~
+
+ROM dispatch uses a 256-entry array of 16-bit indices per emitted page. Pages that only dispatch to bank zero use handler indices directly. Other pages point to shared lists of bank and handler pairs. The last bank in each list has its high bit set. Missing addresses and wrong banks keep distinct fallback reasons and the original candidate count. RAM overlays retain their existing switch. Unexpected formats and oversized tables are rejected before updating files.
+
+The pass also turns exact one-call wrappers into aliases of their shared body. This preserves callable entry points but merges function addresses. Use `--keep-wrappers` on platforms without GCC aliases or when distinct wrapper identities matter. Count linked bytes from the final image or sections, since summing symbol sizes double-counts aliases. Target speed can depend on flash cache behavior.
+
+The differential dispatcher test compiles both C dispatch implementations against recording stubs and compares body identity and fallback metadata. It exercises every offset of every emitted page, one out-of-page address and banks 0 through 511 plus two high invalid values. The regular CTest also runs the compiled handlers on a synthetic cartridge. Keep real replay tests for full runtime validation.
+
+## Profile eligible groups
+
+With the same runtime requirements as the fusion section, an optional probe counts only visits that pass the group's register and address guards. It computes temporary register values, performs no writes to guest memory and leaves the original instructions in charge of all timing. A probe does not predict successful event-window reservation. Use a fresh host process with a fixed input replay and compare its guest state against the original.
+
+~~~sh
+python3 fuse.py training/generated --profile-eligible
+# Build and run the host replay in training/ to create counts.bin.
+python3 fuse.py target/generated --counts training/counts.bin --all --report groups.csv
+python3 compact.py target/generated
+~~~
+
+`--all` selects every positive-weight group. Use `--limit N` instead to control code growth. No profile can establish the absence of unobserved code. All original instructions, guards and entry points remain available.

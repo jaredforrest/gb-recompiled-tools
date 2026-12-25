@@ -9,3 +9,5 @@
 !/LICENSE
 !/fuse.py
 !/fusion_test.c
+!/compact.py
+!/dispatch_test.py

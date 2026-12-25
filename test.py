@@ -1,6 +1,7 @@
 """Generate an original four-bank test fixture. No external cartridge needed."""
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,11 @@ for base in (0x150, 0x8200):
         rom[start:join+1] = branch + arm + b"\xc9"
         pcs[start] = pcs[join] = 3
         expected.add(start+len(branch))
+
+# Same PC in two switched banks plus an uncompiled neighboring bank.
+for pos in (0x8700, 0xc700):
+    rom[pos:pos+2]=bytes([0x3c if pos==0x8700 else 0x05,0xc9])
+    pcs[pos:pos+2]=bytes([3,1])
 
 # Independent fusible sequences cover register aliases, stores and OAM guards.
 for index,code in enumerate(("78 81 47 0d 09 77", "7e 23 b6 57", "3c 8f 97 9b b2 e6 19")):
@@ -75,6 +81,14 @@ with tempfile.TemporaryDirectory() as tmp:
     out = Path("generated")
     run(select,"--reachable-only","--use-trace",folder/"entries.txt","--limit","0",
         "cart.gb","-o",out,env=dict(os.environ,S3_PC_MAP=str(folder/"pcs")))
+    if not local:
+        shutil.copytree(out, "original")
+        run(sys.executable,harness.with_name("compact.py"),out)
+        run(sys.executable,harness.with_name("dispatch_test.py"),"original",out,cc)
+        shutil.copytree("original","profile")
+        run(sys.executable,harness.with_name("fuse.py"),"profile","--profile-eligible")
+        for path in Path("profile").glob("cart_funcs_*.c"):
+            run(cc,"-std=gnu11","-fsyntax-only","-Iprofile","-Iprofile/runtime/include",path)
     sources = [out/"runtime/src"/(f+".c") for f in
                "gbrt interpreter ppu audio audio_stats gbrt_data_mod gbrt_hash".split()]
     run(cc,"-std=gnu11","-O2","-ffunction-sections","-fdata-sections","-Igenerated",
