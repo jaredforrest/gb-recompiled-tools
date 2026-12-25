@@ -134,3 +134,19 @@ The loop recognizer targets the pinned emitter's instruction comments and contro
 Only batch **taken** trips strictly within the same proven uninterrupted window as fusion. Account for all clocks, interrupt and debugger conditions, mapper boundaries, memory access timing, OAM corruption cases and device effects. Preserve sequential overlap and invalidate any video caches on writes. Run the exit iteration normally. With no such adapter, omit loops.py. The library deliberately has no permissive fallback.
 
 The independent stops.py pass merges adjacent stop and single-step returns using a 16-bit union in the C runtime. Counters retain the original safepoint. This changes the in-memory context layout. Recompile **all** users of the header together, including tests, and avoid raw binary context dumps across builds. CTest exercises both counter modes and every pair of control bytes. The sole supported input is the pinned C emitter. Recheck the predicates and instruction templates before upgrading it.
+
+## Inline safe execution windows
+
+The optional windows.py pass runs last, after stops.py. It requires a matching scheduler adapter. It is independent of any cartridge, addresses of routines, or input profile.
+
+~~~sh
+python3 windows.py generated
+~~~
+
+Provide a zero-initialized `uint32_t safe_ticks;` member in GBContext and rebuild all users. A nonzero value certifies that execution is in a single compiled CPU dispatch session with plain DMG memory, no debugger, observers, DMA or disqualifying events and the same eligibility rules as fusion. Set it to zero everywhere else. Start a window with both its initial length and remaining ticks equal to the conservative distance to the first possible boundary. Charge elapsed ticks exactly once as initial minus remaining at synchronization. Clear both before ticking devices, before any side effect requiring observation, and before leaving dispatch. The scheduler owns any refresh. Never save, restore or share an open window across contexts.
+
+This pass changes generated fusion reservations to use the remaining clock field directly. Existing runtime calls must consume the same budget. Loads and stores use ordinary WRAM and HRAM only with checked bounds and bank mapping. Pending EI, exact-boundary hits, I/O and unsupported addresses preserve the original timed calls. Local branches can skip alias re-entry after checking PC and bank. Generated entry labels must be valid without any additional prologue, and dispatch tracing and counters must be off in an open window.
+
+The additional `--fixed-bank-zero` flag permits shortcuts for direct transfers and return continuations below 0x4000. Only use it if **every** open window guarantees bank zero there, including after mapper writes, and if ROM dispatch has no overlay or pre-dispatch behavior that would be bypassed. Omit this flag for mappers that can swap the lower ROM window. Only use fresh output of the pinned emitter. Without the matching scheduler integration omit this pass entirely.
+
+The compiled synthetic tests check all 65,536 address values, two WRAM banks, both EI states and budgets from 0 to 19. Real replay validation against the previous scheduler, including short and irregular budgets, is still required.

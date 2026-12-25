@@ -106,3 +106,17 @@ with tempfile.TemporaryDirectory() as tmp:
             *out.glob("cart_dispatch_chunk_*.c"),*sources,
             "-Wl,--gc-sections","-lm","-o","check_fusion")
         run("./check_fusion")
+
+        # An unintegrated target keeps every window closed. Check the complete
+        # transformed synthetic cartridge against ordinary execution again.
+        run(sys.executable,harness.with_name("stops.py"),out)
+        control=out/"runtime/include/gbrt.h"
+        control.write_text(control.read_text().replace(
+            "typedef struct GBContext {", "typedef struct GBContext {\n    uint32_t safe_ticks;", 1))
+        run(sys.executable,harness.with_name("windows.py"),out,"--fixed-bank-zero")
+        run(cc,"-std=gnu11","-O2","-ffunction-sections","-fdata-sections","-Igenerated",
+            "-Igenerated/runtime/include",harness,out/"cart.c",out/"cart_rom.c",
+            *out.glob("cart_funcs_*.c"),*out.glob("cart_dispatch_chunk_*.c"),*sources,
+            "-Wl,--gc-sections","-lm","-o","closed")
+        run("./closed",folder/"arms.csv")
+        run("./closed",folder/"arms.csv","branches")

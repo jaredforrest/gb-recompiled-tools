@@ -59,3 +59,81 @@ int main(void) {
     for opts in ([], ['-DGBRT_ENABLE_PERFORMANCE_COUNTERS']):
         subprocess.run([sys.argv[1],'-O2','-I',inc,unit,'-o',root/'test',*opts],check=True)
         subprocess.run([root/'test'],check=True)
+
+# Compile a mock scheduler and check fast hits against the same original
+# statements at both sides of the exact budget, with EI and bank guards.
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    inc=root/'runtime/include'
+    inc.mkdir(parents=True)
+    (inc/'gbrt.h').write_text('''#include <stdint.h>
+#include <assert.h>
+#define GB_HRAM_BASE 0xff80
+#define GB_WRAMX_BASE 0xd000
+typedef struct {
+    uint32_t safe_ticks;
+    unsigned ime_pending, wram_bank, scalar, access, pc, hl, a;
+    unsigned char wram[8192],hram[127];
+} GBContext;
+static void gb_tick(GBContext *c,unsigned n){ c->scalar+=n; }
+static void gbrt_timed_jump(GBContext *c,unsigned pc,unsigned n){
+    c->scalar+=n;c->pc=pc;
+}
+static unsigned gb_read8(GBContext *c,unsigned addr){
+    c->access=c->scalar;
+    return addr==0xfffe?c->hram[126]:0xab;
+}
+static void gb_write8(GBContext *c,unsigned addr,unsigned value){
+    c->access=c->scalar;
+    if(addr>=0xc000 && addr<0xe000 && c->wram_bank==1)c->wram[addr-0xc000]=value;
+}
+''')
+    (root/'cart_internal.h').write_text('#include "runtime/include/gbrt.h"\n')
+    unit=root/'cart_funcs_0.c'
+    unit.write_text('''#include "cart_internal.h"
+void load(GBContext *ctx) {
+    gb_tick(ctx, 11);
+    ctx->a = gb_read8(ctx, GB_HRAM_BASE + 0x7e);
+    gb_tick(ctx, 1);
+}
+void store(GBContext *ctx) {
+    gb_tick(ctx, 7);
+    gb_write8(ctx, ctx->hl, ctx->a);
+    gb_tick(ctx, 1);
+}
+void io(GBContext *ctx) {
+    gb_tick(ctx, 11);
+    ctx->a = gb_read8(ctx, GB_HRAM_BASE + 0x7f);
+    gb_tick(ctx, 1);
+}
+void jump(GBContext *ctx) {
+    gbrt_timed_jump(ctx, 0x2345, 12);
+}
+int main(void) {
+    for(unsigned n=0;n<20;n++) for(unsigned ei=0;ei<2;ei++) {
+        GBContext c={.safe_ticks=n,.ime_pending=ei};
+        c.hram[126]=99;
+        load(&c);
+        assert(c.a==99 && c.access==((n>12&&!ei)?0:11));
+        assert(n-c.safe_ticks+c.scalar==12);
+        c.safe_ticks=n; c.scalar=0;
+        jump(&c);
+        assert(c.pc==0x2345 && n-c.safe_ticks+c.scalar==12);
+        c.safe_ticks=n; c.scalar=0;
+        io(&c);
+        assert(c.a==0xab && c.access==11 && c.safe_ticks==n);
+        for(unsigned a=0;a<65536;a++) for(unsigned b=1;b<=2;b++) {
+            c.safe_ticks=n;c.scalar=c.access=0;c.hl=a;c.wram_bank=b;
+            store(&c);
+            unsigned direct=a>=0xc000 && a<0xe000 && b==1;
+            assert(c.access==((direct && n>8 && !ei)?0:7));
+            assert(n-c.safe_ticks+c.scalar==8);
+            if(direct) {assert(c.wram[a-0xc000]==0xab); c.wram[a-0xc000]=0;}
+        }
+    }
+}
+''')
+    script=Path(__file__).with_name('windows.py')
+    subprocess.run([sys.executable,script,root],check=True)
+    subprocess.run([sys.argv[1],'-O2',unit,'-o',root/'test'],check=True)
+    subprocess.run([root/'test'],check=True)
