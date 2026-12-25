@@ -1,0 +1,9 @@
+*
+!/.gitignore
+!/README.md
+!/CMakeLists.txt
+!/scan.cpp
+!/test.c
+!/test.py
+!/filter.patch
+!/LICENSE

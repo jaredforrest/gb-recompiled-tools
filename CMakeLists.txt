@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.20)
+project(gb_recompiled_tools LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 11)
+set(GB_SOURCE "" CACHE PATH "Local checkout of arcanite24/gb-recompiled")
+if(NOT EXISTS "${GB_SOURCE}/recompiler/CMakeLists.txt")
+    message(FATAL_ERROR "Pass -DGB_SOURCE=/path/to/gb-recompiled")
+endif()
+add_subdirectory("${GB_SOURCE}/recompiler" compiler EXCLUDE_FROM_ALL)
+add_executable(gbscan scan.cpp)
+target_link_libraries(gbscan PRIVATE gbrecomp_core)
+target_compile_options(gbscan PRIVATE -Wall -Wextra -Wpedantic)
+enable_testing()
+find_program(PATCH patch REQUIRED)
+add_custom_command(OUTPUT filtered.cpp
+    COMMAND "${PATCH}" --batch -o "${CMAKE_CURRENT_BINARY_DIR}/filtered.cpp"
+        "${GB_SOURCE}/recompiler/src/analyzer.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/filter.patch"
+    DEPENDS filter.patch "${GB_SOURCE}/recompiler/src/analyzer.cpp" VERBATIM)
+add_executable(gbselect "${GB_SOURCE}/recompiler/src/main.cpp" filtered.cpp)
+target_link_libraries(gbselect PRIVATE gbrecomp_core)
+target_compile_definitions(gbselect PRIVATE
+    GBRECOMP_DEFAULT_RUNTIME_DIR="${GB_SOURCE}/runtime" GBRECOMP_VERSION="generic")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME differential COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test.py"
+         "$<TARGET_FILE:gbscan>" "$<TARGET_FILE:gbselect>" "${CMAKE_C_COMPILER}")
