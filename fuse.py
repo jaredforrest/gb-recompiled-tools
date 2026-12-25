@@ -124,7 +124,16 @@ def emit(chain, probe=None):
     active=[x for x in FIELDS if x in regs or (len(x)==2 and regs.intersection(x))]
     body=body.replace('break; ', 'break;\n        ')
     load=', '.join('.'+x+'=ctx->'+x for x in active)
-    save=' '.join('ctx->'+x+'=r.'+x+';' for x in active)
+    # Preserve byte aliases while writing back only changed register pairs.
+    writes=set(re.findall(r'r\.(\w+)\s*(?:=(?!=)|\+\+|--)',body))
+    if 'fr_' in body:
+        writes.update(('f_z','f_n','f_h','f_c'))
+    if re.search(r'fr_(add8|adc8|sub8|sbc8|or8|xor8|and8)',body):
+        writes.add('a')
+    if 'fr_add16' in body:
+        writes.add('hl')
+    dirty=[x for x in active if x in writes or (len(x)==2 and writes.intersection(x))]
+    save=' '.join('ctx->'+x+'=r.'+x+';' for x in dirty)
     if probe is not None:
         # No reservation or store. Execute the original instructions afterwards.
         return f"""
@@ -135,12 +144,17 @@ def emit(chain, probe=None):
         gb_fuse_hits[{probe}]++;
     }} while (0);
     """
+    # Where no dynamic check can fail, reserve first to keep computed
+    # temporaries out of the call's live set. The adapter only books time.
+    reserve=f'if (!gb_fuse_reserve(ctx,{cost})) break;'
+    early='break;' not in body
     return f"""
     do {{
         if (ctx->wram_bank!=1 || ctx->single_step_mode) break;
+        {reserve if early else ''}
         FuseRegs r={{ {load} }};
         {body}
-        if (!gb_fuse_reserve(ctx,{cost})) break;
+        {'' if early else reserve}
         {store}
         {save}
         ctx->pc={last[2]};

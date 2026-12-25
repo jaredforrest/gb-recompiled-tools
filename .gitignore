@@ -11,3 +11,6 @@
 !/fusion_test.c
 !/compact.py
 !/dispatch_test.py
+!/loops.py
+!/stops.py
+!/passes_test.py

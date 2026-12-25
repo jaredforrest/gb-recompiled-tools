@@ -107,3 +107,30 @@ python3 compact.py target/generated
 ~~~
 
 `--all` selects every positive-weight group. Use `--limit N` instead to control code growth. No profile can establish the absence of unobserved code. All original instructions, guards and entry points remain available.
+
+## Optional bounded loops and paired return checks
+
+Run these passes on fresh pinned output in this order. Use a private copy of the generated runtime.
+
+~~~sh
+python3 fuse.py generated --counts training/counts.bin --limit 1024
+python3 loops.py generated
+python3 compact.py generated
+python3 stops.py generated
+~~~
+
+The fusion pass writes back only altered register pairs and flags. For groups with no speculative exits it books time before computing results. The reservation function must preserve CPU registers, memory, banks and device state except for its internal cycle accounting.
+
+The loop recognizer targets the pinned emitter's instruction comments and control flow. Use unmodified generated bodies, with only the preceding fusion pass. It checks bank, offsets and direct backedge. It is an optional code generator and requires **target implementations** of the following void functions. Every helper can decline by returning immediately. Keep the next original instruction at the entry PC.
+
+| Function | Contract |
+|---|---|
+| gb_loop_copy8(GBContext *) | Copy forward from HL to DE, increment both, decrement C, reproduce DEC flags. Each taken trip costs 40 ticks. |
+| gb_loop_copy16(GBContext *) | Copy forward, increment HL and DE, decrement BC, set A and flags from C OR B. Each taken trip costs 52 ticks. |
+| gb_loop_stride(GBContext *) | Compare A with L. On inequality store B at HL and add DE to HL, keeping exact flags. Each taken trip costs 40 ticks. |
+| gb_loop_poll(GBContext *) | Read LY at the original bus phase, compare with L and repeat while unequal. Each taken trip costs 28 ticks. |
+| gb_loop_repeat(GBContext *, unsigned period) | After the first reservation, account for additional whole periods of a store-free loop only when the generated guard proves a fixed point. Leave the original final branch to execute. |
+
+Only batch **taken** trips strictly within the same proven uninterrupted window as fusion. Account for all clocks, interrupt and debugger conditions, mapper boundaries, memory access timing, OAM corruption cases and device effects. Preserve sequential overlap and invalidate any video caches on writes. Run the exit iteration normally. With no such adapter, omit loops.py. The library deliberately has no permissive fallback.
+
+The independent stops.py pass merges adjacent stop and single-step returns using a 16-bit union in the C runtime. Counters retain the original safepoint. This changes the in-memory context layout. Recompile **all** users of the header together, including tests, and avoid raw binary context dumps across builds. CTest exercises both counter modes and every pair of control bytes. The sole supported input is the pinned C emitter. Recheck the predicates and instruction templates before upgrading it.

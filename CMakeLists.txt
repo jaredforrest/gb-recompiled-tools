@@ -24,3 +24,4 @@ target_compile_definitions(gbselect PRIVATE
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME differential COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test.py"
          "$<TARGET_FILE:gbscan>" "$<TARGET_FILE:gbselect>" "${CMAKE_C_COMPILER}")
+add_test(NAME passes COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/passes_test.py" "${CMAKE_C_COMPILER}")
