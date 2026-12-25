@@ -52,3 +52,29 @@ The two engines share the device runtime. A match cannot rule out shared device 
 ## Local data
 
 Only the listed source files are allowed by .gitignore. Keep cartridges, captures, reports, generated C and firmware local. Generated artifacts may embed the entire input. The MIT license includes the upstream attribution for the analyzer patch.
+
+## Fuse generated instructions
+
+`fuse.py` is an optional build-time pass for a **little-endian DMG runtime with a verified event window**. It recognizes the generated C format at the pinned revision. It has no cartridge addresses, symbols or object code. It leaves the original code and interior dispatch labels intact. Use two fresh copies of the same generated cart project.
+
+~~~sh
+python3 fuse.py training/generated --profile
+# Compile and run your deterministic host replay from training/.
+# Normal process exit writes training/counts.bin.
+python3 fuse.py target/generated --counts training/counts.bin --limit 64 \
+  --report groups.csv --test-header groups.h
+~~~
+
+The profile counts generated instruction visits. Keep identical input sources and a fixed replay. The count vector uses physical file order, lexicographic filenames and little-endian 32-bit counters. Only its length is validated. Without a profile each site has unit weight. The score is visits to the first instruction times the number of interior instruction boundaries. Ties keep source order. The limit is a group count. Always check the linked image against the target partition.
+
+Each group has two to ten straight-line instructions. The pass recognizes a restricted set of register transfers, arithmetic, pair increments and decrements, WRAM access and fixed HRAM access. It lifts inline arithmetic from the runtime. It uses local register pairs with byte aliases and flags, allowing the target compiler to allocate physical registers and remove dead writes. The compiler can still spill locals. The pass excludes branches, unknown code and I/O, guards OAM-sensitive pair operations and ends a group at the first store.
+
+### Runtime contract
+
+Supply `int gb_fuse_reserve(GBContext *ctx, unsigned ticks)` from the target runtime. No always-true implementation is safe. Reject by returning zero without changing state if a whole group cannot be executed before the next observable boundary. A successful call must account for the exact ticks once, with device debt committed before any observer. The fast path commits its final store, register state and PC after the call. The adapter must leave registers and memory untouched. It must reject unsupported machine models, tracing, debugging, callbacks, modifications, active DMA, possible interrupts, pending EI, device events, frame boundaries and exhausted scheduler budgets. The runtime must have ordinary, stable WRAM and HRAM backing arrays on a single guest task. The pass may speculatively read these arrays before reservation.
+
+A runtime without that contract should omit the pass. A rejecting adapter can be used to check ordinary fallback. For the host differential test only, `fusion_test.c` supplies a mock reservation and compares individual groups with upstream interpreter execution. Never link the mock into firmware.
+
+### Verification
+
+CTest also compiles a synthetic cartridge with fused groups. It checks speculative exits for unchanged state, compares successful arithmetic and memory effects with the interpreter and requires every selected test group to execute. Generated `groups.h` contains those same block bodies in a form that can be tested independently of dispatch. Keep it private. Test real target scheduling in separate full replays with varied slice lengths. Matching CPU tests cannot establish device timing on their own.

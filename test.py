@@ -28,6 +28,18 @@ for base in (0x150, 0x8200):
         pcs[start] = pcs[join] = 3
         expected.add(start+len(branch))
 
+# Independent fusible sequences cover register aliases, stores and OAM guards.
+for index,code in enumerate(("78 81 47 0d 09 77", "7e 23 b6 57", "3c 8f 97 9b b2 e6 19")):
+    start=0x500+index*16
+    pos=start
+    for byte in bytes.fromhex(code+" c9"):
+        rom[pos]=byte
+        pcs[pos]=1
+        pos+=1
+    pcs[start]=3
+    if index==2:
+        pcs[pos-2]=0  # immediate operand
+
 # Reject HALT, a colliding immediate, an indirect jump, an excessive path and a window crossing.
 for i, arm in enumerate((b"\x76", b"\x01", b"\xe9", b"\x77\x00", bytes(9))):
     p = 0x300+16*i
@@ -72,3 +84,11 @@ with tempfile.TemporaryDirectory() as tmp:
     run("./compare",folder/"arms.csv")
     if not local:
         run("./compare",folder/"arms.csv","branches")
+
+        run(sys.executable,harness.with_name("fuse.py"),out,"--test-header","groups.h")
+        run(cc,"-std=gnu11","-O2","-ffunction-sections","-fdata-sections","-Igenerated",
+            "-Igenerated/runtime/include","-I.",harness.with_name("fusion_test.c"),
+            out/"cart.c",out/"cart_rom.c",*out.glob("cart_funcs_*.c"),
+            *out.glob("cart_dispatch_chunk_*.c"),*sources,
+            "-Wl,--gc-sections","-lm","-o","check_fusion")
+        run("./check_fusion")

@@ -7,3 +7,5 @@
 !/test.py
 !/filter.patch
 !/LICENSE
+!/fuse.py
+!/fusion_test.c
