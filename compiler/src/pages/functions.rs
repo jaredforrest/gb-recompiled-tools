@@ -7,6 +7,7 @@ use super::*;
 pub enum Mode {
     #[default]
     Standard,
+    Compact,
     Outline,
     Split,
     Link,
@@ -17,6 +18,7 @@ impl std::str::FromStr for Mode {
     fn from_str(name: &str) -> Result<Self, String> {
         match name {
             "standard" => Ok(Self::Standard),
+            "compact" => Ok(Self::Compact),
             "outline" => Ok(Self::Outline),
             "split" => Ok(Self::Split),
             "link" => Ok(Self::Link),
@@ -173,6 +175,19 @@ impl Layout {
 #[inline(never)] unsafe fn cold_store(ctx:*mut GBContext,a:u16,value:u8,n:u8){store(ctx,a,value,n)}
 "#,
         );
+        if self.mode == Mode::Compact {
+            template.push_str(r#"
+#[inline(never)] unsafe fn cold_call(ctx:*mut GBContext,to:u16,next:u16){gbrt_timed_call(ctx,to,next)}
+#[inline(never)] unsafe fn cold_ret(ctx:*mut GBContext){gbrt_timed_ret(ctx)}
+#[inline(never)] unsafe fn cold_ret_cc(ctx:*mut GBContext){gbrt_timed_ret_cc(ctx)}
+"#);
+            // Keep shared bus paths near the timed CPU helpers. Code and
+            // constants are independent of the cartridge and training route.
+            template = template.replace(
+                "#[inline(never)] unsafe fn cold_",
+                "#[cfg_attr(target_arch=\"xtensa\",link_section=\".iram1\")] #[inline(never)] unsafe fn cold_",
+            );
+        }
         // Code copied to HRAM is mutable. Only use the decoded source
         // after checking the live bytes, and retain normal timed DMA handling.
         for (&pc, &offset) in &self.ram {

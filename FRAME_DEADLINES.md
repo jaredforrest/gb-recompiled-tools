@@ -64,7 +64,7 @@ python3 scripts/test_frames.py
 python3 scripts/deadlines.py private/control.log private/combined.log > private/paired.csv
 ```
 
-The strict target is work below 15,000 microseconds. Exactly 15,000 misses it. A guest deadline miss is a separate comparison against actual elapsed dots. Multi-slice frames accumulate all work since the last completed frame even across LCD-off stretches. The single-slice summary helps distinguish those long intervals. Both measures exclude intentional pacing. Neither measures completed optical panel transitions. Pairing checks all guest slice durations and frame flags. It cannot check guest registers or pixels from the board trace alone. Repeat the scalar probe on both routes to compare packed pixels and the simulator checkpoints.
+The target is work at or below 15,000 microseconds. Use `--strict` to reproduce the earlier exclusive cutoff. Use `--require-all` to return a failure if even one completed frame exceeds the selected limit. The CSV is written before that failure. A guest deadline miss is a separate comparison against actual elapsed dots. Multi-slice frames accumulate all work since the last completed frame even across LCD-off stretches. The single-slice summary helps distinguish those long intervals. Both measures exclude intentional pacing. Neither measures completed optical panel transitions. Pairing checks all guest slice durations and frame flags. It cannot check guest registers or pixels from the board trace alone. Repeat the scalar probe on both routes to compare packed pixels and the simulator checkpoints.
 
 For a host workload breakdown, set FRAME_TRACE=1 as above and pass
 `--probe private/main.probe` to scripts/deadlines.py. A P record counts ROM fetches
@@ -73,3 +73,31 @@ completed frames. Helpers can bypass the hook. These counts describe guest
 workload and cannot measure instruction cache misses directly. The comparison
 checks the probe's window, guest ticks and frame flag at every slice before
 joining the extra columns.
+
+## Compact lowering
+
+The compact compiler uses shared, non-inlined timing and memory helpers for scalar edges and shared guarded stack helpers for CALL and RET. Whole-run reservations and native loops remain in place. No cartridge addresses, per-frame exceptions, instruction timing adjustments or clock changes are part of this mode. The default stays standard for comparisons.
+
+Rebuild from the ROM and symbols after following README.md. Use new private directories and the same inputs and drivers for both runs. Keep the clock at 40 MHz. These commands build only.
+
+```bash
+set -eu
+umask 077
+export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
+export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
+for mode in standard compact; do
+  mkdir "private/$mode"
+  game="private/$mode/game"
+  FUNCTION_MODE=$mode bash scripts/standalone "$ROM" "$SYMS" "$game" compiler/tests/data/main.inc
+  REPLAY_ROWS=compiler/tests/data/main.inc bash scripts/firmware "$ROM" "$game" "private/$mode/board" board
+  for route in main alternate; do
+    REPLAY_ROWS="compiler/tests/data/$route.inc" bash scripts/run "$ROM" "$game" "private/$mode/$route"
+  done
+  bash scripts/check-replay "$ROM" "private/$mode"
+done
+FRAME_TRACE=1 bash scripts/scalar-replay "$ROM" compiler/tests/data/main.inc >private/main.probe
+python3 scripts/deadlines.py private/standard.log private/compact.log \
+  --probe private/main.probe --require-all >private/paired.csv
+```
+
+The final command requires two separate measured board logs. The QEMU logs produced by scripts/run cannot substitute for these. Inspect both complete serial recordings and validate their CRCs before interpreting the comparison. A nonzero exit alone does not establish a performance miss. Look for the explicit miss count and completed CSV. Invalid inputs also fail.

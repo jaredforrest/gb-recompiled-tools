@@ -2,7 +2,7 @@ import struct
 import unittest
 import zlib
 
-from deadlines import compare
+from deadlines import compare, violations
 from frames import board, frames, simulated
 
 
@@ -39,10 +39,19 @@ class Deadlines(unittest.TestCase):
             return ('core_khz=40000\ncore_khz=39998\n'
                     f'row=1 slices=1 cycles={ticks} frames=1 late=0 peak_us={cost}\n'
                     f'TRACE 0 {raw.hex()}\ntrace_crc={zlib.crc32(raw):08x} count=1\n')
-        self.assertEqual(compare(trace(15000), trace(14999))[0]['status'], 'recovered')
-        self.assertEqual(compare(trace(14999), trace(15000))[0]['status'], 'lost')
+        self.assertEqual(compare(trace(15000), trace(14999), strict=True)[0]['status'], 'recovered')
+        self.assertEqual(compare(trace(14999), trace(15000), strict=True)[0]['status'], 'lost')
+        self.assertEqual(compare(trace(15000), trace(15000))[0]['status'], 'held')
+        self.assertEqual(compare(trace(15001), trace(15000))[0]['status'], 'recovered')
+        self.assertEqual(compare(trace(15000), trace(15001))[0]['status'], 'lost')
         with self.assertRaises(ValueError):
             compare(trace(15000), trace(14999, 70228))
+
+    def test_every_frame_gate(self):
+        data = [dict(after_us=w) for w in (14999, 15000, 15001, 44000)]
+        self.assertFalse(violations(data[:2], 15000))
+        self.assertEqual(violations(data, 15000), data[3:1:-1])
+        self.assertEqual(violations(data, 15000, strict=True), data[3:0:-1])
 
     def test_probe(self):
         row = 'R 1 70224 738 1234 state=aa mono=bb\n'

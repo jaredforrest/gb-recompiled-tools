@@ -42,6 +42,7 @@ fn linked_call_and_banked_entry() {
     assert!("unknown".parse::<Mode>().is_err());
     for mode in [
         Mode::Standard,
+        Mode::Compact,
         Mode::Outline,
         Mode::Split,
         Mode::Link,

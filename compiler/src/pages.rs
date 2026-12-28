@@ -171,7 +171,7 @@ fn end_check(i: Instruction) -> String {
     }
     guard
 }
-fn scalar(i: Instruction) -> String {
+fn scalar(i: Instruction, compact: bool) -> String {
     let op = i.op;
     let hl = PAIR[2];
     let a = REG[7];
@@ -180,6 +180,14 @@ fn scalar(i: Instruction) -> String {
     let dst = REG[usize::from((op >> 3) & 7)];
     let pair = PAIR[usize::from((op >> 4) & 3)];
     let raw = match op {
+        // Each shared stack routine already has the same guarded WRAM
+        // operation. Keep scalar bus order on crossings and opaque mappings.
+        0xcd if compact => format!("cold_call(ctx,{},{next});",i.value),
+        0xc9 if compact => String::from("cold_ret(ctx);"),
+        0xc0 | 0xc8 | 0xd0 | 0xd8 if compact => {
+            let cond = COND[usize::from(op >> 3 & 3)];
+            format!("if {cond}{{cold_ret_cc(ctx);return 1;}}jump(ctx,{next},8);")
+        }
         0xc0 | 0xc8 | 0xd0 | 0xd8 => {
             let cond = COND[usize::from(op >> 3 & 3)];
             format!("if {cond}{{if (*ctx).sp.wrapping_sub(0xc000)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,20){{(*ctx).pc=stack_load(ctx);}}else{{gbrt_timed_ret_cc(ctx);}}return 1;}}jump(ctx,{next},8);")
@@ -207,6 +215,7 @@ fn scalar(i: Instruction) -> String {
 // closes the run. If even one instruction might cross the event window,
 // preserve the scalar instruction boundaries for the entire group.
 fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
+    let compact = layout.is_some_and(|l| l.mode == Mode::Compact);
     let mut index = 0;
     while index < run.len() {
         let start = index;
@@ -244,7 +253,7 @@ fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
             }
         }
         if start == index {
-            out.push_str(&scalar(run[index]));
+            out.push_str(&scalar(run[index], compact));
             index += 1;
         } else if index == start + 1
             && !matches!(
@@ -252,7 +261,7 @@ fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
                 0xf0 | 0xfa | 0xe0 | 0xea | 0xc1 | 0xd1 | 0xe1 | 0xf1 | 0xc5 | 0xd5 | 0xe5 | 0xf5
             )
         {
-            out.push_str(&scalar(run[start]));
+            out.push_str(&scalar(run[start], compact));
         } else {
             let mut guard = String::new();
             if layout.is_some() {
@@ -286,7 +295,7 @@ fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
                 out.push_str("#[cold] #[inline(never)] unsafe fn slow(ctx:*mut GBContext)->bool{");
             }
             for &i in &run[start..index] {
-                let op = scalar(i);
+                let op = scalar(i, compact);
                 if outline {
                     out.push_str(&op.replace("return 1;", "return true;"))
                 } else {
@@ -670,7 +679,7 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
             if split && !cold {
                 hot.push(pc);
             }
-            if cold {
+            if cold || mode == Mode::Compact {
                 src.push_str("use self::{cold_advance as advance,cold_jump as jump,cold_load as load,cold_store as store};");
             }
             if layout.is_some() {
