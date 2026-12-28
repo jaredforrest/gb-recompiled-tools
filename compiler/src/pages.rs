@@ -534,6 +534,35 @@ fn keep_boundary(from: Site, to: Site, weights: Option<&BTreeMap<Site, u64>>) ->
     !matches!((w.get(&from),w.get(&to)),(Some(a),Some(b)) if a==b && *a!=0)
 }
 
+// Approximate function size by instruction count plus an entry/exit
+// allowance. Bound both individual bodies and the total shared SRAM cost.
+// Tie-breaking by key makes placement reproducible across host machines.
+fn resident_bodies(
+    pages: &BTreeMap<u32, Vec<Instruction>>,
+    weights: &BTreeMap<Site, u64>,
+) -> BTreeSet<u32> {
+    let mut ranked = Vec::new();
+    for (&key, ops) in pages {
+        let cost = ops.len() + 8;
+        if cost <= 64 {
+            let hits: u128 = ops.iter().map(|op| u128::from(*weights.get(&op.site).unwrap_or(&0))).sum();
+            if hits > 0 {
+                ranked.push((std::cmp::Reverse(hits * 1024 / cost as u128), key, cost));
+            }
+        }
+    }
+    ranked.sort_unstable();
+    let mut budget = 146;
+    let mut selected = BTreeSet::new();
+    for (_, key, cost) in ranked {
+        if cost <= budget {
+            selected.insert(key);
+            budget -= cost;
+        }
+    }
+    selected
+}
+
 fn emit_pages(
     rom: &[u8],
     graph: &Graph,
@@ -626,8 +655,15 @@ fn emit_pages(
     let mut src = String::new();
     let mode = layout.map_or(Mode::Standard, |l| l.mode);
     let mut entries = BTreeMap::<u32, Vec<Instruction>>::new();
+    let resident = weights
+        .filter(|_| mode == Mode::Resident)
+        .map(|w| resident_bodies(&pages, w))
+        .unwrap_or_default();
     for (key, ops) in pages {
         let fun = name(key);
+        if resident.contains(&key) {
+            src.push_str(r#"#[cfg_attr(all(target_arch="xtensa",hot_iram),link_section=".iram1")]"#);
+        }
         if mode == Mode::Leaf
             && ops.len() == 2
             && ops.iter().all(|i| {

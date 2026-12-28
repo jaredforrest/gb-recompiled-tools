@@ -441,6 +441,7 @@ unsafe extern "C" fn gbrt_write8_impl(
             );
             return;
         }
+        super::ppu::invalidate_objects();
         *(*ctx).oam.offset((i32::from(addr) - 0xfe00) as isize) = value;
         gbrt_log_oam_write(
             ctx,

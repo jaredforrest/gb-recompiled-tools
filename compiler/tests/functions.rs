@@ -90,6 +90,9 @@ fn check_mode(mode: Mode) {
     )
     .unwrap();
     assert_eq!(n, 63);
+    assert_eq!(code.contains("static ENTRIES:&[[Option<F>;128]]"), mode == Mode::Resident);
+    assert_eq!(code.contains("static BODIES:"), mode != Mode::Resident);
+    assert_eq!(code.contains("hot_iram),link_section=\".iram1\")]#[no_mangle] #[inline(never)] unsafe extern \"C\" fn body_"), mode == Mode::Resident);
     assert_eq!(asm.contains(".global body_0040"), mode == Mode::Leaf);
     assert_eq!(code.contains("fn rare("), mode == Mode::Split);
     assert_eq!(code.contains("fn slow("), mode == Mode::Outline);

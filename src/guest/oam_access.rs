@@ -115,6 +115,7 @@ unsafe extern "C" fn gbrt_trigger_oam_bug_write(ctx: *mut GBContext, address: u1
     if !row_valid {
         return;
     }
+    super::ppu::invalidate_objects();
     let current: u16 = gbrt_load_oam_word((*ctx).oam, row) as u16;
     let previous_first: u16 = gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(8)) as u16;
     let previous_third: u16 = gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(4)) as u16;
@@ -227,6 +228,7 @@ unsafe extern "C" fn gbrt_trigger_oam_bug_read(ctx: *mut GBContext, address: u16
     if !row_valid {
         return;
     }
+    super::ppu::invalidate_objects();
     if row & 0x18 == 0x10 {
         gbrt_store_oam_word(
             (*ctx).oam,

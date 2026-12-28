@@ -1,5 +1,7 @@
 # Standalone Rust recompiler for InkBoy
 
+See [the 40 MHz cache and dispatch experiment](CACHE15.md) for measured frame deadlines, sprite reuse and reproduction instructions.
+
 See [the DMG hardware report](HARDWARE_TESTS.md) for the latest sound, DMA, display and interrupt results and how to reproduce the 40 MHz checks.
 
 See [the accuracy guide](ACCURACY.md) for DMG corrections, independent tests and replay validation.

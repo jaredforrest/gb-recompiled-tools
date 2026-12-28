@@ -239,8 +239,17 @@ unsafe extern "C" fn board_script(mask: u8) -> u8 {
     assert_eq!(esp_clk_cpu_freq(), 40_000_000);
     mask
 }
+// ESP32-S3 EXTMEM_IBUS_ACS_MISS_CNT and EXTMEM_IBUS_ACS_CNT.
+// Both cores share these counters. Never clear them or change cache policy.
+static mut START_BUS: (u32, u32) = (0, 0);
+unsafe fn instruction_bus() -> (u32, u32) {
+    let misses = (0x600c_40c8 as *const u32).read_volatile();
+    let accesses = (0x600c_40cc as *const u32).read_volatile();
+    (misses, accesses)
+}
 #[no_mangle]
 unsafe extern "C" fn board_begin(_: u32) -> u32 {
+    START_BUS = instruction_bus();
     board_cycles()
 }
 #[no_mangle]
@@ -256,7 +265,10 @@ unsafe extern "C" fn board_report(
     _: u32,
     ticks: u32,
 ) {
-    printf(b"row=%u slices=%u cycles=%llu elapsed_us=%lld frames=%u late=%u peak_us=%u ticks=%u updates=%u free_min=%u\n\0".as_ptr().cast(),row,end,s.cycles,s.elapsed,s.frames,s.late,s.peak,ticks,UPDATES.load(Relaxed),esp_get_minimum_free_heap_size());
+    let (misses, accesses) = instruction_bus();
+    let misses = misses.wrapping_sub(START_BUS.0);
+    let accesses = accesses.wrapping_sub(START_BUS.1);
+    printf(b"row=%u slices=%u cycles=%llu elapsed_us=%lld frames=%u late=%u peak_us=%u ticks=%u updates=%u free_min=%u imiss=%u ibus=%u\n\0".as_ptr().cast(),row,end,s.cycles,s.elapsed,s.frames,s.late,s.peak,ticks,UPDATES.load(Relaxed),esp_get_minimum_free_heap_size(),misses,accesses);
 }
 unsafe fn execute(ctx: *mut GBContext) {
     assert_eq!(gpio_set_level(17, 1), 0);

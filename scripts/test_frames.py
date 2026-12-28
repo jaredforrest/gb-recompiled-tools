@@ -1,4 +1,5 @@
 import struct
+from cache_windows import windows
 import unittest
 import zlib
 
@@ -24,6 +25,16 @@ class Deadlines(unittest.TestCase):
                'row=1 slices=1 cycles=70224 frames=1 late=1 peak_us=17000\n'
                f'TRACE 0 {raw.hex()}\ntrace_crc={zlib.crc32(raw):08x} count=1\n')
         self.assertEqual(frames(board(log))[0]['band'], 'late')
+        measured = log.replace('peak_us=17000', 'peak_us=17000 imiss=4 ibus=100')
+        slices, counters = windows(measured)
+        self.assertEqual(slices, [(1, 70224, 1)])
+        self.assertEqual(counters[1], dict(misses=4, accesses=100, frames=1,
+                                           over15=1, work_us=17000))
+        for bad in ['0', '3']:
+            with self.assertRaises(ValueError):
+                windows(measured.replace('ibus=100', 'ibus=' + bad))
+        with self.assertRaises(ValueError):
+            windows(measured, 2)
         probe = 'P 5000 700\nF 1 70224 1 1024 144\n'
         result = compare(log, log, probe=probe)
         self.assertEqual(result[0]['distinct_sites'], 700)
