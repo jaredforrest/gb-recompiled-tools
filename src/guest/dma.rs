@@ -227,6 +227,7 @@ unsafe extern "C" fn gb_dma_advance_active(ctx: *mut GBContext, mut cycles: u32)
         let remain = left.saturating_sub(cycles);
         let end = 160 - (remain.saturating_sub(tail) + 3) / 4;
         if end > pos {
+            super::ppu::invalidate_objects();
             let source = (*ctx).wram.add(((page - 0xc0) << 8) as usize);
             // SAFETY: WRAM and OAM are separate allocations. Bank 1 makes
             // these WRAM pages contiguous. The phase check above bounds
@@ -257,6 +258,7 @@ unsafe extern "C" fn gb_dma_advance_active(ctx: *mut GBContext, mut cycles: u32)
             let src_addr =
                 u16::from((*ctx).dma.active_source_high) << 8 | u16::from((*ctx).dma.progress);
             let byte = gb_direct_read_oam_dma_source(ctx, src_addr);
+            super::ppu::invalidate_objects();
             *(*ctx).oam.add(usize::from((*ctx).dma.progress)) = byte;
             (*ctx).dma.progress = (*ctx).dma.progress.wrapping_add(1);
         }

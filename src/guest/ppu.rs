@@ -457,6 +457,7 @@ unsafe extern "C" fn ink_refresh() {
 }
 #[no_mangle]
 pub unsafe extern "C" fn track_video(c: *const GBContext) {
+    invalidate_objects();
     ink_refresh();
     tile_band.vram = ::core::ptr::null::<u8>();
     band_owner = if !c.is_null() {
@@ -513,6 +514,7 @@ unsafe extern "C" fn subscribe(id: u32, line: u32) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn s3_invalidate_lines() {
+    invalidate_objects();
     ink_refresh();
     tile_band.vram = ::core::ptr::null::<u8>();
     line_owner = ::core::ptr::null::<GBPPU>();
@@ -1158,17 +1160,38 @@ static mut line_objects: LineObjects = LineObjects {
     height: 0,
     active: false,
 };
+// Only the tracked renderer owns all writes. For external contexts the
+// caller may edit the backing buffer directly, so always compare its bytes.
+static mut indexed_owner: *const GBContext = core::ptr::null();
+
+#[inline(always)]
+pub(super) unsafe fn invalidate_objects() {
+    indexed_owner = core::ptr::null();
+    line_objects.active = false;
+}
+
+#[inline(always)]
+unsafe fn objects_match(c: *const GBContext) -> bool {
+    if indexed_owner == c {
+        return true;
+    }
+    if memcmp((*c).oam.cast(), (&raw const line_objects.oam).cast(), 160) != 0 {
+        return false;
+    }
+    if c == tracked_video {
+        indexed_owner = c;
+    }
+    true
+}
+
 unsafe extern "C" fn index_objects(p: *const GBPPU, c: *const GBContext) {
     let height: u32 = (if (*p).lcdc as i32 & 0x4 != 0 { 16 } else { 8 }) as u32;
     if height == line_objects.height as u32
-        && memcmp(
-            (*c).oam as *const ::core::ffi::c_void,
-            &raw mut line_objects.oam as *mut u8 as *const ::core::ffi::c_void,
-            160,
-        ) == 0
+        && objects_match(c)
     {
         return;
     }
+    indexed_owner = if c == tracked_video { c } else { core::ptr::null() };
     line_objects.height = height as u8;
     memcpy(
         &raw mut line_objects.oam as *mut u8 as *mut ::core::ffi::c_void,
@@ -1205,11 +1228,7 @@ unsafe extern "C" fn ppu_select_line_sprites(ppu: *mut GBPPU, ctx: *const GBCont
     if !line_objects.active
         && (*ctx).config.model == GB_MODEL_DMG
         && line_objects.height as i32 == (*ppu).line_sprite_height as i32
-        && memcmp(
-            (*ctx).oam as *const ::core::ffi::c_void,
-            &raw mut line_objects.oam as *mut u8 as *const ::core::ffi::c_void,
-            160,
-        ) == 0
+        && objects_match(ctx)
     {
         line_objects.active = true;
     }
@@ -3360,8 +3379,68 @@ fn draw_scroll(p: &GBPPU) -> u8 {
 }
 
 #[cfg(test)]
-mod tile_tests {
+pub(crate) mod tile_tests {
     use super::*;
+    // This module is also built in isolation by tests/window.rs. The
+    // runtime test supplies the actual bus, DMA and corruption handlers.
+    pub(crate) fn check_sprite_index(
+        write: unsafe extern "C" fn(*mut GBContext, u16, u8),
+        advance: unsafe extern "C" fn(*mut GBContext, u32),
+        glitches: [unsafe extern "C" fn(*mut GBContext, u16); 2],
+    ) {
+        unsafe {
+            let mut oam = [0u8; 160];
+            let mut ctx: GBContext = core::mem::zeroed();
+            let mut ppu: GBPPU = core::mem::zeroed();
+            ctx.oam = oam.as_mut_ptr();
+            ctx.ppu = (&raw mut ppu).cast();
+            let c = &raw mut ctx;
+            tracked_video = c;
+            invalidate_objects();
+            index_objects(&ppu, c);
+            assert!(indexed_owner == c);
+            write(c, 0xfe00, 16);
+            assert!(indexed_owner.is_null());
+            index_objects(&ppu, c);
+            assert!(line_objects.count[0] == 1 && line_objects.count[8] == 0);
+            ppu.lcdc = 4;
+            index_objects(&ppu, c);
+            assert!(line_objects.count[8] == 1);
+
+            // Force the contiguous and the bytewise DMA path in turn.
+            let mut wram = [0u8; 8192];
+            ctx.wram = wram.as_mut_ptr();
+            for (bank, y) in [(1, 0), (2, 16)] {
+                ctx.wram.write(y);
+                ctx.wram_bank = bank;
+                ctx.dma.active = 1;
+                ctx.dma.active_source_high = 0xc0;
+                ctx.dma.progress = 0;
+                ctx.dma.cycles_remaining = 644;
+                advance(c, 4);
+                assert!(indexed_owner.is_null());
+                index_objects(&ppu, c);
+                assert!(line_objects.count[0] == y / 16);
+            }
+            ctx.dma.active = 0;
+            ppu.lcdc |= 0x80;
+            ppu.mode = PPU_MODE_OAM;
+            for access in glitches {
+                access(c, 0xfe08);
+                assert!(indexed_owner.is_null());
+                index_objects(&ppu, c);
+            }
+            tracked_video = core::ptr::null();
+            invalidate_objects();
+            index_objects(&ppu, c);
+            ctx.oam.write_bytes(0, 160);
+            index_objects(&ppu, c);
+            assert!(line_objects.count[0] == 0);
+            invalidate_objects();
+        }
+    }
+
+
 
     #[test]
     fn aligned_rows_match_unaligned_byte_path() {

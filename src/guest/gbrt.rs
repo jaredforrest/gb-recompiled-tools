@@ -1619,3 +1619,20 @@ pub unsafe extern "C" fn play_slice(ctx: *mut GBContext, buttons: u8) -> u32 {
 #[path = "alu.rs"]
 mod alu;
 use alu::*;
+
+#[cfg(test)]
+mod sprite_tests {
+    #[no_mangle]
+    unsafe extern "C" fn game_audio_submit(_: *const i16, _: usize) {
+        unreachable!()
+    }
+
+    #[test]
+    fn sprite_index_tracks_writes_and_height() {
+        super::super::ppu::tile_tests::check_sprite_index(
+            super::gb_write8,
+            super::gb_dma_advance_active,
+            [super::gbrt_trigger_oam_bug_read, super::gbrt_trigger_oam_bug_write],
+        );
+    }
+}
