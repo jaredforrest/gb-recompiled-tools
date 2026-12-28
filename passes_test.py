@@ -5,7 +5,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from fuse import END
+from fusion import END
 from loops import transform, SHAPES
 from stops import run
 

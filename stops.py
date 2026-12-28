@@ -5,7 +5,7 @@ Run only on a fresh, private copy of the runtime. Rebuild all consumers.
 from pathlib import Path
 import re
 import sys
-from fuse import END
+from fusion import END
 
 
 def pack(source):

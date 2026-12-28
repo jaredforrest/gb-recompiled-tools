@@ -3,7 +3,7 @@ import re
 import sys
 from collections import Counter
 from pathlib import Path
-from fuse import SITE
+from fusion import SITE
 
 # The runtime owns memory, timing, mapper and interrupt eligibility checks.
 # Execute whole taken trips only. Retain all original entry and exit paths.
