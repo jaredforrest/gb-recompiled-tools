@@ -1,9 +1,7 @@
 # Rules and local usage at https://github.com/jaredforrest/code-quality
+# Automatic checks are reported as commit statuses by the local runner.
 name: Shared code quality
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
