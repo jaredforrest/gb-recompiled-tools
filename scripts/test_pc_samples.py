@@ -17,6 +17,7 @@ class Sampling(unittest.TestCase):
         resolve = resolver('42001100 00000008 T body_0042\n42001110 00000010 t gb_read8\n')
         self.assertEqual(category(resolve(0x42001107)), 'compiled')
         self.assertEqual(category(resolve(0x42001110)), 'memory')
+        self.assertEqual(category('memcmp'), 'bulk memory')
         self.assertEqual(category('inkboy::guest::ppu::complete_row'), 'PPU')
         self.assertEqual(resolve(0x42001108), 'unknown')
         self.assertEqual(resolve(0), 'unknown')

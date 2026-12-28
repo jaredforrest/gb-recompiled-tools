@@ -29,6 +29,7 @@ unsafe extern "C" fn s3_leave(c: *mut GBContext) {
         s3_cpu.owner = core::ptr::null_mut();
     }
 }
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe fn s3_window(c: *mut GBContext) -> u32 {
     let p = (*c).ppu.cast::<GBPPU>();
     if p.is_null()

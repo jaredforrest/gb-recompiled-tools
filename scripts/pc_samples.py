@@ -38,19 +38,21 @@ def resolver(nm):
 
 
 def category(name):
+    if name in ('memcmp', 'memcpy', 'memmove', 'memset'):
+        return 'bulk memory'
     if '::ppu::' in name or name.startswith(('ppu_', 's3_invalidate')):
         return 'PPU'
-    if any(key in name for key in ('read8', 'write8', 'bus_', 'cold_load', 'cold_store', 'stack_', 'mbc_', 'dma_')):
+    if any(key in name for key in ('read8', 'write8', 'bus_', 'cold_load', 'cold_store', 'stack_', 'mbc_', 'dma_', 'hl_read_auto', 'hl_write_auto')):
         return 'memory'
     if 'audio' in name or 'ink_sample' in name:
         return 'audio'
-    if any(key in name for key in ('tick', 'timer_', 'gb_sync', 'gb_add_cycles')):
+    if any(key in name for key in ('tick', 'timer_', 's3_window', 'gb_sync', 'gb_add_cycles')):
         return 'timing'
     if name.startswith(('body_', 'native_')):
         return 'compiled'
-    if name.startswith(('gb_', 'gbrt_')) or '::gbrt::cartridge::' in name or 'interpreter' in name:
+    if name == 'extra_rom' or name.startswith(('gb_', 'gbrt_')) or '::gbrt::cartridge::' in name or 'interpreter' in name:
         return 'CPU helpers'
-    if 'pack' in name or name == 'board_present':
+    if 'pack' in name or 'ink_rows' in name or name == 'board_present':
         return 'presentation'
     return 'other'
 
@@ -59,6 +61,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ('baseline', 'capture', 'nm'):
         p.add_argument(arg, type=Path)
+    p.add_argument('--per-frame', type=Path, help='also write category counts per complete frame')
     args = p.parse_args()
     capture = args.capture.read_text()
     run = list(board(capture))
@@ -67,12 +70,25 @@ def main():
     pcs = samples(capture, len(run))
     lookup = resolver(args.nm.read_text())
     counts = Counter()
+    records = []
+    columns = ['compiled', 'CPU helpers', 'memory', 'bulk memory', 'PPU', 'audio',
+               'timing', 'presentation', 'other']
     for f in frames(prior):
+        locations = Counter()
         group = 'late' if f['work_us'] > 15000 else 'pass'
         for row in pcs[f['first_slice']-1:f['last_slice']]:
             for pc in row:
                 name = lookup(pc)
-                counts[group, category(name), name] += 1
+                kind = category(name)
+                counts[group, kind, name] += 1
+                locations[kind] += 1
+        records.append([f['frame'], f['work_us'], locations.total(),
+                        *(locations[key] for key in columns)])
+    if args.per_frame:
+        with args.per_frame.open('w', newline='') as dest:
+            writer = csv.writer(dest)
+            writer.writerow(['frame', 'baseline_us', 'samples', *columns])
+            writer.writerows(records)
     out = csv.writer(sys.stdout)
     out.writerow(('baseline', 'category', 'symbol', 'samples'))
     for key, n in counts.most_common():

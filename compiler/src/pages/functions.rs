@@ -8,6 +8,7 @@ pub enum Mode {
     #[default]
     Standard,
     Compact,
+    Resident,
     Outline,
     Split,
     Link,
@@ -18,6 +19,7 @@ impl std::str::FromStr for Mode {
     fn from_str(name: &str) -> Result<Self, String> {
         match name {
             "standard" => Ok(Self::Standard),
+            "resident" => Ok(Self::Resident),
             "compact" => Ok(Self::Compact),
             "outline" => Ok(Self::Outline),
             "split" => Ok(Self::Split),
@@ -175,7 +177,22 @@ impl Layout {
 #[inline(never)] unsafe fn cold_store(ctx:*mut GBContext,a:u16,value:u8,n:u8){store(ctx,a,value,n)}
 "#,
         );
-        if self.mode == Mode::Compact {
+        if self.mode == Mode::Resident {
+            template.push_str(r#"
+// Keep the one-level nested dispatch guard in a single instruction-RAM copy.
+// A zero bank denotes the fixed window, never a switched mapping test.
+#[inline(never)] unsafe fn cold_nested(ctx:*mut GBContext, callee:unsafe extern "C" fn(*mut GBContext),
+    target_bank:u16, return_bank:u16, next:u16)->bool {
+    let mapped=|bank:u16| bank==0 || u16::from(((*ctx).rom_bank_low&127).max(1)&63)==bank;
+    if NESTED || (*ctx).safe_ticks==0 || !mapped(target_bank) { return false; }
+    NESTED=true;
+    callee(ctx);
+    NESTED=false;
+    (*ctx).pc==next && (*ctx).safe_ticks!=0 && !gb_stop_or_step(ctx) && (*ctx).halted==0 && mapped(return_bank)
+}
+"#);
+        }
+        if matches!(self.mode, Mode::Compact | Mode::Resident) {
             template.push_str(r#"
 #[inline(never)] unsafe fn cold_call(ctx:*mut GBContext,to:u16,next:u16){gbrt_timed_call(ctx,to,next)}
 #[inline(never)] unsafe fn cold_ret(ctx:*mut GBContext){gbrt_timed_ret(ctx)}
@@ -229,8 +246,13 @@ impl Layout {
             ""
         };
         let row_type = if chunks.len() > 65536 { "u32" } else { "u16" };
+        let attr = if self.mode == Mode::Resident {
+            r#"#[cfg_attr(target_arch="xtensa",link_section=".iram1")]"#
+        } else {
+            ""
+        };
         format!(
-            r#"#[no_mangle] pub unsafe extern "C" fn extra_rom(ctx:*mut GBContext,bank:u32,addr:u32)->i32{{
+            r#"{attr}#[no_mangle] pub unsafe extern "C" fn extra_rom(ctx:*mut GBContext,bank:u32,addr:u32)->i32{{
             type F=unsafe extern "C" fn(*mut GBContext);
             static BODIES:&[F]=&[{functions}];
             static ROWS:&[{row_type}]=&{lookup:?};

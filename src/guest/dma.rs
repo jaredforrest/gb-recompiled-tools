@@ -162,6 +162,7 @@ unsafe extern "C" fn gb_oam_dma_bus_for_addr(addr: u16) -> GBDMABus {
     }
     return GB_DMA_BUS_NONE;
 }
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn gb_oam_dma_blocks_cpu_addr(ctx: *const GBContext, addr: u16) -> bool {
     if ctx.is_null() {
         return false;

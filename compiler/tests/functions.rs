@@ -43,6 +43,7 @@ fn linked_call_and_banked_entry() {
     for mode in [
         Mode::Standard,
         Mode::Compact,
+        Mode::Resident,
         Mode::Outline,
         Mode::Split,
         Mode::Link,
@@ -191,4 +192,31 @@ fn main(){unsafe{gbrt::check()}}
             .success();
     fs::remove_dir_all(dir).unwrap();
     assert!(ok);
+}
+
+#[test]
+fn resident_immediate_access_stays_off_io_and_mbc_writes() {
+    for (op, addr, direct) in [
+        (0xfa, 0x7fffu16, true),
+        (0xfa, 0x8000, false),
+        (0xfa, 0xc000, true),
+        (0xea, 0xdfff, true),
+        (0xea, 0x2000, false),
+        (0xea, 0xe000, false),
+        (0xea, 0xff46, false),
+        (0xfa, 0xff44, false),
+    ] {
+        let mut rom = vec![0; 32768];
+        rom[0] = op;
+        rom[1..3].copy_from_slice(&addr.to_le_bytes());
+        let (code, _, _) =
+            generate_with_mode(&rom, "fn 00:0000 0000", "100 00:0000", Mode::Resident).unwrap();
+        let body = code.split("fn body_0000(").nth(1).unwrap();
+        let action = if op == 0xfa { "load" } else { "store" };
+        assert_eq!(
+            body.contains(&format!("{action}(ctx,{addr},")),
+            direct,
+            "{op:x} {addr:x}"
+        );
+    }
 }

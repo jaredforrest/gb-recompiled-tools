@@ -111,6 +111,7 @@ pub unsafe extern "C" fn gbrt_timed_inc16(ctx: *mut GBContext, value: *mut u16) 
     gb_tick(ctx, 4);
 }
 #[no_mangle]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 pub unsafe extern "C" fn gbrt_timed_dec16(ctx: *mut GBContext, value: *mut u16) {
     if *value as i32 >> 8 != 0xfe && s3_take(ctx, 8) as i32 != 0 {
         *value = (*value).wrapping_sub(1);
@@ -123,6 +124,7 @@ pub unsafe extern "C" fn gbrt_timed_dec16(ctx: *mut GBContext, value: *mut u16) 
     gb_tick(ctx, 4);
 }
 #[no_mangle]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 pub unsafe extern "C" fn gbrt_timed_hl_read_auto(ctx: *mut GBContext, delta: i8) -> u8 {
     if ((*ctx).hl.word as i32) < 0x8000 && s3_take(ctx, 8) as i32 != 0 {
         let addr: u16 = (*ctx).hl.word;
@@ -147,6 +149,7 @@ pub unsafe extern "C" fn gbrt_timed_hl_read_auto(ctx: *mut GBContext, delta: i8)
     return value;
 }
 #[no_mangle]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 pub unsafe extern "C" fn gbrt_timed_hl_write_auto(ctx: *mut GBContext, value: u8, delta: i8) {
     let ram: *mut u8 = hot_ram(ctx, (*ctx).hl.word);
     if !ram.is_null() && ((*ctx).hl.word as i32) < 0xe000 && s3_take(ctx, 8) as i32 != 0 {

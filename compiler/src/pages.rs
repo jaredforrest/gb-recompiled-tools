@@ -171,7 +171,8 @@ fn end_check(i: Instruction) -> String {
     }
     guard
 }
-fn scalar(i: Instruction, compact: bool) -> String {
+fn scalar(i: Instruction, mode: Mode) -> String {
+    let compact = matches!(mode, Mode::Compact | Mode::Resident);
     let op = i.op;
     let hl = PAIR[2];
     let a = REG[7];
@@ -192,6 +193,12 @@ fn scalar(i: Instruction, compact: bool) -> String {
             let cond = COND[usize::from(op >> 3 & 3)];
             format!("if {cond}{{if (*ctx).sp.wrapping_sub(0xc000)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,20){{(*ctx).pc=stack_load(ctx);}}else{{gbrt_timed_ret_cc(ctx);}}return 1;}}jump(ctx,{next},8);")
         }
+        // Direct WRAM and ROM have no I/O side effects inside a reserved
+        // interval. The shared helper retains the original timed fallback.
+        0xfa if mode == Mode::Resident && matches!(i.value, 0..=0x7fff | 0xc000..=0xdfff) =>
+            format!("{a}=load(ctx,{},16);(*ctx).pc={next};",i.value),
+        0xea if mode == Mode::Resident && (0xc000..=0xdfff).contains(&i.value) =>
+            format!("store(ctx,{},{a},16);(*ctx).pc={next};",i.value),
         0x0a | 0x1a => format!("{a}=load(ctx,{pair},8);(*ctx).pc={next};"),
         0x02 | 0x12 => format!("store(ctx,{pair},{a},8);(*ctx).pc={next};"),
         0x46 | 0x4e | 0x56 | 0x5e | 0x66 | 0x6e | 0x7e => format!("{dst}=load(ctx,{hl},8);(*ctx).pc={next};"),
@@ -215,7 +222,7 @@ fn scalar(i: Instruction, compact: bool) -> String {
 // closes the run. If even one instruction might cross the event window,
 // preserve the scalar instruction boundaries for the entire group.
 fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
-    let compact = layout.is_some_and(|l| l.mode == Mode::Compact);
+    let mode = layout.map_or(Mode::Standard, |l| l.mode);
     let mut index = 0;
     while index < run.len() {
         let start = index;
@@ -253,7 +260,7 @@ fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
             }
         }
         if start == index {
-            out.push_str(&scalar(run[index], compact));
+            out.push_str(&scalar(run[index], mode));
             index += 1;
         } else if index == start + 1
             && !matches!(
@@ -261,7 +268,7 @@ fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
                 0xf0 | 0xfa | 0xe0 | 0xea | 0xc1 | 0xd1 | 0xe1 | 0xf1 | 0xc5 | 0xd5 | 0xe5 | 0xf5
             )
         {
-            out.push_str(&scalar(run[start], compact));
+            out.push_str(&scalar(run[start], mode));
         } else {
             let mut guard = String::new();
             if layout.is_some() {
@@ -295,7 +302,7 @@ fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
                 out.push_str("#[cold] #[inline(never)] unsafe fn slow(ctx:*mut GBContext)->bool{");
             }
             for &i in &run[start..index] {
-                let op = scalar(i, compact);
+                let op = scalar(i, mode);
                 if outline {
                     out.push_str(&op.replace("return 1;", "return true;"))
                 } else {
@@ -679,7 +686,7 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
             if split && !cold {
                 hot.push(pc);
             }
-            if cold || mode == Mode::Compact {
+            if cold || matches!(mode, Mode::Compact | Mode::Resident) {
                 src.push_str("use self::{cold_advance as advance,cold_jump as jump,cold_load as load,cold_store as store};");
             }
             if layout.is_some() {
@@ -791,7 +798,15 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
                         String::new()
                     };
                     let callee = name(id);
-                    if layout.is_some() {
+                    if mode == Mode::Resident {
+                        writeln!(
+                            src,
+                            "if !cold_nested(ctx,{callee},{bank},{},{}){{return;}}",
+                            last.site.bank,
+                            last.next()
+                        )
+                        .unwrap();
+                    } else if layout.is_some() {
                         let pending = if mode == Mode::Leaf {
                             "(*ctx).ime_pending==0 && "
                         } else {

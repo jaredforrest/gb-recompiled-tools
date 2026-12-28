@@ -542,7 +542,9 @@ unsafe extern "C" fn source_words(
         (x & 7).wrapping_add(pixels).wrapping_add(7) >> 3
     };
     map = map.wrapping_sub(0x8000).wrapping_add((y & 248) << 2);
-    if n == 21 && !band_owner.is_null() && band_owner == v && line < 144 {
+    if n == 21 && !band_owner.is_null() && band_owner == v && line < 144
+        && v.cast::<u16>().is_aligned()
+    {
         let column: u32 = x >> 3 & 31;
         let tile_mode: u32 = (lcdc as i32 & 0x10 != 0) as i32 as u32;
         let key: u32 = map << 11 | tile_mode << 10 | (line >> 3) << 5 | column;
@@ -568,13 +570,13 @@ unsafe extern "C" fn source_words(
             tile_band.key = key;
             tile_band.vram = v;
         }
-        let row: u32 = (y & 7).wrapping_mul(2);
-        let mut i_0: u32 = 0;
-        while i_0 < 21 {
-            let tile_row: *const u8 = tile_band.tile[i_0 as usize].offset(row as isize);
-            *dst.offset(i_0 as isize) =
-                (*tile_row.add(0) as i32 | (*tile_row.add(1) as i32) << 8) as u16;
-            i_0 = i_0.wrapping_add(1);
+        // VRAM tiles start at multiples of 16. Each row is two
+        // consecutive bitplanes, so one aligned load preserves both.
+        // Unaligned guest buffers use the byte path below.
+        let row = (y & 7) as usize;
+        for i in 0..21 {
+            let planes = tile_band.tile[i].cast::<u16>().add(row).read();
+            dst.add(i).write(u16::from_le(planes));
         }
         return n;
     }
@@ -3355,4 +3357,39 @@ unsafe fn same_objects(p: *const GBPPU, c: *const GBContext, k: *const LineKey) 
 #[inline]
 fn draw_scroll(p: &GBPPU) -> u8 {
     (p.scx & !7) | (p.latched_scx & 7)
+}
+
+#[cfg(test)]
+mod tile_tests {
+    use super::*;
+
+    #[test]
+    fn aligned_rows_match_unaligned_byte_path() {
+        // The only PPU user in this unit-test binary. Use identical VRAM
+        // bytes at opposite alignments, including signed tiles and map wrap.
+        let mut storage = [0u16; 8193];
+        let base = storage.as_mut_ptr().cast::<u8>();
+        unsafe {
+            for offset in [0, 8193] {
+                for i in 0..8192 {
+                    base.add(offset + i).write((i * 137 + i / 17) as u8);
+                }
+            }
+            band_owner = base;
+            tile_band.vram = core::ptr::null();
+            for lcdc in [0, 16] {
+                for x in [0, 91, 248, 255] {
+                    for y in 0..256 {
+                        let mut a = [0u16; 21];
+                        let mut b = a;
+                        source_words(a.as_mut_ptr(), base, lcdc, 0x9800, x, y, 160, y % 144);
+                        source_words(b.as_mut_ptr(), base.add(8193), lcdc, 0x9800, x, y, 160, y % 144);
+                        assert_eq!(a, b);
+                    }
+                }
+            }
+            band_owner = core::ptr::null();
+            tile_band.vram = core::ptr::null();
+        }
+    }
 }
