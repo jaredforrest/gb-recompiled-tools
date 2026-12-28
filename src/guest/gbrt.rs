@@ -1351,7 +1351,10 @@ static mut local_ppu: GBPPU = GBPPU {
     window_rendered_line: false,
     window_pixel_x: 0,
     _align_pixels: [],
+    #[cfg(not(raster))]
     framebuffer: [0; 23040],
+    #[cfg(raster)]
+    framebuffer: core::cell::UnsafeCell::new([0; 23040]),
     bg_palette_ram: [0; 64],
     obj_palette_ram: [0; 64],
     frame_ready: false,
@@ -1613,7 +1616,10 @@ pub unsafe extern "C" fn play_slice(ctx: *mut GBContext, buttons: u8) -> u32 {
     if (*ctx).frame_done != 0 {
         gb_reset_frame(ctx);
     }
-    gb_run_cycles(ctx, 70_224)
+    let cycles = gb_run_cycles(ctx, 70_224);
+    #[cfg(raster)]
+    super::ppu::raster::finish();
+    cycles
 }
 
 #[path = "alu.rs"]

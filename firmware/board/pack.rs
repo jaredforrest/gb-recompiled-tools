@@ -20,10 +20,14 @@ extern "C" {
 unsafe fn wake(task: Handle) {
     assert_eq!(xTaskGenericNotify(task, 0, 0, 2, null_mut()), 1);
 }
+#[cfg(raster_worker)]
+pub(crate) unsafe fn notify_raster() { wake(WORKER); }
 unsafe extern "C" fn pack_task(_: Handle) {
     check_clock();
     loop {
         ulTaskGenericNotifyTake(0, 1, u32::MAX);
+        #[cfg(raster_worker)]
+        super::super::ppu::raster::consume();
         if JOB
             .compare_exchange(OFFER, CLAIMED, Acquire, Relaxed)
             .is_ok()

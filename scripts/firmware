@@ -27,6 +27,12 @@ awk 'BEGIN{print "const ROUTE:\x26[Row]=\x26["}
  !/^\{[0-9]+,[0-9]+,[0-9]+\},?$/ {exit 1}
  {gsub(/[{}]/,""); split($0,a,",");print "Row{count:"a[1]",mask:"a[2]",period:"a[3]"},"; n++}
  END{print "];"; if(!n)exit 1}' "$rows" > "$src/route.rs"
+if [[ ${RASTER:-0} == 1 ]]; then
+ export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS="${CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS:-} --cfg raster"
+ if [[ $platform == board ]]; then
+  export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg raster_worker"
+ fi
+fi
 if [[ $platform == sim ]];then
  cp "$rom" main/input.gb
  [[ $digest == "$(sha256sum main/input.gb|cut -c1-64)" ]]

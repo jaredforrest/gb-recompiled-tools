@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for mode in immediate deferred parallel; do
+ flags=()
+ if [[ $mode != immediate ]]; then flags+=(--cfg raster); fi
+ if [[ $mode == parallel ]]; then flags+=(--cfg raster_worker); fi
+ rustc --edition 2021 -O --cfg raster_check "${flags[@]}" tests/window.rs -o "$tmp/test"
+ "$tmp/test" >"$tmp/$mode"
+ if [[ $mode != immediate ]]; then cmp "$tmp/immediate" "$tmp/$mode"; fi
+done
+echo 'PASS 9600 raster snapshots matched in immediate, deferred and parallel modes'

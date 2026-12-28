@@ -87,15 +87,24 @@ unsafe fn replay(wx: u8, wy: u8, lcdc: u8, scx: u8, batched: bool) -> Vec<Vec<u8
             _ => {}
         }
         for n in [1, 2, 3, 11, 32, 45, 47, 2] {
+            #[cfg(not(raster))]
             let before = p.framebuffer;
+            #[cfg(raster)]
+            let before = *p.framebuffer.get();
             if batched {
-                ppu_tick(&mut p, &mut c, n * 456)
+                ppu_tick(&raw mut p, &mut c, n * 456)
             } else {
                 for _ in 0..n {
-                    ppu_tick(&mut p, &mut c, 456)
+                    ppu_tick(&raw mut p, &mut c, 456)
                 }
             }
-            let mut state = p.framebuffer.to_vec();
+            #[cfg(raster)]
+            raster::finish();
+            #[cfg(raster)]
+            let pixels = &*p.framebuffer.get();
+            #[cfg(not(raster))]
+            let pixels = &p.framebuffer;
+            let mut state = pixels.to_vec();
             state.extend_from_slice(&io);
             state.extend_from_slice(&p.visible_sprite_indices);
             state.extend_from_slice(&p.visible_sprite_x);
@@ -128,7 +137,7 @@ unsafe fn replay(wx: u8, wy: u8, lcdc: u8, scx: u8, batched: bool) -> Vec<Vec<u8
             // Dirty masks may over-report. They must include every changed row.
             for y in 0..144 {
                 let row = y*160..(y+1)*160;
-                if before[row.clone()] != p.framebuffer[row] {
+                if before[row.clone()] != pixels[row] {
                     assert_ne!(ink_changed[y/32] & (1 << (y%32)),0);
                 }
             }
@@ -153,5 +162,46 @@ fn compare_window_timing() {
                 }
             }
         }
+    }
+}
+
+// The standalone check uses a polling consumer to exercise claim/cancel
+// races independently of task notification latency on the board.
+#[cfg(raster_worker)]
+mod gbrt {
+    pub mod app {
+        pub fn notify_raster() { std::thread::yield_now(); }
+    }
+}
+#[cfg(raster_check)]
+fn main() {
+    use std::{io::Write, sync::atomic::{AtomicBool, Ordering}};
+    static STOP: AtomicBool = AtomicBool::new(false);
+    #[cfg(raster_worker)]
+    let handle = std::thread::spawn(|| {
+        while !STOP.load(Ordering::Acquire) {
+            unsafe { raster::consume() }
+            std::hint::spin_loop();
+        }
+    });
+    let mut out = std::io::stdout().lock();
+    for wx in [0, 1, 6, 7, 8, 39, 166, 167] {
+        for wy in [0, 1, 32, 141, 144] {
+            for (lcdc, scx) in [(0xe3, 0), (0xf7, 7), (0xb1, 3)] {
+                for batch in [true, false] {
+                    for result in unsafe { replay(wx, wy, lcdc, scx, batch) } {
+                        out.write_all(&result).unwrap();
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(raster_worker)]
+    {
+        STOP.store(true,Ordering::Release);
+        handle.join().unwrap();
+        let (remote,local) = unsafe { raster::totals() };
+        eprintln!("raster rows remote={remote} local={local}");
+        assert!(remote > 0 && local > 0);
     }
 }

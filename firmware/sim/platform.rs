@@ -48,7 +48,7 @@ unsafe fn snapshot(c: &GBContext, digest: &mut u32) {
     mix(c.io, 129);
     mix(c.oam, 160);
     mix(c.hram, 127);
-    mix((*c.ppu.cast::<GBPPU>()).framebuffer.as_ptr(), 23040);
+    mix((&raw const (*c.ppu.cast::<GBPPU>()).framebuffer).cast(), 23040);
 }
 unsafe fn execute(ctx: *mut GBContext) {
     use super::super::audio::samples;

@@ -514,6 +514,8 @@ unsafe extern "C" fn subscribe(id: u32, line: u32) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn s3_invalidate_lines() {
+    #[cfg(raster)]
+    raster::finish();
     invalidate_objects();
     ink_refresh();
     tile_band.vram = ::core::ptr::null::<u8>();
@@ -813,7 +815,11 @@ fn render_bg_scanline(
     let lcdc = p.latched_lcdc;
     let window = window_visible(p, color);
     let start = usize::from(p.ly) * WIDTH;
-    let Some(row) = p.framebuffer.get_mut(start..start + WIDTH) else {
+    #[cfg(raster)]
+    let pixels = p.framebuffer.get_mut();
+    #[cfg(not(raster))]
+    let pixels = &mut p.framebuffer;
+    let Some(row) = pixels.get_mut(start..start + WIDTH) else {
         return;
     };
     if lcdc & 0x80 == 0 || (!color && lcdc & 1 == 0) {
@@ -958,7 +964,11 @@ fn render_sprites_scanline(
             } else {
                 p.latched_obp1
             };
-            p.framebuffer[usize::from(p.ly) * WIDTH + x] = if color {
+            #[cfg(raster)]
+            let pixels = p.framebuffer.get_mut();
+            #[cfg(not(raster))]
+            let pixels = &mut p.framebuffer;
+            pixels[usize::from(p.ly) * WIDTH + x] = if color {
                 pixel
             } else {
                 apply_palette(pixel, palette)
@@ -1140,13 +1150,13 @@ unsafe extern "C" fn ppu_render_dot(ppu: *mut GBPPU, ctx: *mut GBContext) {
         } else {
             (*ppu).obp0 as i32
         }) as u8;
-        (*ppu).framebuffer[framebuffer_index as usize] = (if cgb_mode as i32 != 0 {
+        *(&raw mut (*ppu).framebuffer).cast::<u8>().add(framebuffer_index as usize) = (if cgb_mode as i32 != 0 {
             obj.raw_color as i32
         } else {
             apply_palette(obj.raw_color, palette_reg) as i32
         }) as u8;
     } else {
-        (*ppu).framebuffer[framebuffer_index as usize] = (if cgb_mode as i32 != 0 {
+        *(&raw mut (*ppu).framebuffer).cast::<u8>().add(framebuffer_index as usize) = (if cgb_mode as i32 != 0 {
             bg.raw_color as i32
         } else {
             apply_palette(bg.raw_color, (*ppu).bgp) as i32
@@ -1589,33 +1599,32 @@ unsafe extern "C" fn dmg_decode(p: *const GBPPU, lo: u32, hi: u32) -> *mut DmgTi
     return row;
 }
 #[inline]
-unsafe extern "C" fn flat_pixels(p: *mut GBPPU, dst: u32, len: u32) -> bool {
-    let pal: u32 = (*p).bgp as u32;
-    let shade: u32 = pal & 3;
-    if pal != shade.wrapping_mul(85) {
-        return false;
-    }
-    static mut solid: [SolidLine; 4] = [SolidLine {
-        valid: 0,
-        shades: [0; 160],
-    }; 4];
-    if solid[shade as usize].valid == 0 {
-        memset(
-            &raw mut (*(&raw mut solid as *mut SolidLine).offset(shade as isize)).shades as *mut u8
-                as *mut ::core::ffi::c_void,
-            shade as i32,
-            160,
-        );
-        solid[shade as usize].valid = 1;
-    }
-    memcpy(
-        (&raw mut (*p).framebuffer as *mut u8).offset(dst as isize) as *mut ::core::ffi::c_void,
-        &raw mut (*(&raw mut solid as *mut SolidLine).offset(shade as isize)).shades as *mut u8
-            as *const ::core::ffi::c_void,
-        len as usize,
-    );
-    return true;
+unsafe fn flat_pixels(dst: *mut u8, bgp: u8, len: u32) -> bool {
+    let shade = bgp & 3;
+    if bgp != shade * 85 { return false; }
+    core::ptr::write_bytes(dst, shade, len as usize);
+    true
 }
+
+#[derive(Clone, Copy)]
+struct Surface {
+    pixels: *mut u8,
+    ly: u8,
+    scy: u8,
+    bgp: u8,
+}
+impl Surface {
+    #[inline(always)]
+    unsafe fn live(p: *mut GBPPU) -> Self {
+        Self { pixels: (&raw mut (*p).framebuffer).cast(), ly: (*p).ly, scy: (*p).scy, bgp: (*p).bgp }
+    }
+}
+
+#[cfg(raster)]
+#[path = "raster.rs"]
+pub(crate) mod raster;
+
+#[inline]
 unsafe extern "C" fn quartets(pal: u32) -> *const Quartet {
     static mut table: [Quartet; 256] = [Quartet { shades: 0 }; 256];
     static mut tag: u32 = 0;
@@ -1707,8 +1716,8 @@ unsafe fn same_strip(a: *const u16, b: *const u16, n: usize) -> bool {
 
 #[inline]
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
-unsafe extern "C" fn blit_tiles(
-    p: *mut GBPPU,
+unsafe fn blit_tiles(
+    surface: Surface,
     words: *const u16,
     dst: u32,
     mut skip: u32,
@@ -1719,7 +1728,7 @@ unsafe extern "C" fn blit_tiles(
     if len == 0 {
         return;
     }
-    if flat_pixels(p, dst, len) {
+    if flat_pixels(surface.pixels.add(dst as usize), surface.bgp, len) {
         return;
     }
     let n: u32 = if len == 160 {
@@ -1727,14 +1736,14 @@ unsafe extern "C" fn blit_tiles(
     } else {
         skip.wrapping_add(len).wrapping_add(7).wrapping_div(8)
     };
-    let idx: u32 = (((*p).ly as i32 + (*p).scy as i32) % 144) as u32;
+    let idx: u32 = ((surface.ly as i32 + surface.scy as i32) % 144) as u32;
     let cache: *mut Strip = strip_mem[idx.wrapping_div(12) as usize] as *mut Strip;
     if cache.is_null() {
         abort();
     }
     let entry: *mut Strip = cache.offset(idx.wrapping_rem(12) as isize) as *mut Strip;
-    let tag: u32 = n << 8 | (*p).bgp as u32;
-    let mut out: *mut u8 = (&raw mut (*p).framebuffer as *mut u8).offset(dst as isize);
+    let tag: u32 = n << 8 | surface.bgp as u32;
+    let mut out: *mut u8 = surface.pixels.offset(dst as isize);
     let mut origin: u32 = (*entry).start;
     if (*entry).tag != tag
         || !same_strip((&raw const (*entry).words).cast(), words, n as usize)
@@ -1802,7 +1811,7 @@ unsafe extern "C" fn blit_tiles(
         );
         let temp: *mut u8 =
             (&raw mut (*entry).shades as *mut u8).offset(origin.wrapping_mul(8) as isize);
-        let table: *const Quartet = quartets((*p).bgp as u32);
+        let table: *const Quartet = quartets(surface.bgp as u32);
         let mut i: u32 = lo;
         while i < hi {
             let bits: u32 = *words.offset(i as isize) as u32;
@@ -1833,7 +1842,8 @@ unsafe extern "C" fn blit_tiles(
     );
 }
 #[rustfmt::skip]
-unsafe extern "C" fn render_transfer(
+unsafe fn render_transfer<const TIMING: bool, const PIXELS: bool>(
+    surface: Surface,
     p: *mut GBPPU,
     ctx: *const GBContext,
     k: *const LineKey,
@@ -1842,7 +1852,7 @@ unsafe extern "C" fn render_transfer(
 ) {
     let mut cut: u32 = 160;
     let mut first: u32 = 0;
-    let mut dots: u32 = (160 + (*p).draw_startup as i32) as u32;
+    let mut dots = if TIMING { 160 + (*p).draw_startup as u32 } else { 0 };
     if (*k).lcdc as i32 & (0x20 | 0x1) == 0x20 | 0x1
         && (*k).wy_trigger as i32 != 0
         && (*k).wx as i32 <= 166
@@ -1865,15 +1875,16 @@ unsafe extern "C" fn render_transfer(
             }) as u32,
         );
     }
-    let base: u32 = ((*p).ly as i32 * 160) as u32;
+    let base: u32 = (surface.ly as i32 * 160) as u32;
     let skip: u32 = ((*k).scx as i32 & 7) as u32;
     let bg_words: u32 = if cut != 0 {
         skip.wrapping_add(cut).wrapping_add(7).wrapping_div(8)
     } else {
         0
     };
+    if PIXELS {
     blit_tiles(
-        p,
+        surface,
         &raw const (*k).data as *const u16,
         base,
         skip,
@@ -1882,7 +1893,7 @@ unsafe extern "C" fn render_transfer(
         right,
     );
     blit_tiles(
-        p,
+        surface,
         (&raw const (*k).data as *const u16).offset(bg_words as isize),
         base.wrapping_add(cut),
         first,
@@ -1890,6 +1901,7 @@ unsafe extern "C" fn render_transfer(
         0,
         160,
     );
+    }
     if (*k).count != 0 {
         let mut order: [u8; 10] = [0; 10];
         let mut i: u32 = 0;
@@ -1919,6 +1931,7 @@ unsafe extern "C" fn render_transfer(
             if trigger >= 160 {
                 break;
             }
+            if TIMING {
             if trigger == 0 {
                 if i_0 == 0 {
                     (*p).draw_x = 0;
@@ -1947,7 +1960,8 @@ unsafe extern "C" fn render_transfer(
                     dots = dots.wrapping_add(6);
                 }
             }
-            if !((*k).lcdc as i32 & 0x2 == 0 || *s.add(2) as i32 | *s.add(3) as i32 == 0) {
+            }
+            if PIXELS && !((*k).lcdc as i32 & 0x2 == 0 || *s.add(2) as i32 | *s.add(3) as i32 == 0) {
                 let flags: u32 = *s.add(1) as u32;
                 let pal: u32 = (if flags & 0x10 != 0 {
                     (*k).obp1 as i32
@@ -1998,7 +2012,7 @@ unsafe extern "C" fn render_transfer(
                     let p1: u32 = pal >> 2 & 3;
                     let p2: u32 = pal >> 4 & 3;
                     let p3: u32 = pal >> 6;
-                    let out: *mut u8 = (&raw mut (*p).framebuffer as *mut u8)
+                    let out: *mut u8 = surface.pixels
                         .offset(base as isize)
                         .offset(left_0 as isize);
                     let mut half: u32 = 0;
@@ -2041,13 +2055,14 @@ unsafe extern "C" fn render_transfer(
                         }
                         let raw: u32 = lo >> b & 1 | (hi >> b & 1) << 1;
                         let shade: u32 = apply_palette(raw as u8, pal as u8) as u32;
-                        (*p).framebuffer[base.wrapping_add(x) as usize] = shade as u8;
+                        *surface.pixels.add(base.wrapping_add(x) as usize) = shade as u8;
                     }
                 }
             }
             i_0 = i_0.wrapping_add(1);
         }
     }
+    if !TIMING { return; }
     (*p).window_rendered_line = cut < 160;
     (*p).window_active_line = (*p).window_rendered_line;
     if cut < 160 {
@@ -2080,7 +2095,7 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
     let mut dest: u32 = ((*p).ly as u32)
         .wrapping_mul(160)
         .wrapping_add((*p).draw_x as u32);
-    if flat_pixels(p, dest, count) {
+    if flat_pixels((&raw mut (*p).framebuffer).cast::<u8>().add(dest as usize), (*p).bgp, count) {
         return;
     }
     if count >= 48 && !(*p).window_active_line && (*p).lcdc as i32 & 0x1 != 0 {
@@ -2095,8 +2110,10 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
             160,
             (*p).ly as u32,
         );
+        #[cfg(raster)]
+        raster::finish();
         blit_tiles(
-            p,
+            Surface::live(p),
             &raw mut words as *mut u16,
             ((*p).ly as i32 * 160) as u32,
             (draw_scroll(&*p) as i32 & 7) as u32,
@@ -2132,7 +2149,7 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
         } else {
             let mut k: u32 = 0;
             while k < n {
-                (*p).framebuffer[dest.wrapping_add(k) as usize] =
+                *(&raw mut (*p).framebuffer).cast::<u8>().add(dest.wrapping_add(k) as usize) =
                     (*row).shades[first.wrapping_add(k) as usize];
                 k = k.wrapping_add(1);
             }
@@ -2274,7 +2291,7 @@ unsafe extern "C" fn dmg_advance(p: *mut GBPPU, ctx: *mut GBContext, mut dots: u
                     if !hidden {
                         let dest = (((*p).ly as i32 * 160 + x) as u32).wrapping_add(j);
                         let shade = apply_palette(raw as u8, pal as u8);
-                        (*p).framebuffer[dest as usize] = shade;
+                        *(&raw mut (*p).framebuffer).cast::<u8>().add(dest as usize) = shade;
                     }
                 }
             }
@@ -2432,7 +2449,10 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
             (*r).key = key.read();
         }
         ink_dirty(y);
-        render_transfer(ppu, ctx, active, left, right);
+        let surface = Surface::live(ppu);
+        render_transfer::<true, { !cfg!(raster) }>(surface, ppu, ctx, active, left, right);
+        #[cfg(raster)]
+        raster::push(surface, left, right, false);
         (*r).dots = (*ppu).mode_cycles as u16;
         (*r).mask = (*ppu).fetched_sprite_mask;
         (*r).tiles = (*ppu).considered_bg_tiles;
@@ -2479,6 +2499,8 @@ pub unsafe extern "C" fn ppu_tick(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycl
         index_objects(ppu, ctx);
     }
     if line_owner != ppu as *const GBPPU {
+    #[cfg(raster)]
+    raster::finish();
         ink_refresh();
         memset(
             &raw mut clean as *mut u32 as *mut ::core::ffi::c_void,
@@ -2610,8 +2632,11 @@ pub unsafe extern "C" fn ppu_tick(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycl
                                     (*k).scx = (*ppu).scx;
                                     (*k).bgp = (*ppu).bgp;
                                     ink_dirty(y);
+                                    #[cfg(raster)]
+                                    raster::push(Surface::live(ppu), 0, 160, true);
+                                    #[cfg(not(raster))]
                                     blit_tiles(
-                                        ppu,
+                                        Surface::live(ppu),
                                         &raw mut (*k).data as *mut u16,
                                         y.wrapping_mul(160),
                                         ((*ppu).scx as i32 & 7) as u32,
@@ -2945,6 +2970,8 @@ pub unsafe extern "C" fn ppu_tick(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycl
                         (*ppu).mode_cycles = 0;
                         if (*ppu).scanline as i32 == 153 {
                             (*ppu).scanline = 0;
+    #[cfg(raster)]
+    raster::finish();
                             (*ppu).ly = 0;
                             (*ppu).window_line = 0;
                             (*ppu).window_triggered = false;
@@ -3178,6 +3205,8 @@ pub unsafe extern "C" fn ppu_write_register(
             let old_lcdc = (*ppu).lcdc;
             (*ppu).lcdc = value;
             if old_lcdc as i32 & 0x80 != 0 && value as i32 & 0x80 == 0 {
+    #[cfg(raster)]
+    raster::finish();
                 (*ppu).ly = 0;
                 (*ppu).scanline = 0;
                 (*ppu).window_line = 0;

@@ -383,7 +383,7 @@ register_pair!(BcRegister, BcBytes, b, c);
 register_pair!(DeRegister, DeBytes, d, e);
 register_pair!(HlRegister, HlBytes, h, l);
 
-#[derive(Copy, Clone)]
+#[cfg_attr(not(raster), derive(Copy, Clone))]
 #[repr(C)]
 pub struct GBPPU {
     pub lcdc: u8,
@@ -436,7 +436,12 @@ pub struct GBPPU {
     pub window_rendered_line: bool,
     pub window_pixel_x: u8,
     pub(super) _align_pixels: [u32; 0],
+    #[cfg(not(raster))]
     pub framebuffer: [u8; 23040],
+    // Shared PPU references may coexist with the raster task writing
+    // disjoint, completed rows. Keep the original Xtensa ABI.
+    #[cfg(raster)]
+    pub framebuffer: core::cell::UnsafeCell<[u8; 23040]>,
     pub bg_palette_ram: [u8; 64],
     pub obj_palette_ram: [u8; 64],
     pub frame_ready: bool,
