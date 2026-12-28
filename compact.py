@@ -33,6 +33,38 @@ def decode(page, body):
     return entries
 
 
+def render_page(page, table, direct):
+    values = ',\n'.join('        '+','.join(map(str,table[i:i+16])) for i in range(0,256,16))
+    lookup = """if (bank == 0) {
+        compact_targets[id-1](ctx);
+        return;
+    }
+    unsigned count = 1;""" if direct else """const CompactEntry *entry = &compact_entries[id-1];
+    unsigned count = 0;
+    for (;;) {
+        unsigned tag = entry->tag;
+        if ((tag & 0x7fff) == bank) {
+            compact_targets[entry->target-1](ctx);
+            return;
+        }
+        count++;
+        if (tag & 0x8000) break;
+        entry++;
+    }"""
+    return f"""void cart_dispatch_{page:02x}(GBContext* ctx, uint16_t addr, uint16_t bank) {{
+    static const uint16_t index[256] = {{
+{values}
+    }};
+    unsigned id = index[addr & 255];
+    if (!id || (addr >> 8) != {page}) {{
+        gbrt_execute_dispatch_fallback(ctx, bank, addr, GB_DISPATCH_FALLBACK_ADDRESS_NOT_COMPILED, 0);
+        return;
+    }}
+    {lookup}
+    gbrt_execute_dispatch_fallback(ctx, bank, addr, GB_DISPATCH_FALLBACK_BANK_NOT_COMPILED, count);
+}}"""
+
+
 def compact(source, names):
     # Deduplicate identical lists of bank/handler pairs within a translation unit.
     ids, offsets, records = {}, {}, []
@@ -61,35 +93,7 @@ def compact(source, names):
                 table[pc & 255] = offsets[key]
         if max(table) > 65535 or len(ids) > 65535:
             raise ValueError('dispatch chunk exceeds 16-bit indices')
-        values = ',\n'.join('        '+','.join(map(str,table[i:i+16])) for i in range(0,256,16))
-        lookup = """if (bank == 0) {
-        compact_targets[id-1](ctx);
-        return;
-    }
-    unsigned count = 1;""" if direct else """const CompactEntry *entry = &compact_entries[id-1];
-    unsigned count = 0;
-    for (;;) {
-        unsigned tag = entry->tag;
-        if ((tag & 0x7fff) == bank) {
-            compact_targets[entry->target-1](ctx);
-            return;
-        }
-        count++;
-        if (tag & 0x8000) break;
-        entry++;
-    }"""
-        return f"""void cart_dispatch_{page:02x}(GBContext* ctx, uint16_t addr, uint16_t bank) {{
-    static const uint16_t index[256] = {{
-{values}
-    }};
-    unsigned id = index[addr & 255];
-    if (!id || (addr >> 8) != {page}) {{
-        gbrt_execute_dispatch_fallback(ctx, bank, addr, GB_DISPATCH_FALLBACK_ADDRESS_NOT_COMPILED, 0);
-        return;
-    }}
-    {lookup}
-    gbrt_execute_dispatch_fallback(ctx, bank, addr, GB_DISPATCH_FALLBACK_BANK_NOT_COMPILED, count);
-}}"""
+        return render_page(page, table, direct)
 
     result, n = PAGE.subn(replace, source)
     if n != source.count('void cart_dispatch_') or not n:
