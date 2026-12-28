@@ -367,8 +367,9 @@ unsafe fn execute(ctx: *mut GBContext) {
             (i * 16) as u32,
             hex.as_ptr(),
         );
-        if i % 32 == 31 {
-            vTaskDelay(1);
+        // Bound USB bursts after measurement so a slow host can drain the trace.
+        if i % 2 == 1 {
+            vTaskDelay(5);
         }
     }
     printf(
