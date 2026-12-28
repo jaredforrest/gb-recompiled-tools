@@ -24,6 +24,8 @@ unsafe extern "C" fn pack_task(_: Handle) {
     check_clock();
     loop {
         ulTaskGenericNotifyTake(0, 1, u32::MAX);
+        #[cfg(audio_worker)]
+        consume_pending();
         if JOB
             .compare_exchange(OFFER, CLAIMED, Acquire, Relaxed)
             .is_ok()
@@ -68,3 +70,57 @@ unsafe fn pack(src: *const u32, dst: *mut u8, masks: &[u32; 5]) {
         }
     }
 }
+
+// One producer and one worker. Release the mailbox only after the last
+// sample has been consumed. Notifications can coalesce with a packing job,
+// so both waiters always recheck their own condition.
+#[cfg(audio_worker)]
+mod output {
+    use super::super::super::audio::{consume_mono, flush_input, CHUNK};
+    use super::*;
+    static LEN: AtomicU32 = AtomicU32::new(0);
+    static mut PENDING: [i16; CHUNK] = [0; CHUNK];
+    static mut SENT: u32 = 0;
+    static mut RECEIVED: u32 = 0;
+    static mut WAITS: u32 = 0;
+
+    unsafe fn join() {
+        while LEN.load(Acquire) != 0 {
+            WAITS += 1;
+            ulTaskGenericNotifyTake(0, 1, u32::MAX);
+        }
+    }
+    pub(crate) unsafe fn send_mono(input: &[i16]) {
+        join();
+        PENDING[..input.len()].copy_from_slice(input);
+        SENT += input.len() as u32;
+        LEN.store(input.len() as u32, Release);
+        wake(WORKER);
+    }
+    pub(super) unsafe fn consume_pending() {
+        let n = LEN.load(Acquire);
+        if n != 0 {
+            consume_mono(&PENDING[..n as usize]);
+            RECEIVED += n;
+            LEN.store(0, Release);
+            wake(PRODUCER);
+        }
+    }
+    pub(super) unsafe fn drain() {
+        flush_input();
+        join();
+        let received = RECEIVED;
+        let sent = SENT;
+        assert_eq!(sent, received);
+        printf(
+            b"audio_sent=%u consumed=%u waits=%u\n\0".as_ptr().cast(),
+            sent,
+            received,
+            WAITS,
+        );
+    }
+}
+#[cfg(audio_worker)]
+use output::consume_pending;
+#[cfg(audio_worker)]
+pub(crate) use output::send_mono;

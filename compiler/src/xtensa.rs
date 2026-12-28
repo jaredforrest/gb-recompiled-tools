@@ -228,9 +228,43 @@ fn lower(i: Instruction) -> Option<Node> {
             put(&mut v, r, "a8");
             4
         }
-        2 | 10 | 18 | 26 | 34 | 42 | 50 | 58 | 119 | 126 => {
+        // The address is captured before a load can change H or L.
+        // Only bank-one WRAM may be accessed within the reserved interval.
+        0x36 | 0x70..=0x75 | 0x77 => {
+            guard = Some(Guard::Ram(7));
+            emit!(v, "l32i a13,a2,780", "extui a14,a7,0,13", "add a14,a14,a13");
+            let value = if o == 0x36 {
+                imm(&mut v, "a12", n);
+                "a12"
+            } else {
+                get(&mut v, s)
+            };
+            emit!(v, "s8i {value},a14,0");
+            if o == 0x36 {
+                12
+            } else {
+                8
+            }
+        }
+        0x40..=0xbf if s == 6 && o != 0x76 => {
+            guard = Some(Guard::Ram(7));
+            emit!(
+                v,
+                "l32i a13,a2,780",
+                "extui a12,a7,0,13",
+                "add a12,a12,a13",
+                "l8ui a12,a12,0"
+            );
+            if o < 0x80 {
+                put(&mut v, r, "a12");
+            } else {
+                alu(&mut v, r, "a12");
+            }
+            8
+        }
+        2 | 10 | 18 | 26 | 34 | 42 | 50 | 58 => {
             guard = Some(Guard::Ram(p));
-            let op = if matches!(o, 10 | 26 | 42 | 58 | 126) {
+            let op = if matches!(o, 10 | 26 | 42 | 58) {
                 "l8ui"
             } else {
                 "s8i"
@@ -524,6 +558,20 @@ impl Region {
             }
             if p == 8 {
                 emit!(pro, "addi a8,a8,-1");
+            }
+            // Guard inputs, branch flags and store sources can be read-only.
+            // Only write back guest registers that some block can modify.
+            let dirty = self.blocks.values().any(|b| {
+                b.code.iter().any(|s| {
+                    s.split_once(' ').is_some_and(|(op, args)| {
+                        op != "s8i" && args.split(',').next() == Some(reg.as_str())
+                    })
+                })
+            });
+            if !dirty {
+                continue;
+            }
+            if p == 8 {
                 emit!(
                     v,
                     "movi a12,1",
@@ -571,6 +619,33 @@ mod tests {
         for bytes in [[0xf0, 0x44], [0xe0, 0xff], [0xcb, 0x06], [0x76, 0]] {
             assert!(lower(Site { bank: 0, pc: 0 }.decode(&bytes).unwrap()).is_none());
         }
+    }
+    #[test]
+    fn native_hl_access_is_guarded_and_timed() {
+        let site = Site { bank: 0, pc: 0 };
+        for op in 0x40..=0xbf {
+            if op & 7 != 6 && !(0x70..=0x77).contains(&op) {
+                continue;
+            }
+            let node = lower(site.decode(&[op]).unwrap());
+            if op == 0x76 {
+                assert!(node.is_none());
+                continue;
+            }
+            let mut node = node.unwrap();
+            assert!(matches!(node.guard, Some(Guard::Ram(7))));
+            assert_eq!(node.ticks, 8);
+            eliminate(&mut node.code);
+            let access = if (0x70..=0x77).contains(&op) {
+                "s8i "
+            } else {
+                "l8ui "
+            };
+            assert!(node.code.iter().any(|line| line.starts_with(access)));
+        }
+        let imm = lower(site.decode(&[0x36, 0x9a]).unwrap()).unwrap();
+        assert!(matches!(imm.guard, Some(Guard::Ram(7))));
+        assert_eq!(imm.ticks, 12);
     }
     #[test]
     fn dead_values_and_live_stores() {

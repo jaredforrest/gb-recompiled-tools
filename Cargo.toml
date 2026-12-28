@@ -18,4 +18,4 @@ lto = "fat"
 panic = "abort"
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(hot_iram)', 'cfg(cart_psram)', 'cfg(pc_sample)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(hot_iram)', 'cfg(cart_psram)', 'cfg(pc_sample)', 'cfg(audio_worker)'] }

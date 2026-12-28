@@ -64,6 +64,8 @@ unsafe fn execute(ctx: *mut GBContext) {
             printf(b"T %u %u\n\0".as_ptr().cast(), frame, (pair >> 32) as u32);
         }
         assert_eq!((*ctx).has_unimplemented_interpreter_opcode, 0);
+        #[cfg(audio_worker)]
+        super::super::audio::flush_input();
         snapshot(&*ctx, &mut digest);
         printf(
             b"R %u %llu %u %04x state=%08x mono=%08x\n\0"
@@ -78,4 +80,9 @@ unsafe fn execute(ctx: *mut GBContext) {
         );
         vTaskDelay(1);
     }
+}
+
+#[cfg(audio_worker)]
+pub(crate) unsafe fn send_mono(input: &[i16]) {
+    super::super::audio::consume_mono(input);
 }

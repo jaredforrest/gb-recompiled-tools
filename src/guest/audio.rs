@@ -1177,8 +1177,55 @@ static mut ink_rate: InkRate = InkRate {
     fill: 0,
 };
 #[inline(always)]
-unsafe extern "C" fn emit_mono(r: *mut InkRate, l: i16, right: i16) {
+unsafe fn emit_mono(r: *mut InkRate, l: i16, right: i16) {
     let mono = (i32::from(l) + i32::from(right)) / 2;
+    #[cfg(audio_worker)]
+    {
+        INPUT[FILL] = mono as i16;
+        FILL += 1;
+        if FILL == CHUNK {
+            flush_input();
+        }
+    }
+    #[cfg(not(audio_worker))]
+    resample(r, mono);
+}
+
+// Filtering and routing remain synchronous. Only the output converter moves.
+// The producer owns INPUT. The consumer alone owns OUTPUT_RATE and ink_block.
+#[cfg(audio_worker)]
+pub(crate) const CHUNK: usize = 256;
+#[cfg(audio_worker)]
+static mut INPUT: [i16; CHUNK] = [0; CHUNK];
+#[cfg(audio_worker)]
+static mut FILL: usize = 0;
+#[cfg(audio_worker)]
+static mut OUTPUT_RATE: InkRate = InkRate {
+    sum: 0,
+    phase: 0,
+    fill: 0,
+};
+
+#[cfg(audio_worker)]
+pub(crate) unsafe fn flush_input() {
+    if FILL != 0 {
+        super::gbrt::app::send_mono(core::slice::from_raw_parts((&raw const INPUT).cast(), FILL));
+        FILL = 0;
+    }
+}
+
+#[cfg(audio_worker)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+pub(crate) unsafe fn consume_mono(input: &[i16]) {
+    let mut rate = OUTPUT_RATE;
+    for &mono in input {
+        resample(&mut rate, i32::from(mono));
+    }
+    OUTPUT_RATE = rate;
+}
+
+#[inline(always)]
+unsafe fn resample(r: *mut InkRate, mono: i32) {
     let room: u32 = 882u32.wrapping_sub((*r).phase);
     if room > 625 {
         (*r).sum = (*r).sum + mono * 625;
@@ -1446,7 +1493,7 @@ unsafe extern "C" fn s3_audio_block(ctx: *mut GBContext, a: *mut GBAudio, cycles
         let mut bias = ol - il + (-ol >> 8);
         let mut out = 0i16;
         // With enough room we can emit the block without a per-sample flush test.
-        if rate.fill + n < 512 {
+        if !cfg!(audio_worker) && rate.fill + n < 512 {
             let mut write = (&raw mut ink_block).cast::<i16>().add(rate.fill as usize);
             for &delta in &mix[..n as usize] {
                 current = current.wrapping_add(delta);

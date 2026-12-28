@@ -314,7 +314,7 @@ unsafe fn execute(ctx: *mut GBContext) {
         xTaskCreatePinnedToCore(
             pack_task,
             b"pack\0".as_ptr(),
-            2560,
+            if cfg!(audio_worker) { 4608 } else { 2560 },
             null_mut(),
             20,
             addr_of_mut!(WORKER),
@@ -349,6 +349,8 @@ unsafe fn execute(ctx: *mut GBContext) {
         &mut len,
     );
     assert_eq!(len as usize, count);
+    #[cfg(audio_worker)]
+    output::drain();
     game_audio_set_playing(false);
     // Drain only after both scripted and live playback. Keep the packed
     // little-endian Slice format used by earlier InkBoy captures.

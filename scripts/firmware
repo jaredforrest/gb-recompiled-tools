@@ -59,6 +59,9 @@ else
  printf 'gbrom,data,0x40,0x310000,0x%x,\n' "$len" >>partitions.csv
  echo "$digest" | sed 's/../0x&,/g;s/^/const EXPECTED:[u8;32]=[/;s/$/];/' >>"$src/route.rs"
 fi
+if [[ ${AUDIO_WORKER:-0} == 1 ]]; then
+ export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS="${CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS:-} --cfg audio_worker"
+fi
 (export PATH="${ESP_RUST:?set ESP_RUST to the Espressif Rust bin directory}:$PATH" RUSTC="$ESP_RUST/rustc"; unset CARGO_TARGET_DIR; bash "$root/scripts/xtensa" cart)
 cp cart/target/xtensa-esp32s3-none-elf/release/libinkboy.a .
 for f in "$cart"/xtensa/cart_funcs_*.S;do

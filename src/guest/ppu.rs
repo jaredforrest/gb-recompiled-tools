@@ -542,7 +542,10 @@ unsafe extern "C" fn source_words(
         (x & 7).wrapping_add(pixels).wrapping_add(7) >> 3
     };
     map = map.wrapping_sub(0x8000).wrapping_add((y & 248) << 2);
-    if n == 21 && !band_owner.is_null() && band_owner == v && line < 144
+    if n == 21
+        && !band_owner.is_null()
+        && band_owner == v
+        && line < 144
         && v.cast::<u16>().is_aligned()
     {
         let column: u32 = x >> 3 & 31;
@@ -1151,6 +1154,44 @@ unsafe extern "C" fn ppu_render_dot(ppu: *mut GBPPU, ctx: *mut GBContext) {
         }) as u8;
     };
 }
+// Equality only. Read no bytes outside either span, including the last
+// partial word of an odd-sized tile strip. LineKey has no padding.
+const _: () = assert!(core::mem::size_of::<LineKey>() == 92);
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+#[inline(never)]
+unsafe fn same_bytes(a: *const core::ffi::c_void, b: *const core::ffi::c_void, len: usize) -> bool {
+    let mut a = a.cast::<u8>();
+    let mut b = b.cast::<u8>();
+    let mut left = len;
+    if (a as usize | b as usize) & 3 == 0 {
+        while left >= 16 {
+            let x = a.cast::<u32>();
+            let y = b.cast::<u32>();
+            if *x != *y
+                || *x.add(1) != *y.add(1)
+                || *x.add(2) != *y.add(2)
+                || *x.add(3) != *y.add(3)
+            {
+                return false;
+            }
+            a = a.add(16);
+            b = b.add(16);
+            left -= 16;
+        }
+    }
+    if (a as usize | b as usize) & 1 == 0 {
+        while left >= 2 {
+            if *a.cast::<u16>() != *b.cast::<u16>() {
+                return false;
+            }
+            a = a.add(2);
+            b = b.add(2);
+            left -= 2;
+        }
+    }
+    left == 0 || memcmp(a.cast(), b.cast(), left) == 0
+}
+
 static mut line_objects: LineObjects = LineObjects {
     count: [0; 144],
     slot: [[0; 10]; 144],
@@ -1161,11 +1202,11 @@ static mut line_objects: LineObjects = LineObjects {
 unsafe extern "C" fn index_objects(p: *const GBPPU, c: *const GBContext) {
     let height: u32 = (if (*p).lcdc as i32 & 0x4 != 0 { 16 } else { 8 }) as u32;
     if height == line_objects.height as u32
-        && memcmp(
+        && same_bytes(
             (*c).oam as *const ::core::ffi::c_void,
             &raw mut line_objects.oam as *mut u8 as *const ::core::ffi::c_void,
             160,
-        ) == 0
+        )
     {
         return;
     }
@@ -1205,11 +1246,11 @@ unsafe extern "C" fn ppu_select_line_sprites(ppu: *mut GBPPU, ctx: *const GBCont
     if !line_objects.active
         && (*ctx).config.model == GB_MODEL_DMG
         && line_objects.height as i32 == (*ppu).line_sprite_height as i32
-        && memcmp(
+        && same_bytes(
             (*ctx).oam as *const ::core::ffi::c_void,
             &raw mut line_objects.oam as *mut u8 as *const ::core::ffi::c_void,
             160,
-        ) == 0
+        )
     {
         line_objects.active = true;
     }
@@ -1653,21 +1694,21 @@ unsafe extern "C" fn blit_tiles(
     let mut out: *mut u8 = (&raw mut (*p).framebuffer as *mut u8).offset(dst as isize);
     let mut origin: u32 = (*entry).start;
     if (*entry).tag != tag
-        || memcmp(
+        || !same_bytes(
             &raw mut (*entry).words as *mut u16 as *const ::core::ffi::c_void,
             words as *const ::core::ffi::c_void,
             (n as usize).wrapping_mul(2),
-        ) != 0
+        )
     {
         let mut lo: u32 = 0;
         let mut hi: u32 = n;
         if n == 21
             && (*entry).tag == tag
-            && memcmp(
+            && same_bytes(
                 (&raw mut (*entry).words as *mut u16).add(1) as *const ::core::ffi::c_void,
                 words as *const ::core::ffi::c_void,
                 40,
-            ) == 0
+            )
         {
             if origin == 2 {
                 memmove(
@@ -1682,11 +1723,11 @@ unsafe extern "C" fn blit_tiles(
             lo = 20;
         } else if n == 21
             && (*entry).tag == tag
-            && memcmp(
+            && same_bytes(
                 &raw mut (*entry).words as *mut u16 as *const ::core::ffi::c_void,
                 words.add(1) as *const ::core::ffi::c_void,
                 40,
-            ) == 0
+            )
         {
             if origin == 0 {
                 memmove(
@@ -2316,11 +2357,11 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
     if !(active == &raw mut key
         && (*r).dots as i32 != 0
         && (*r).key.scx as i32 == key.scx as i32
-        && memcmp(
+        && same_bytes(
             &raw mut (*r).key as *const ::core::ffi::c_void,
             &raw mut key as *const ::core::ffi::c_void,
             ::core::mem::size_of::<LineKey>() as usize,
-        ) == 0)
+        ))
     {
         let mut left: u32 = 0;
         let mut right: u32 = 160;
@@ -3364,6 +3405,28 @@ mod tile_tests {
     use super::*;
 
     #[test]
+    fn exact_compare_all_offsets_and_tails() {
+        let a = [0u8; 164];
+        let mut b = a;
+        for i in 0..4 {
+            for j in 0..4 {
+                for len in 0..=160 {
+                    for k in 0..=len {
+                        b[j + k] = 1;
+                        assert_eq!(
+                            unsafe {
+                                same_bytes(a.as_ptr().add(i).cast(), b.as_ptr().add(j).cast(), len)
+                            },
+                            k == len
+                        );
+                        b[j + k] = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn aligned_rows_match_unaligned_byte_path() {
         // The only PPU user in this unit-test binary. Use identical VRAM
         // bytes at opposite alignments, including signed tiles and map wrap.
@@ -3383,7 +3446,16 @@ mod tile_tests {
                         let mut a = [0u16; 21];
                         let mut b = a;
                         source_words(a.as_mut_ptr(), base, lcdc, 0x9800, x, y, 160, y % 144);
-                        source_words(b.as_mut_ptr(), base.add(8193), lcdc, 0x9800, x, y, 160, y % 144);
+                        source_words(
+                            b.as_mut_ptr(),
+                            base.add(8193),
+                            lcdc,
+                            0x9800,
+                            x,
+                            y,
+                            160,
+                            y % 144,
+                        );
                         assert_eq!(a, b);
                     }
                 }

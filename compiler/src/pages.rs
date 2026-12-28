@@ -407,6 +407,12 @@ fn compile(
             n.parse::<u64>().map_err(|_| "count")?,
         );
     }
+    // Even moderately frequent loops can dominate a single heavy frame.
+    let minimum = if layout.is_some_and(|l| l.mode == Mode::Resident) {
+        64
+    } else {
+        950
+    };
     let mut loops = BTreeSet::new();
     let mut exits = BTreeSet::new();
     let mut occupied = BTreeSet::new();
@@ -420,7 +426,7 @@ fn compile(
         {
             let entry = Site { pc, ..i.site };
             if let Some(&n) = weights.get(&entry) {
-                if n >= 950
+                if n >= minimum
                     && !polls_memory(rom, *i)
                     && !matches!(i.op, 0xcd | 0xc4 | 0xcc | 0xd4 | 0xdc)
                 {
