@@ -384,9 +384,7 @@ unsafe fn execute(ctx: *mut GBContext) {
             hex.as_ptr(),
         );
         // Bound USB bursts after measurement so a slow host can drain the trace.
-        if i % 2 == 1 {
-            vTaskDelay(5);
-        }
+        vTaskDelay(10);
     }
     printf(
         b"trace_crc=%08x count=%u\n\0".as_ptr().cast(),
