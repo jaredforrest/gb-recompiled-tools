@@ -16,3 +16,5 @@
 !/passes_test.py
 !/windows.py
 !/fusion.py
+!/discovery.cpp
+!/discovery.hpp
