@@ -6,6 +6,8 @@ extern "C" {
 }
 const OFF: u32 = u32::MAX;
 const CAP: usize = 64;
+const EXTRA: usize = if cfg!(raster_worker) { 7 } else { 0 };
+static mut BUS: (u32, u32) = (0, 0);
 static N: AtomicU32 = AtomicU32::new(OFF);
 static PC: [AtomicU32; CAP] = [const { AtomicU32::new(0) }; CAP];
 static mut DATA: *mut u32 = null_mut();
@@ -32,21 +34,33 @@ pub unsafe fn start(count: usize) {
     // paying its worst-case storage for every slice in a long replay.
     USED = 0;
     ROWS = 0;
-    LEN = count.checked_mul(25).unwrap();
+    LEN = count.checked_mul(25 + EXTRA).unwrap();
     DATA = heap_caps_malloc(LEN.checked_mul(4).unwrap(), (1 << 10) | (1 << 2)).cast();
     assert!(!DATA.is_null());
     assert_eq!(esp_register_freertos_tick_hook_for_cpu(tick, 0), 0);
 }
 pub fn begin() {
+    #[cfg(raster_worker)]
+    unsafe {
+        BUS = instruction_bus();
+    }
     N.store(0, Release);
 }
 pub unsafe fn end(index: usize) {
     let n = N.swap(OFF, AcqRel) as usize;
-    assert!(n < CAP && index == ROWS && n < LEN - USED);
+    assert!(n < CAP && index == ROWS && n + EXTRA < LEN - USED);
     let row = DATA.add(USED);
     ROWS += 1;
-    USED += n + 1;
-    row.write(n as u32);
+    USED += n + 1 + EXTRA;
+    row.write((n + EXTRA) as u32);
+    #[cfg(raster_worker)]
+    {
+        let (miss, access) = instruction_bus();
+        let trailer = row.add(n + 1);
+        trailer.copy_from_nonoverlapping(super::super::super::ppu::raster::metrics().as_ptr(), 5);
+        trailer.add(5).write(miss.wrapping_sub(BUS.0));
+        trailer.add(6).write(access.wrapping_sub(BUS.1));
+    }
     for (i, pc) in PC[..n].iter().enumerate() {
         row.add(i + 1).write(pc.load(Relaxed));
     }
@@ -57,9 +71,9 @@ pub unsafe fn export() {
     for i in 0..ROWS {
         let row = DATA.add(cursor);
         let count = row.read() as usize;
-        assert!(count < CAP && count < USED - cursor);
+        assert!(count < CAP + EXTRA && count < USED - cursor);
         cursor += count + 1;
-        let mut hex = [0u8; CAP * 8 + 1];
+        let mut hex = [0u8; (CAP + EXTRA) * 8 + 1];
         for (j, &x) in core::slice::from_raw_parts(row, count + 1)
             .iter()
             .enumerate()
@@ -83,5 +97,7 @@ pub unsafe fn export() {
     }
     assert_eq!(cursor, USED);
     printf(b"pcs_crc=%08x\n\0".as_ptr().cast(), !crc);
+    #[cfg(raster_worker)]
+    printf(b"raster_words=7\n\0".as_ptr().cast());
     free(DATA.cast());
 }

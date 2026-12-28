@@ -2240,6 +2240,7 @@ unsafe extern "C" fn dmg_advance(p: *mut GBPPU, ctx: *mut GBContext, mut dots: u
             return dots;
         }
     }
+    #[cfg(all(pc_sample,raster))] { raster::PARTIAL += dots; }
     dmg_pixels(p, ctx, dots);
     if sprite >= 0 {
         #[rustfmt::skip]

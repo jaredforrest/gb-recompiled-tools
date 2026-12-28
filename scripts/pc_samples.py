@@ -11,14 +11,20 @@ import zlib
 from frames import board, frames, require
 
 
-def samples(log, count):
+def samples(log, count, metrics=None):
+    extra = 7 if re.search(r"^raster_words=7$",log,re.M) else 0
     rows = []
     crc = 0
     for index, line in re.findall(r'^PCS (\d+) ([a-f0-9]*)$', log, re.M):
         require(int(index) == len(rows)+1 and len(line) % 8 == 0, 'invalid PC packet')
         pcs = [int(line[i:i+8], 16) for i in range(0, len(line), 8)]
-        require(len(pcs) < 64, 'saturated sampler')
+        require(extra <= len(pcs) < 64+extra, 'saturated sampler')
         crc = zlib.crc32(struct.pack('<I'+'I'*len(pcs), len(pcs), *pcs), crc)
+        if extra:
+            n, partial, wait, local, worker, misses, accesses = pcs[-7:]
+            if metrics is not None:
+                metrics.append((n&65535,n>>16,partial,wait,local,worker,misses,accesses))
+            del pcs[-7:]
         rows.append(pcs)
     [checksum] = re.findall(r'^pcs_crc=([0-9a-f]{8})$', log, re.M)
     require(len(rows) == count and int(checksum, 16) == crc, 'invalid PC recording')

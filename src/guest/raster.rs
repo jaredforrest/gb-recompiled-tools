@@ -99,7 +99,13 @@ pub(crate) unsafe fn consume() {
         .is_ok()
     {
         REMOTE += (END - DONE) as u32;
+        #[cfg(pc_sample)]
+        let start = board_cycles();
         draw(END);
+        #[cfg(pc_sample)]
+        {
+            WORKER += board_cycles().wrapping_sub(start);
+        }
         STATE.store(0, Release);
     }
 }
@@ -110,14 +116,26 @@ pub(crate) unsafe fn finish() {
         return;
     }
     if STATE.load(Acquire) != 0 {
+        #[cfg(pc_sample)]
+        let start = board_cycles();
         let _ = STATE.compare_exchange(OFFER, 0, AcqRel, Acquire);
         while STATE.load(Acquire) != 0 {
             core::hint::spin_loop();
         }
+        #[cfg(pc_sample)]
+        {
+            WAIT += board_cycles().wrapping_sub(start);
+        }
     }
     if LEN != DONE {
         LOCAL += (LEN - DONE) as u32;
+        #[cfg(pc_sample)]
+        let start = board_cycles();
         draw(LEN);
+        #[cfg(pc_sample)]
+        {
+            DRAW += board_cycles().wrapping_sub(start);
+        }
     }
     DONE = 0;
     LEN = 0;
@@ -126,4 +144,32 @@ pub(crate) unsafe fn finish() {
 pub(crate) unsafe fn totals() -> (u32, u32) {
     finish();
     (REMOTE, LOCAL)
+}
+
+// Each core writes only its own counters. A completed slice has joined
+// every worker job, so the producer can take and reset both sets here.
+#[cfg(pc_sample)]
+pub(super) static mut PARTIAL: u32 = 0;
+#[cfg(pc_sample)]
+static mut WAIT: u32 = 0;
+#[cfg(pc_sample)]
+static mut DRAW: u32 = 0;
+#[cfg(pc_sample)]
+static mut WORKER: u32 = 0;
+#[cfg(pc_sample)]
+static mut PREV: (u32, u32) = (0, 0);
+#[cfg(pc_sample)]
+extern "C" {
+    fn board_cycles() -> u32;
+}
+#[cfg(pc_sample)]
+pub(crate) unsafe fn metrics() -> [u32; 5] {
+    let n = (REMOTE - PREV.0) | ((LOCAL - PREV.1) << 16);
+    let v = [n, PARTIAL, WAIT, DRAW, WORKER];
+    PREV = (REMOTE, LOCAL);
+    PARTIAL = 0;
+    WAIT = 0;
+    DRAW = 0;
+    WORKER = 0;
+    v
 }
