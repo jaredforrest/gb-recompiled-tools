@@ -223,11 +223,11 @@ impl Layout {
         Ok((template + &code, n, asm))
     }
     pub(super) fn dispatch(&self, pages: &BTreeMap<u32, Vec<Instruction>>, rom: &[u8]) -> String {
-        let mut functions = String::new();
+        let mut names = Vec::with_capacity(pages.len());
         let mut lookup = vec![0usize; rom.len() / 128];
         let mut chunks = vec![[0u16; 128]];
         for (index, (&key, ops)) in pages.iter().enumerate() {
-            write!(functions, "{},", symbol(Site::from_key(key))).unwrap();
+            names.push(symbol(Site::from_key(key)));
             for op in ops {
                 let slot = usize::from(op.site.bank) * 16384 + usize::from(op.site.pc % 16384);
                 let row = &mut lookup[slot >> 7];
@@ -246,22 +246,44 @@ impl Layout {
             ""
         };
         let row_type = if chunks.len() > 65536 { "u32" } else { "u16" };
-        let attr = if self.mode == Mode::Resident {
-            r#"#[cfg_attr(target_arch="xtensa",link_section=".iram1")]"#
+        // In resident mode spend flash on direct targets. The empty row
+        // is shared. An absent entry must still fall back to the interpreter.
+        let (attr, tables, call) = if self.mode == Mode::Resident {
+            let mut table = String::from("static ENTRIES:&[[Option<F>;128]]=&[");
+            for row in chunks {
+                table.push('[');
+                for id in row {
+                    if id == 0 {
+                        table.push_str("None,");
+                    } else {
+                        write!(table, "Some({}),", names[id as usize - 1]).unwrap();
+                    }
+                }
+                table.push_str("],");
+            }
+            table.push_str("];");
+            (
+                r#"#[cfg_attr(target_arch="xtensa",link_section=".iram1")]"#,
+                table,
+                "if let Some(run)=entry {run(ctx);1} else {0}",
+            )
         } else {
-            ""
+            let functions = names.join(",");
+            (
+                "",
+                format!("static BODIES:&[F]=&[{functions}];static ENTRIES:&[[u16;128]]=&{chunks:?};"),
+                "if entry==0{return 0} BODIES[entry as usize-1](ctx);1",
+            )
         };
         format!(
             r#"{attr}#[no_mangle] pub unsafe extern "C" fn extra_rom(ctx:*mut GBContext,bank:u32,addr:u32)->i32{{
             type F=unsafe extern "C" fn(*mut GBContext);
-            static BODIES:&[F]=&[{functions}];
+            {tables}
             static ROWS:&[{row_type}]=&{lookup:?};
-            static ENTRIES:&[[u16;128]]=&{chunks:?};
             if {pending}(*ctx).halt_bug!=0 || addr>=0x8000 || (addr<0x4000)!=(bank==0) || bank>={}{{return 0}}
             let offset=(bank as usize)*16384+(addr as usize&16383);
-            let id=ENTRIES[ROWS[offset>>7] as usize][offset&127];
-            if id==0{{return 0}}
-            BODIES[id as usize-1](ctx);1
+            let entry=ENTRIES[ROWS[offset>>7] as usize][offset&127];
+            {call}
         }}"#,
             rom.len() / 16384
         )
