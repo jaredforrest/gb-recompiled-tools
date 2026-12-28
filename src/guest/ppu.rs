@@ -1646,10 +1646,24 @@ pub static mut strip_mem: [*mut ::core::ffi::c_void; 12] =
 #[inline(always)]
 unsafe fn copy_scrolled<const SHIFT: u32>(out: *mut u32, src: *const u32) {
     let mut carry = src.read();
-    for i in 0..40 {
-        let next = src.add(i + 1).read();
-        out.add(i).write((carry >> SHIFT) | (next << (32 - SHIFT)));
-        carry = next;
+    // Eight words share address arithmetic and the loop branch on Xtensa.
+    for block in 0..5 {
+        let base = block * 8;
+        macro_rules! emit {
+            ($i:literal) => {{
+                let next = src.add(base + $i + 1).read();
+                out.add(base + $i).write((carry >> SHIFT) | (next << (32 - SHIFT)));
+                carry = next;
+            }};
+        }
+        emit!(0);
+        emit!(1);
+        emit!(2);
+        emit!(3);
+        emit!(4);
+        emit!(5);
+        emit!(6);
+        emit!(7);
     }
 }
 
