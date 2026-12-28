@@ -91,7 +91,19 @@ unsafe fn replay(wx: u8, wy: u8, lcdc: u8, scx: u8, batched: bool) -> Vec<Vec<u8
             let before = p.framebuffer;
             #[cfg(raster)]
             let before = *p.framebuffer.get();
-            if batched {
+            if cfg!(split_draw) {
+                // Split long background transfers at different fine scroll
+                // offsets. Change registers after queuing and before flush.
+                for i in 0..n {
+                    let first = if batched { 155 + i % 35 } else { 215 + i % 15 };
+                    ppu_tick(&raw mut p, &mut c, first);
+                    p.bgp ^= 0x1b;
+                    p.scx = p.scx.wrapping_add(8);
+                    ppu_tick(&raw mut p, &mut c, 456-first);
+                    p.bgp ^= 0x1b;
+                    p.scx = p.scx.wrapping_sub(8);
+                }
+            } else if batched {
                 ppu_tick(&raw mut p, &mut c, n * 456)
             } else {
                 for _ in 0..n {

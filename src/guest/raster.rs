@@ -1,6 +1,6 @@
-//! One producer, one pixel consumer. A row key is immutable from the end
-//! of draw until the next scan. Finish before wrap, LCD reset, partial
-//! strip use or presentation. Only one core ever owns the strip cache.
+//! One producer, one pixel consumer. A row key is immutable from enqueue
+//! until the next barrier. Finish before wrap, LCD reset, reusing a
+//! queued key, direct strip use or presentation. Only one core ever owns the strip cache.
 use super::{blit_tiles, render_transfer, saved_lines, LineResult, Surface};
 use core::{
     ptr,
@@ -34,6 +34,21 @@ static mut DONE: usize = 0;
 static mut REMOTE: u32 = 0;
 static mut LOCAL: u32 = 0;
 
+/// Reuse a dead line key for a long background run. The dot renderer
+/// advances strictly left to right. Only the last queued line can still
+/// be in progress. Never overwrite a key still used for partial reuse.
+#[inline(always)]
+pub(super) unsafe fn span_key(y: u8) -> Option<*mut super::LineKey> {
+    if y >= 144 || (LEN != 0 && ROWS[LEN - 1].y == y) {
+        return None;
+    }
+    let line = (&raw mut saved_lines).cast::<LineResult>().add(y as usize);
+    if (*line).dots != 0 || (*line).partial {
+        return None;
+    }
+    Some(&raw mut (*line).key)
+}
+
 #[inline(always)]
 pub(super) unsafe fn push(surface: Surface, left: u32, right: u32, background: bool) {
     let n = LEN;
@@ -49,7 +64,7 @@ pub(super) unsafe fn push(surface: Surface, left: u32, right: u32, background: b
     };
     LEN = n + 1;
     #[cfg(raster_worker)]
-    if LEN % BATCH == 0 && surface.ly < 136 && STATE.load(Acquire) == 0 {
+    if LEN % BATCH == BATCH / 2 && surface.ly < 134 && STATE.load(Acquire) == 0 {
         END = LEN;
         STATE.store(OFFER, Release);
         super::super::gbrt::app::notify_raster();
@@ -76,8 +91,8 @@ unsafe fn draw(end: usize) {
                 y as u32 * 160,
                 u32::from((*key).scx & 7),
                 160,
-                0,
-                160,
+                u32::from(row.left),
+                u32::from(row.right),
             );
         } else {
             // The pixel-only specialization has no access to live CPU or PPU state.

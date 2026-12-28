@@ -2099,13 +2099,33 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
         return;
     }
     if count >= 48 && !(*p).window_active_line && (*p).lcdc as i32 & 0x1 != 0 {
+        // The caller clips at each window or sprite edge. An overlapping
+        // object is at most eight pixels wide. A run this long has no
+        // object overlay and no flat palette (handled above). Capture
+        // tile bytes now, and only paint the exact half-open interval.
+        let scroll = draw_scroll(&*p);
+        let left = u32::from((*p).draw_x);
+        #[cfg(raster)]
+        if let Some(key) = raster::span_key((*p).ly) {
+            (*key).bgp = (*p).bgp;
+            (*key).scx = scroll;
+            source_words(
+                (&raw mut (*key).data).cast(),
+                (*ctx).vram,
+                (*p).lcdc,
+                get_bg_tilemap_addr((*p).lcdc) as u32,
+                u32::from(scroll), y, 160, u32::from((*p).ly),
+            );
+            raster::push(Surface::live(p), left, left + count, true);
+            return;
+        }
         let mut words: [u16; 21] = [0; 21];
         source_words(
             &raw mut words as *mut u16,
             (*ctx).vram,
             (*p).lcdc,
             get_bg_tilemap_addr((*p).lcdc) as u32,
-            draw_scroll(&*p) as u32,
+            u32::from(scroll),
             y,
             160,
             (*p).ly as u32,
@@ -2116,10 +2136,10 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
             Surface::live(p),
             &raw mut words as *mut u16,
             ((*p).ly as i32 * 160) as u32,
-            (draw_scroll(&*p) as i32 & 7) as u32,
+            u32::from(scroll & 7),
             160,
-            (*p).draw_x as u32,
-            ((*p).draw_x as u32).wrapping_add(count),
+            left,
+            left + count,
         );
         return;
     }
