@@ -5,6 +5,7 @@ const IRQ_ENABLE: usize = 0x80;
 const IRQ_MASK: u8 = 0x1f;
 
 #[no_mangle]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 pub unsafe extern "C" fn gb_handle_interrupts(ctx: *mut GBContext) {
     if (*ctx).ime == 0 {
         return;

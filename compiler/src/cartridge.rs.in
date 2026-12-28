@@ -44,6 +44,7 @@ unsafe fn gbrt_timed_bus_rmw_write8(ctx: *mut GBContext, addr: u16, value: u8) {
 }
 
 #[no_mangle]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 pub unsafe extern "C" fn gb_dispatch(ctx: *mut GBContext, addr: u16) {
     (*ctx).pc = addr;
     while (*ctx).control.bytes.stopped == 0 && (*ctx).halted == 0 {

@@ -522,6 +522,7 @@ pub unsafe extern "C" fn s3_invalidate_lines() {
         ::core::mem::size_of::<[u32; 5]>() as usize,
     );
 }
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn source_words(
     dst: *mut u16,
     v: *const u8,
@@ -594,6 +595,7 @@ unsafe extern "C" fn source_words(
     }
     return n;
 }
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn describe_line(key: *mut LineKey, p: *const GBPPU, c: *const GBContext) {
     *key = LineKey {
         lcdc: (*p).lcdc,
@@ -1446,6 +1448,7 @@ unsafe extern "C" fn update_stat_deferring_lyc_rise(ppu: *mut GBPPU, ctx: *mut G
         *(*ctx).io.add(0x41) = (*ppu).stat;
     }
 }
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn check_stat_interrupt(
     ppu: *mut GBPPU,
     ctx: *mut GBContext,
@@ -1976,6 +1979,7 @@ unsafe extern "C" fn render_transfer(
     (*p).mode_cycles = dots as u32;
 }
 #[inline]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count: u32) {
     let mut x: u32 = (if (*p).window_active_line as i32 != 0 {
         (*p).window_pixel_x as i32
@@ -3086,6 +3090,7 @@ pub unsafe extern "C" fn ppu_read_register(ppu: *mut GBPPU, addr: u16) -> u8 {
     }
 }
 #[no_mangle]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 pub unsafe extern "C" fn ppu_write_register(
     ppu: *mut GBPPU,
     ctx: *mut GBContext,

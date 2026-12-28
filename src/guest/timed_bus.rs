@@ -2,6 +2,7 @@
 // that tick changes visible DIV, TIMA and LCD register values.
 
 #[inline(never)]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn gbrt_timed_bus_read8(
     ctx: *mut GBContext,
     addr: u16,
@@ -22,6 +23,7 @@ unsafe extern "C" fn gbrt_timed_bus_read8(
     value
 }
 #[inline(never)]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn gbrt_timed_bus_write8(
     ctx: *mut GBContext,
     addr: u16,

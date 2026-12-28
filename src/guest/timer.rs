@@ -108,6 +108,7 @@ unsafe fn gb_timer_tick_arithmetic(ctx: *mut GBContext, cycles: u32) {
     }
     *(*ctx).io.add(DIV) = ((*ctx).div_counter >> 8) as u8;
 }
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn gb_timer_tick(ctx: *mut GBContext, cycles: u32) {
     if gbrt_force_scalar_timer {
         gb_timer_tick_scalar(ctx, cycles)

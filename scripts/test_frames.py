@@ -2,6 +2,7 @@ import struct
 import unittest
 import zlib
 
+from deadlines import compare
 from frames import board, frames, simulated
 
 
@@ -23,9 +24,25 @@ class Deadlines(unittest.TestCase):
                'row=1 slices=1 cycles=70224 frames=1 late=1 peak_us=17000\n'
                f'TRACE 0 {raw.hex()}\ntrace_crc={zlib.crc32(raw):08x} count=1\n')
         self.assertEqual(frames(board(log))[0]['band'], 'late')
+        probe = 'P 5000 700\nF 1 70224 1 1024 144\n'
+        result = compare(log, log, probe=probe)
+        self.assertEqual(result[0]['distinct_sites'], 700)
+        with self.assertRaises(ValueError):
+            compare(log, log, probe=probe.replace('70224', '70228'))
         for field in ['TRACE 0', 'frames=1', 'count=1', 'core_khz=40000', raw.hex()]:
             with self.assertRaises(ValueError):
                 frames(board(log.replace(field, field + '1')))
+
+    def test_strict_limit_and_alignment(self):
+        def trace(cost, ticks=70224):
+            raw = struct.pack('<4I', ticks | 1 << 31, cost, 80, 19000)
+            return ('core_khz=40000\ncore_khz=39998\n'
+                    f'row=1 slices=1 cycles={ticks} frames=1 late=0 peak_us={cost}\n'
+                    f'TRACE 0 {raw.hex()}\ntrace_crc={zlib.crc32(raw):08x} count=1\n')
+        self.assertEqual(compare(trace(15000), trace(14999))[0]['status'], 'recovered')
+        self.assertEqual(compare(trace(14999), trace(15000))[0]['status'], 'lost')
+        with self.assertRaises(ValueError):
+            compare(trace(15000), trace(14999, 70228))
 
     def test_probe(self):
         row = 'R 1 70224 738 1234 state=aa mono=bb\n'

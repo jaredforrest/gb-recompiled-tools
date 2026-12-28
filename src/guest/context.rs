@@ -419,7 +419,19 @@ pub unsafe extern "C" fn gb_context_load_rom(
         (*ctx).eram = ::core::ptr::null_mut::<u8>();
         (*ctx).eram_size = 0;
         if ram_bytes > 0 {
-            (*ctx).eram = calloc(1, ram_bytes) as *mut u8;
+            // Keep the cartridge contents and the original ownership contract.
+            // A failed external allocation falls back to the normal allocator.
+            #[cfg(all(target_arch = "xtensa", cart_psram))]
+            if ram_bytes >= 8192 {
+                extern "C" {
+                    fn heap_caps_calloc(n: usize, size: usize, caps: u32) -> *mut u8;
+                }
+                (*ctx).eram = heap_caps_calloc(1, ram_bytes, (1 << 10) | (1 << 2));
+                printf(b"cart_psram=%u\n\0".as_ptr().cast(), (!(*ctx).eram.is_null()) as u32);
+            }
+            if (*ctx).eram.is_null() {
+                (*ctx).eram = calloc(1, ram_bytes) as *mut u8;
+            }
             if !(*ctx).eram.is_null() {
                 (*ctx).eram_size = ram_bytes;
                 printf(

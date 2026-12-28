@@ -94,3 +94,70 @@ mod tests {
         }
     }
 }
+
+/// Give the display worker the first 7/16 of dirty rows. The producer is
+/// already running, so it keeps the larger half. Both halves are disjoint
+/// even when the boundary falls inside a mask word.
+pub fn split_rows(mut rows: [u32; 5]) -> Option<([u32; 5], [u32; 5])> {
+    rows[4] &= 0xffff;
+    let total: u32 = rows.iter().map(|m| m.count_ones()).sum();
+    if total < 64 {
+        return None;
+    }
+    let mut left = total * 7 / 16;
+    let mut worker = [0; 5];
+    for (part, mask) in worker.iter_mut().zip(&mut rows) {
+        let count = mask.count_ones();
+        if count <= left {
+            *part = core::mem::take(mask);
+            left -= count;
+        } else {
+            if *mask == u32::MAX {
+                *part = (1 << left) - 1;
+                *mask ^= *part;
+            } else {
+                let original = *mask;
+                for _ in 0..left {
+                    *mask &= *mask - 1;
+                }
+                *part = original ^ *mask;
+            }
+            break;
+        }
+        if left == 0 {
+            break;
+        }
+    }
+    Some((worker, rows))
+}
+
+#[test]
+fn partition_sparse_and_dense_rows() {
+    let mut seed = 1u32;
+    for i in 0usize..10000 {
+        let mut rows = core::array::from_fn(|_| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed
+        });
+        if i < 145 {
+            rows = core::array::from_fn(|g| {
+                let n = i.saturating_sub(g * 32).min(32);
+                ((1u64 << n) - 1) as u32
+            });
+        }
+        rows[4] &= 0xffff;
+        let total: u32 = rows.iter().map(|v| v.count_ones()).sum();
+        let result = split_rows(rows);
+        assert_eq!(result.is_some(), total >= 64);
+        if let Some((a, b)) = result {
+            assert_eq!(
+                a.iter().map(|v| v.count_ones()).sum::<u32>(),
+                total * 7 / 16
+            );
+            for g in 0..5 {
+                assert_eq!(a[g] & b[g], 0);
+                assert_eq!(a[g] | b[g], rows[g]);
+            }
+        }
+    }
+}

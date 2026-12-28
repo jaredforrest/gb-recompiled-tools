@@ -16,3 +16,6 @@ lto = "fat"
 
 [profile.dev]
 panic = "abort"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(hot_iram)', 'cfg(cart_psram)'] }
