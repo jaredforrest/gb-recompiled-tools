@@ -1,0 +1,42 @@
+import struct
+import unittest
+import zlib
+
+from frames import board, frames, simulated
+
+
+class Deadlines(unittest.TestCase):
+    def test_boundary_and_cross_window(self):
+        # 65,536 dots is exactly 15,625 us. The first frame spans two rows.
+        data = [(1, 32768, 0, 7000, 0, 7100), (2, 32768, 1, 8625, 80, 9000)]
+        data += [(2, 65536, 1, n, 0, n) for n in (14062, 14063, 15626, 20313)]
+        result = frames(data)
+        self.assertEqual([r['band'] for r in result], ['near','ok','near','late','severe'])
+        self.assertEqual(result[0]['pack_us'], 2)
+        self.assertEqual(result[0]['margin_us'], 0)
+        with self.assertRaises(ValueError):
+            frames(data[:1])
+
+    def test_capture(self):
+        raw = struct.pack('<4I', 70224 | 1 << 31, 17000, 80, 19000)
+        log = ('core_khz=40000\ncore_khz=39998\n'
+               'row=1 slices=1 cycles=70224 frames=1 late=1 peak_us=17000\n'
+               f'TRACE 0 {raw.hex()}\ntrace_crc={zlib.crc32(raw):08x} count=1\n')
+        self.assertEqual(frames(board(log))[0]['band'], 'late')
+        for field in ['TRACE 0', 'frames=1', 'count=1', 'core_khz=40000', raw.hex()]:
+            with self.assertRaises(ValueError):
+                frames(board(log.replace(field, field + '1')))
+
+    def test_probe(self):
+        row = 'R 1 70224 738 1234 state=aa mono=bb\n'
+        log = 'T 1 23456\n' + row + 'COMPLETE\n'
+        probe = 'F 1 70224 1 100 144\n' + row
+        result = frames(simulated(log, probe), True)
+        self.assertNotIn('band', result[0])
+        for field in ['F 1', '70224', 'mono=bb']:
+            with self.assertRaises(ValueError):
+                frames(simulated(log, probe.replace(field, field + '1')), True)
+
+
+if __name__ == '__main__':
+    unittest.main()

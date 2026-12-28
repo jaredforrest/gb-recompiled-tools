@@ -93,6 +93,7 @@ extern "C" {
         capacity: usize,
         len: *mut u32,
     ) -> u32;
+    fn heap_caps_get_free_size(caps: u32) -> usize;
     fn heap_caps_malloc(bytes: usize, caps: u32) -> Handle;
     fn esp_get_minimum_free_heap_size() -> u32;
 }
@@ -132,8 +133,7 @@ unsafe extern "C" fn display(_: Handle) {
     assert_eq!(ssd1681_power_on(dev), 0);
     assert_eq!(fast_display_full(dev, panel, 1), 0);
     check_clock();
-    let previous = heap_caps_malloc(BYTES, 1028).cast::<u8>();
-    assert!(!previous.is_null());
+
     let mut front = 1;
     let mut next = 0;
     let mut service = esp_timer_get_time();
@@ -141,6 +141,22 @@ unsafe extern "C" fn display(_: Handle) {
     while READY.load(Acquire) == 1 {
         vTaskDelay(1);
     }
+    // All driver tasks now exist. Leave room for later internal allocations.
+    const INTERNAL: u32 = (1 << 11) | (1 << 2);
+    const EXTERNAL: u32 = (1 << 10) | (1 << 2);
+    let mut previous = null_mut();
+    if INTERNAL_HISTORY && heap_caps_get_free_size(INTERNAL) >= BYTES + 12 * 1024 {
+        previous = heap_caps_malloc(BYTES, INTERNAL).cast::<u8>();
+    }
+    printf(
+        b"panel_history_internal=%u\n\0".as_ptr().cast(),
+        (!previous.is_null()) as u32,
+    );
+    if previous.is_null() {
+        previous = heap_caps_malloc(BYTES, EXTERNAL).cast();
+    }
+    assert!(!previous.is_null());
+    READY.store(3, Release);
     loop {
         if esp_timer_get_time() - service >= 500000 {
             vTaskDelay(1);
@@ -305,6 +321,9 @@ unsafe fn execute(ctx: *mut GBContext) {
         1
     );
     READY.store(2, Release);
+    while READY.load(Acquire) != 3 {
+        vTaskDelay(1);
+    }
     let count = ROUTE
         .iter()
         .map(|r| usize::from(r.count))
@@ -327,5 +346,35 @@ unsafe fn execute(ctx: *mut GBContext) {
     );
     assert_eq!(len as usize, count);
     game_audio_set_playing(false);
+    // Drain only after both scripted and live playback. Keep the packed
+    // little-endian Slice format used by earlier InkBoy captures.
+    let data =
+        core::slice::from_raw_parts(trace.cast::<u8>(), count * core::mem::size_of::<Slice>());
+    let mut crc = !0u32;
+    for (i, bytes) in data.chunks(256).enumerate() {
+        let mut hex = [0u8; 513];
+        for (&byte, pair) in bytes.iter().zip(hex.chunks_exact_mut(2)) {
+            const DIGITS: &[u8] = b"0123456789abcdef";
+            pair[0] = DIGITS[(byte >> 4) as usize];
+            pair[1] = DIGITS[(byte & 15) as usize];
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ (0xedb88320 & 0u32.wrapping_sub(crc & 1));
+            }
+        }
+        printf(
+            b"TRACE %u %s\n\0".as_ptr().cast(),
+            (i * 16) as u32,
+            hex.as_ptr(),
+        );
+        if i % 32 == 31 {
+            vTaskDelay(1);
+        }
+    }
+    printf(
+        b"trace_crc=%08x count=%u\n\0".as_ptr().cast(),
+        !crc,
+        count as u32,
+    );
     free(trace);
 }

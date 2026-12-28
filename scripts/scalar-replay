@@ -18,5 +18,15 @@ echo 'mod profile;fn main(){profile::main()}' >>"$src/lib.rs"
  /let mut total/i\        samples=0;
  /println!/c\        snapshot(\&*ctx,\&mut digest); println!("R {} {} {} {:04x} state={:08x} mono={:08x}",j+1,total,{samples},(*ctx).pc,digest,{MONO});' "$root/compiler/src/runner.rs.in"
 } >>"$src/guest/gbrt.rs"
+if [[ ${FRAME_TRACE:-0} == 1 ]]; then
+    cp "$root/scripts/frame-probe.rs" "$tmp/probe"
+    (cd "$tmp" && sed -i '
+        /for (j, row) in route.iter()/i\    let mut packed = [[0u8;5760];3]; let mut reference = [0u8;5760]; let mut stale = [[0u32;5];3]; let mut back = 0;
+        /total += u64::from(play_slice/ {
+            r probe
+            d
+        }' src/guest/gbrt.rs)
+
+fi
 rustc --edition 2021 -A dead_code -O "$src/lib.rs" -o "$tmp/scalar"
 "$tmp/scalar" "$1" "$2" "$tmp/counts"

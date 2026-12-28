@@ -82,3 +82,5 @@ bash scripts/compare-builds "$OLD_ELF" private/board/out/inkgb_rust.elf \
 ```
 
 The previous ELF and logs are for verification only. The gate compares compiled functions, native routines, addresses, loadable code, replay states and every slice counter. It exits unsuccessfully on the current candidate. See [measured results](BENCHMARK.md). The [historical notes](docs/history/) cover earlier experiments and retired tools.
+
+See [frame deadline analysis](FRAME_DEADLINES.md) for board trace decoding, offline checks and isolated display experiments.

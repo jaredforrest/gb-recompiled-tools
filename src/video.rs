@@ -2,9 +2,9 @@
 /// # Safety
 /// Source contains 23040 aligned bytes, destination contains 5760 writable bytes.
 /// Masks contain five aligned words. The caller exclusively owns its output rows.
-#[no_mangle]
+#[inline(never)]
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
-pub unsafe extern "C" fn ink_rows(
+pub unsafe fn ink_rows<const FAST: bool>(
     src: *const u32,
     dst: *mut u8,
     masks: *const u32,
@@ -26,6 +26,10 @@ pub unsafe extern "C" fn ink_rows(
             } else {
                 mask & (u32::MAX << (bit + n))
             };
+            if FAST {
+                pack_run(src.add(start), dst.add(start), stop - start);
+                continue;
+            }
             let mut i = start;
             while i < stop {
                 for j in 0..4 {
@@ -37,6 +41,24 @@ pub unsafe extern "C" fn ink_rows(
         }
     }
 }
+
+// A run contains a multiple of 40 output bytes. Keeping the two cursors
+// separate lets Xtensa use immediate offsets instead of adjusting addresses
+// for every byte. Keep this loop out of the mask scanner's register set.
+#[inline(never)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+unsafe fn pack_run(mut src: *const u32, mut dst: *mut u8, mut len: usize) {
+    debug_assert_eq!(len % 8, 0);
+    while len != 0 {
+        for i in 0..8 {
+            *dst.add(i) = ((*src.add(i)).wrapping_mul(0x01041040) >> 24) as u8;
+        }
+        src = src.add(8);
+        dst = dst.add(8);
+        len -= 8;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -51,9 +73,14 @@ mod tests {
             let mask = [m; 5];
             unsafe {
                 for (a, b) in [(0, 2), (2, 5)] {
-                    ink_rows(src.as_ptr(), dst.as_mut_ptr(), mask.as_ptr(), a, b);
+                    ink_rows::<false>(src.as_ptr(), dst.as_mut_ptr(), mask.as_ptr(), a, b);
                 }
             }
+            let mut fast = [0x5a; 5760];
+            unsafe {
+                ink_rows::<true>(src.as_ptr(), fast.as_mut_ptr(), mask.as_ptr(), 0, 5);
+            }
+            assert_eq!(fast, dst);
             for (i, v) in dst.into_iter().enumerate() {
                 assert_eq!(
                     v,

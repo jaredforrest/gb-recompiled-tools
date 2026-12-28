@@ -34,6 +34,13 @@ if [[ $platform == sim ]];then
  sed -i 's/execute(ctx);/assert_eq!(super::verify_native(ctx),0);/' "$src/app.rs"
  fi
 else
+ for key in FAST_PACK INTERNAL_HISTORY; do
+  case ${!key:-0} in
+   0) echo "const $key: bool = false;" >> "$src/route.rs";;
+   1) echo "const $key: bool = true;" >> "$src/route.rs";;
+   *) echo "$key must be 0 or 1" >&2; exit 2;;
+  esac
+ done
  cp "$fw/pack.rs" "$src/"
  mkdir components
  cp -r "$ext"/components/{epd_fast,game_audio,ssd1681_fast,ws154_pins} components/

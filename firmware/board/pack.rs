@@ -29,7 +29,7 @@ unsafe extern "C" fn pack_task(_: Handle) {
             .is_ok()
         {
             let (src, dst, mask) = TOP;
-            ink_rows(src, dst, mask.as_ptr(), 0, 2);
+            ink_rows::<FAST_PACK>(src, dst, mask.as_ptr(), 0, 2);
             JOB.store(0, Release);
             wake(PRODUCER);
         }
@@ -40,15 +40,15 @@ unsafe fn pack(src: *const u32, dst: *mut u8, masks: &[u32; 5]) {
         || masks[0].count_ones() + masks[1].count_ones() < 32
         || masks[2].count_ones() + masks[3].count_ones() < 32
     {
-        ink_rows(src, dst, masks.as_ptr(), 0, 5);
+        ink_rows::<FAST_PACK>(src, dst, masks.as_ptr(), 0, 5);
         return;
     }
     TOP = (src, dst, [masks[0], masks[1]]);
     JOB.store(OFFER, Release);
     wake(WORKER);
-    ink_rows(src, dst, masks.as_ptr(), 2, 5);
+    ink_rows::<FAST_PACK>(src, dst, masks.as_ptr(), 2, 5);
     if JOB.compare_exchange(OFFER, 0, AcqRel, Relaxed).is_ok() {
-        ink_rows(src, dst, masks.as_ptr(), 0, 2);
+        ink_rows::<FAST_PACK>(src, dst, masks.as_ptr(), 0, 2);
     } else {
         loop {
             ulTaskGenericNotifyTake(0, 1, u32::MAX);
