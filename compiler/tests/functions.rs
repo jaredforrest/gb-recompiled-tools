@@ -87,13 +87,24 @@ fn check_mode(mode: Mode) {
     rom[512..515].copy_from_slice(&[0x04, 0x20, 5]);
     rom[528..532].copy_from_slice(&[0x04, 0xc2, 0x18, 2]);
     map.push_str("\nfn 00:0200 0200 0201\nfn 00:0210 0210 0211");
+    // These banked entries intentionally collide in the resident target cache.
+    rom[32768 + 0xc3..32768 + 0xc5].copy_from_slice(&[0x3e, 9]);
+    map.push_str("\nfn 02:40c3 40c3\nfn 00:0300");
+    let mut visits = String::new();
+    for pc in (768..800).step_by(2) {
+        rom[pc] = 0x20;
+        rom[pc + 1] = (798 - pc) as u8;
+        write!(map, " {pc:04x}").unwrap();
+        writeln!(visits, "1200 00:{pc:04x}").unwrap();
+    }
     let (code,n,asm)=generate_with_mode(
         &rom,
         &map,
-        "1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010",mode,
+        &format!("{visits}1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010"),mode,
     )
     .unwrap();
-    assert_eq!(n, 67);
+    assert_eq!(n, 84);
+    assert_eq!(code.contains("'step:{"), mode == Mode::Resident);
     assert_eq!(code.matches("safe_ticks+=4;").count(), if mode == Mode::Resident { 2 } else { 0 });
     assert_eq!(asm.contains(".global body_0040"), mode == Mode::Leaf);
     assert_eq!(code.contains("fn rare("), mode == Mode::Split);
@@ -182,6 +193,19 @@ pub unsafe fn check(){
    c.pc=pc;c.safe_ticks=4;c.control.stop_or_step=0;cartridge::TIMED=0;
    assert_eq!(cartridge::extra_rom(&raw mut c,0,pc.into()),1);
    assert_eq!((c.pc,c.safe_ticks,cartridge::TIMED),(pc+1,4,4));
+ }
+ for (bank,pc,a) in [(1u8,0x4000u16,7u8),(2,0x40c3,9),(1,0x4000,7),(1,0x4000,7)] {
+   c.pc=pc;c.rom_bank_low=bank;c.safe_ticks=200;c.control.stop_or_step=0;
+   assert_eq!(cartridge::extra_rom(&raw mut c,bank.into(),pc.into()),1);
+   assert_eq!((c.pc,c.af.bytes().a),(pc+2,a));
+ }
+ // Enter each hot block directly, then follow both exits.
+ for pc in (768u16..800).step_by(2) {
+   for z in [0,1] {
+     c.pc=pc;c.f_z=z;c.safe_ticks=200;c.control.stop_or_step=0;
+     assert_eq!(cartridge::extra_rom(&raw mut c,0,pc.into()),1);
+     assert_eq!((c.pc,c.safe_ticks),(800,200-if z==0 {12} else {4*u32::from(800-pc)}));
+   }
  }
  c.halt_bug=1;
  assert_eq!(cartridge::extra_rom(&raw mut c,0,0),0);

@@ -251,6 +251,20 @@ impl Layout {
         } else {
             ""
         };
+        // The physical ROM offset includes the bank. Cache only successful
+        // resolutions, never execution state. The generated game has a
+        // single execution owner and immutable entry and body tables.
+        let (probe, fill) = if self.mode == Mode::Resident {
+            (r#"
+            static mut TARGETS:[(usize,Option<F>);256]=[(0,None);256];
+            let slot=(offset ^ (offset>>8) ^ (offset>>14)) & 255;
+            let (tag, target)=TARGETS[slot];
+            if tag==offset {
+                if let Some(run)=target {run(ctx);return 1;}
+            }"#, "TARGETS[slot]=(offset,Some(run));")
+        } else {
+            ("", "")
+        };
         format!(
             r#"{attr}#[no_mangle] pub unsafe extern "C" fn extra_rom(ctx:*mut GBContext,bank:u32,addr:u32)->i32{{
             type F=unsafe extern "C" fn(*mut GBContext);
@@ -259,9 +273,10 @@ impl Layout {
             static ENTRIES:&[[u16;128]]=&{chunks:?};
             if {pending}(*ctx).halt_bug!=0 || addr>=0x8000 || (addr<0x4000)!=(bank==0) || bank>={}{{return 0}}
             let offset=(bank as usize)*16384+(addr as usize&16383);
+            {probe}
             let id=ENTRIES[ROWS[offset>>7] as usize][offset&127];
             if id==0{{return 0}}
-            BODIES[id as usize-1](ctx);1
+            let run=BODIES[id as usize-1];{fill}run(ctx);1
         }}"#,
             rom.len() / 16384
         )

@@ -1685,6 +1685,26 @@ unsafe fn copy_view(out: *mut u8, strip: *const u8, offset: usize) {
     }
 }
 
+// Compare a full strip exactly. The final halfword must be checked
+// separately, as the word after it belongs to the next field.
+#[inline(always)]
+unsafe fn same_strip(a: *const u16, b: *const u16, n: usize) -> bool {
+    if n != 21 || !b.cast::<u32>().is_aligned() {
+        return memcmp(a.cast(), b.cast(), 2 * n) == 0;
+    }
+    // Strip.words starts immediately after the aligned u32 tag.
+    debug_assert!(a.cast::<u32>().is_aligned());
+    if *a.add(20) != *b.add(20) {
+        return false;
+    }
+    for i in 0..10 {
+        if a.cast::<u32>().add(i).read() != b.cast::<u32>().add(i).read() {
+            return false;
+        }
+    }
+    true
+}
+
 #[inline]
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe extern "C" fn blit_tiles(
@@ -1717,11 +1737,7 @@ unsafe extern "C" fn blit_tiles(
     let mut out: *mut u8 = (&raw mut (*p).framebuffer as *mut u8).offset(dst as isize);
     let mut origin: u32 = (*entry).start;
     if (*entry).tag != tag
-        || memcmp(
-            &raw mut (*entry).words as *mut u16 as *const ::core::ffi::c_void,
-            words as *const ::core::ffi::c_void,
-            (n as usize).wrapping_mul(2),
-        ) != 0
+        || !same_strip((&raw const (*entry).words).cast(), words, n as usize)
     {
         let mut lo: u32 = 0;
         let mut hi: u32 = n;
@@ -2275,7 +2291,6 @@ unsafe extern "C" fn dmg_advance(p: *mut GBPPU, ctx: *mut GBContext, mut dots: u
 #[inline(never)]
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut LineResult) {
-    let mut active: *mut LineKey = ::core::ptr::null_mut::<LineKey>();
     let y: u32 = (*ppu).ly as u32;
     let bit: u32 = (1) << (y & 31);
     let valid: *mut u32 = (&raw mut clean as *mut u32).offset((y >> 5) as isize);
@@ -2313,25 +2328,19 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
         }
         return;
     }
-    let mut key: LineKey = LineKey {
-        lcdc: 0,
-        scx: 0,
-        wx: 0,
-        wy_trigger: 0,
-        bgp: 0,
-        obp0: 0,
-        obp1: 0,
-        count: 0,
-        data: [0; 22],
-        obj: [[0; 4]; 10],
-    };
-    active = &raw mut key;
-    if bg as i32 != 0 && (*r).key.scx as i32 != (*ppu).scx as i32 {
-        active = &raw mut (*r).key;
-    }
+    // Only materialize a second key when the previous one can still
+    // match or is needed for clipping the old and new sprite footprints.
+    // Both branches initialize the entire key before describe_objects.
+    let mut scratch = core::mem::MaybeUninit::<LineKey>::uninit();
+    let key = scratch.as_mut_ptr();
+    let different = (*r).dots == 0 || (*r).key.scx != (*ppu).scx
+        || (!bg && ((*r).key.bgp != (*ppu).bgp
+            || (*r).key.lcdc != (*ppu).lcdc
+            || (*r).key.count != (*ppu).visible_sprite_count));
+    let active = if different { &raw mut (*r).key } else { key };
     if bg {
-        if active == &raw mut key {
-            key = (*r).key;
+        if active == key {
+            key.write((*r).key);
         }
         if delta != 0 {
             let edge: u32 = (if delta == 1 { 20 } else { 0 }) as u32;
@@ -2365,7 +2374,7 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
         (*active).obp1 = (*ppu).obp1;
         (*active).count = (*ppu).visible_sprite_count;
     } else {
-        describe_line(&raw mut key, ppu, ctx);
+        describe_line(active, ppu, ctx);
         line_scy[y as usize] = (*ppu).scy;
         line_win[y as usize] = (*ppu).window_line;
         if ctx == tracked_video as *mut GBContext {
@@ -2375,29 +2384,29 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
         }
     }
     describe_objects(active, ppu, ctx);
-    if !(active == &raw mut key
-        && (*r).dots as i32 != 0
-        && (*r).key.scx as i32 == key.scx as i32
+    // A valid background already failed the exact object or palette
+    // comparison above. Rechecking the whole key cannot produce a hit.
+    if !(active == key && !bg
         && memcmp(
             &raw mut (*r).key as *const ::core::ffi::c_void,
-            &raw mut key as *const ::core::ffi::c_void,
+            key as *const ::core::ffi::c_void,
             ::core::mem::size_of::<LineKey>() as usize,
         ) == 0)
     {
         let mut left: u32 = 0;
         let mut right: u32 = 160;
-        if active == &raw mut key
+        if active == key
             && bg as i32 != 0
-            && key.scx as i32 == (*r).key.scx as i32
-            && key.bgp as i32 == (*r).key.bgp as i32
-            && (key.lcdc as i32 & 0x20 == 0 || key.wy_trigger == 0 || key.wx as i32 > 166)
+            && (*key).scx as i32 == (*r).key.scx as i32
+            && (*key).bgp as i32 == (*r).key.bgp as i32
+            && ((*key).lcdc as i32 & 0x20 == 0 || (*key).wy_trigger == 0 || (*key).wx as i32 > 166)
         {
             let mut low: u32 = 168;
             let mut high: u32 = 0;
             let mut j: u32 = 0;
             while j < 2 {
                 let line: *const LineKey = if j != 0 {
-                    &raw mut key
+                    key
                 } else {
                     &raw mut (*r).key
                 };
@@ -2419,8 +2428,8 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
                 right = if high < 160 { high } else { 160 };
             }
         }
-        if active == &raw mut key {
-            (*r).key = key;
+        if active == key {
+            (*r).key = key.read();
         }
         ink_dirty(y);
         render_transfer(ppu, ctx, active, left, right);
@@ -3502,6 +3511,26 @@ pub(crate) mod tile_tests {
                         let x = i.wrapping_sub(4 + alignment);
                         let expected = if x < 160 { src.add(offset + x).read() } else { 0xa5 };
                         assert_eq!(dst.add(i).read(), expected);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn strip_equality_checks_alignment_and_last_pixel_pair() {
+        let a = [0u32; 11];
+        let mut b = a;
+        unsafe {
+            let src = a.as_ptr().cast::<u16>();
+            for delta in [0, 1] {
+                let dst = b.as_mut_ptr().cast::<u16>().add(delta);
+                for size in 1..=21 {
+                    assert!(same_strip(src, dst, size));
+                    for i in 0..size {
+                        dst.add(i).write(0xa55a);
+                        assert!(!same_strip(src, dst, size));
+                        dst.add(i).write(0);
                     }
                 }
             }

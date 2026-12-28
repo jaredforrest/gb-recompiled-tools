@@ -552,6 +552,43 @@ fn keep_boundary(from: Site, to: Site, weights: Option<&BTreeMap<Site, u64>>) ->
     !matches!((w.get(&from),w.get(&to)),(Some(a),Some(b)) if a==b && *a!=0)
 }
 
+// A short chain keeps all original entry PCs and side exits. A jump
+// to a later member can bypass the function's large switch. Back edges
+// and exits to any other PC always re-enter the normal dispatch loop.
+#[derive(Clone, Copy)]
+struct Arm {
+    pc: u16,
+    start: usize,
+    body: usize,
+    end: usize,
+}
+
+fn stitch(src: &mut String, chain: &mut Vec<Arm>) {
+    if chain.len() > 1 {
+        let base = chain[0].start;
+        let old = src.split_off(base);
+        for (i, arm) in chain.iter().enumerate() {
+            if i != 0 {
+                src.push('|');
+            }
+            write!(src, "{}", arm.pc).unwrap();
+        }
+        src.push_str("=>{");
+        for arm in chain.iter() {
+            let original = &old[arm.start - base..arm.end - base];
+            let (_, preamble) = original.split_once("=>{").unwrap();
+            let body = &old[arm.body - base..arm.end - base];
+            // Keep accelerator hooks outside the local step label. Only
+            // the straight-line instruction emitter can exit to this label.
+            let hooks = preamble.strip_suffix(body).unwrap();
+            let step = body.strip_suffix("}\n").unwrap().replace("continue;", "break 'step;");
+            writeln!(src, "if pc=={}{{{hooks}'step:{{{step}}}}}", arm.pc).unwrap();
+        }
+        src.push_str("continue 'page;}\n");
+    }
+    chain.clear();
+}
+
 fn emit_pages(
     rom: &[u8],
     graph: &Graph,
@@ -682,10 +719,16 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
                 ops.iter()
                     .any(|i| w.get(&i.site).copied().unwrap_or(0) >= 1000)
             });
+        let mut chain = Vec::new();
         let mut n = 0;
         while n < ops.len() {
-            let arm_start = src.len();
             let first = ops[n];
+            let eligible = mode == Mode::Resident && ops.len() >= 16
+                && weights.and_then(|w| w.get(&first.site)).copied().unwrap_or(0) >= 1000;
+            if !eligible || chain.len() == 4 {
+                stitch(&mut src, &mut chain);
+            }
+            let arm_start = src.len();
             if layout.is_some() {
                 entries.entry(key).or_default().push(first);
             }
@@ -716,6 +759,7 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
             if layout.is_some() {
                 src.push_str(&hook);
             }
+            let body = src.len();
             let start = n;
             loop {
                 let i = ops[n];
@@ -787,6 +831,9 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
             }
             if matches!(last.op, 0xc4 | 0xcc | 0xd4 | 0xdc) {
                 if last.value == last.next() {
+                    if eligible {
+                        chain.clear();
+                    }
                     src.push_str("return 1;}\n");
                     if split && cold {
                         rare.push_str(&src.split_off(arm_start));
@@ -862,6 +909,14 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
                 writeln!(src, "pc={};hit=1;continue;", last.next()).unwrap();
             }
             src.push_str("}\n");
+            if eligible {
+                chain.push(Arm { pc, start: arm_start, body, end: src.len() });
+                if n == ops.len() || ops[n].site.pc != last.next()
+                    || matches!(last.op, 0xc3 | 0x18 | 0xc9 | 0xd9 | 0xe9)
+                {
+                    stitch(&mut src, &mut chain);
+                }
+            }
             if split && cold {
                 rare.push_str(&src.split_off(arm_start));
             }
