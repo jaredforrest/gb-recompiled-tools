@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+(( $# == 3 )) || { echo 'usage: functions ROM PROFILE_DIR NEW_DIR' >&2;exit 2; }
+root=$(cd "$(dirname "$0")/..";pwd)
+digest=$(sha256sum -- "$1"|cut -c1-64)
+test "$digest" = "$(cat "$2/rom.sha256")" || { echo 'ROM mismatch' >&2;exit 1; }
+mkdir -- "$3"
+cp -r "$root"/{src,Cargo.toml,Cargo.lock} "$3/"
+mkdir "$3/xtensa"
+bash "$root/scripts/tool" functions "$1" "$2/functions.txt" "$2/sites.txt" "$3/src/guest/cartridge.rs" "$3/xtensa/cart_funcs_native.S" "${FUNCTION_MODE:-standard}"
+printf '\n#[path="cartridge.rs"] mod cartridge;\n' >>"$3/src/guest/gbrt.rs"
+test "$digest" = "$(sha256sum -- "$1"|cut -c1-64)"
+echo "$digest" >"$3/rom.sha256"

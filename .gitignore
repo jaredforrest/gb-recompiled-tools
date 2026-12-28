@@ -1,0 +1,17 @@
+/target/
+/private/
+*.gb
+*.sav
+*.bin
+*.elf
+*.raw
+__pycache__/
+*.o
+*.a
+*.log
+/compiler/target/
+*.sym
+*.gbc
+*.map
+*.trace
+*.zip

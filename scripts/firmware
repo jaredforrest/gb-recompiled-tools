@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+(( $# == 4 )) || { echo 'usage: firmware ROM PRIVATE_CRATE NEW_DIR sim|board' >&2; exit 2; }
+root=$(cd "$(dirname "$0")/..";pwd)
+rom=$(realpath "$1")
+cart=$(realpath "$2")
+platform=$4
+[[ $platform == board || $platform == sim ]]
+digest=$(cat "$cart/rom.sha256")
+[[ $digest == "$(sha256sum "$rom"|cut -c1-64)" ]]
+rows=$(realpath "${REPLAY_ROWS:-$root/compiler/tests/data/main.inc}")
+if [[ $platform == board ]];then ext=$(realpath "${INK_DRIVERS:?set INK_DRIVERS to the hardware dependencies}"); fi
+mkdir -- "$3"
+cd "$3"
+mkdir main cart
+cp -r "$cart"/{Cargo.toml,Cargo.lock,src} cart/
+src=cart/src/guest
+fw="$root/firmware/$platform"
+cp "$fw"/{CMakeLists.txt,sdkconfig.defaults,partitions.csv} .
+cp "$fw/main.cmake" main/CMakeLists.txt
+cp "$fw/entry.S" main/
+cp "$root/firmware/app.rs" "$fw/platform.rs" "$src/"
+echo '#[path="app.rs"] mod app;' >> "$src/gbrt.rs"
+awk 'BEGIN{print "const ROUTE:\x26[Row]=\x26["}
+ /^[[:space:]]*$/ {next}
+ !/^\{[0-9]+,[0-9]+,[0-9]+\},?$/ {exit 1}
+ {gsub(/[{}]/,""); split($0,a,",");print "Row{count:"a[1]",mask:"a[2]",period:"a[3]"},"; n++}
+ END{print "];"; if(!n)exit 1}' "$rows" > "$src/route.rs"
+if [[ $platform == sim ]];then
+ cp "$rom" main/input.gb
+ [[ $digest == "$(sha256sum main/input.gb|cut -c1-64)" ]]
+ if [[ ${NATIVE_TEST:-0} == 1 ]];then
+ sed -i 's/execute(ctx);/assert_eq!(super::verify_native(ctx),0);/' "$src/app.rs"
+ fi
+else
+ cp "$fw/pack.rs" "$src/"
+ mkdir components
+ cp -r "$ext"/components/{epd_fast,game_audio,ssd1681_fast,ws154_pins} components/
+ mkdir bootloader_components
+ cp -r "$ext"/bootloader_components/ink_clock bootloader_components/
+ len=$(stat -c %s "$rom")
+ (( len<=0x4f0000 && len%4096==0 ))
+ printf 'gbrom,data,0x40,0x310000,0x%x,\n' "$len" >>partitions.csv
+ echo "$digest" | sed 's/../0x&,/g;s/^/const EXPECTED:[u8;32]=[/;s/$/];/' >>"$src/route.rs"
+fi
+(export PATH="${ESP_RUST:?set ESP_RUST to the Espressif Rust bin directory}:$PATH" RUSTC="$ESP_RUST/rustc"; unset CARGO_TARGET_DIR; bash "$root/scripts/xtensa" cart)
+cp cart/target/xtensa-esp32s3-none-elf/release/libinkboy.a .
+for f in "$cart"/xtensa/cart_funcs_*.S;do
+ [[ -s "$f" ]] || continue
+ obj=$(basename "$f" .S).o
+ xtensa-esp32s3-elf-gcc -c "$f" -o "$obj"
+ xtensa-esp-elf-ar r libinkboy.a "$obj"
+done
+xtensa-esp-elf-objcopy --redefine-sym stderr=ink_stderr libinkboy.a
+cmake -G Ninja -B out -DPYTHON="$(command -v python3)" -DPYTHON_DEPS_CHECKED=1
+cmake --build out -j12
+if [[ $platform == sim ]];then
+ grep -x '#define CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ 40' out/config/sdkconfig.h
+ bash "$root/scripts/tool" image
+else
+ bash "$root/scripts/audit" .
+fi

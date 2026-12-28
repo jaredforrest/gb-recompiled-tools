@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# A private native-host replay for profile selection. No generated bank input.
+set -euo pipefail
+umask 077
+root=$(cd "$(dirname "$0")/.."; pwd)
+if (( $# != 3 )); then
+    echo 'usage: profile ROM INPUT_ROWS NEW_DIR' >&2
+    exit 2
+fi
+digest=$(sha256sum -- "$1" | cut -c1-64)
+mkdir -- "$3"
+cp -r "$root/src" "$3/"
+src="$3/src"
+cp "$root/compiler/src/cartridge.rs.in" "$src/guest/cartridge.rs"
+sed -i "s/ROM_BYTES/$(stat -c %s "$1")/" "$src/guest/cartridge.rs"
+cat >> "$src/guest/cartridge.rs" <<'RS'
+#[no_mangle]
+unsafe extern "C" fn extra_rom(_: *mut GBContext, _: u32, _: u32) -> i32 { 0 }
+RS
+sed -i 's/^mod gbrt;/pub mod gbrt;/' "$src/guest/mod.rs"
+sed -i '/INTERPRETER_FETCH_HOOK/i\            let pc=(*ctx).pc; if pc<32768 {crate::profile::record(gb_resolve_rom_bank(ctx,pc),pc);}' "$src/guest/interpreter.rs"
+[[ $(grep -c "crate::profile::record" "$src/guest/interpreter.rs") == 1 ]]
+printf '\n#[path="cartridge.rs"] mod cartridge;\n' >>"$src/guest/gbrt.rs"
+cat "$root/compiler/src/runner.rs.in" >>"$src/guest/gbrt.rs"
+cp "$root/compiler/src/profile.rs.in" "$src/profile.rs"
+printf '\nmod profile;fn main(){profile::main()}\n' >>"$src/lib.rs"
+rustc --edition 2021 -O "$src/lib.rs" -o "$3/replay"
+"$3/replay" "$1" "$2" "$3/sites.txt" >"$3/host.log"
+test "$digest" = "$(sha256sum -- "$1" | cut -c1-64)"
+echo "$digest" >"$3/rom.sha256"

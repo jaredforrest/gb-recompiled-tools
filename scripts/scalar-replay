@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Run the same route without generated ROM regions. Emit simulator-format checkpoints.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/..";pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cp -r "$root/src" "$tmp/"
+src="$tmp/src"
+sed 's/^mod gbrt;/pub mod gbrt;/' "$root/src/guest/mod.rs" >"$src/guest/mod.rs"
+sed "s/ROM_BYTES/$(stat -c %s "$1")/" "$root/compiler/src/cartridge.rs.in" >"$src/guest/cartridge.rs"
+echo '#[no_mangle] unsafe extern "C" fn extra_rom(_: *mut GBContext, _: u32, _: u32) -> i32 { 0 }' >>"$src/guest/cartridge.rs"
+sed '/^extern "C" fn game_audio_submit/,+1d' "$root/compiler/src/profile.rs.in" >"$src/profile.rs"
+echo 'mod profile;fn main(){profile::main()}' >>"$src/lib.rs"
+{
+ echo '#[path="cartridge.rs"] mod cartridge;'
+ sed -n '/^static mut MONO:/,/^unsafe fn execute(/{ /^unsafe fn execute(/!p; }' "$root/firmware/sim/platform.rs"
+ sed '/for (j, row)/i\    let mut digest=2166136261u32;use super::audio::samples;
+ /let mut total/i\        samples=0;
+ /println!/c\        snapshot(\&*ctx,\&mut digest); println!("R {} {} {} {:04x} state={:08x} mono={:08x}",j+1,total,{samples},(*ctx).pc,digest,{MONO});' "$root/compiler/src/runner.rs.in"
+} >>"$src/guest/gbrt.rs"
+rustc --edition 2021 -A dead_code -O "$src/lib.rs" -o "$tmp/scalar"
+"$tmp/scalar" "$1" "$2" "$tmp/counts"

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/..";pwd)
+out=$(realpath -m "$1")
+src=$(realpath "$2")
+bash "$root/scripts/accuracy" "$out"
+(cd "$src"; gcc -shared -fPIC -O2 -Wno-multichar -DGB_INTERNAL -DGB_DISABLE_DEBUGGER -DGB_DISABLE_CHEATS -DGB_DISABLE_CHEAT_SEARCH -DGB_DISABLE_REWIND -DGB_DISABLE_TIMEKEEPING -DGB_VERSION='"local"' Core/{apu,camera,display,gb,joypad,mbc,memory,printer,random,rumble,save_state,sgb,sm83_cpu,timing,workboy}.c -lm -o "$out/libsameboy.so")
+cat "$root/tests/accuracy/sameboy.rs" >>"$out/gbrt.rs"
+sed 's/gbrt::accuracy()/gbrt::differential()/' "$out/fixture.rs" >"$out/reference.rs"
+rustc -Awarnings --edition 2021 -O "$out/reference.rs" -L "$out" -l sameboy -C "link-arg=-Wl,-rpath,$out" -o "$out/differential"
+"$out/differential" "${3:-20261227}"

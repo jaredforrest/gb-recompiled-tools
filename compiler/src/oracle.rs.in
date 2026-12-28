@@ -1,0 +1,126 @@
+// Test-only firmware. Execute actual assembled routines, then spend the
+// identical guest cycle budget in the ordinary single-step interpreter.
+#[no_mangle]
+pub unsafe extern "C" fn verify_native(c: *mut GBContext) -> i32 {
+    type Routine = unsafe extern "C" fn(*mut GBContext);
+    let paths: &[(u16, u16, u32, Routine)] = &[NATIVE_PATHS];
+    let mut seed = 198u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        seed >> 8
+    };
+    let p = calloc(1, core::mem::size_of::<GBContext>()).cast::<GBContext>();
+    let w = calloc(8192, 1).cast::<u8>();
+    let h = calloc(127, 1).cast::<u8>();
+    assert!(!w.is_null() && !h.is_null() && !p.is_null() && !paths.is_empty());
+    let mut ran = 0;
+    for &(bank, pc, first, run) in paths {
+        printf(
+            b"Checking %x:%x\n\0".as_ptr().cast(),
+            bank as u32,
+            pc as u32,
+        );
+        for j in 0..256u32 {
+            (*c).pc = pc;
+            (*c).rom_bank = bank.max(1);
+            (*c).rom_bank_low = bank.max(1) as u8;
+            (*c).af.bytes_mut().a = next() as u8;
+            let mut pair = || {
+                if j % 3 != 0 {
+                    0xc000 + (next() as u16 & 8191)
+                } else {
+                    next() as u16
+                }
+            };
+            (*c).bc.word = pair();
+            (*c).de.word = pair();
+            (*c).hl.word = pair();
+            if j % 9 == 0 {
+                (*c).de.word = 0xfe00;
+                (*c).hl.word = 0xdfff;
+            }
+            (*c).f_c = (j & 1) as u8;
+            (*c).f_z = (j >> 1 & 1) as u8;
+            (*c).f_n = (j >> 2 & 1) as u8;
+            (*c).f_h = (j >> 3 & 1) as u8;
+            (*c).sp = 0xc002 + ((next() % 8189) as u16);
+            for i in 0..127 {
+                *(*c).hram.add(i) = next() as u8
+            }
+            for i in 0..8192 {
+                *(*c).wram.add(i) = next() as u8
+            }
+            (*c).wram_bank = 1;
+            (*c).ime_pending = 0;
+            (*c).control.stop_or_step = 0;
+            core::ptr::copy_nonoverlapping(c, p, 1);
+            (*p).wram = w;
+            (*p).hram = h;
+            core::ptr::copy_nonoverlapping((*c).wram, w, 8192);
+            core::ptr::copy_nonoverlapping((*c).hram, h, 127);
+            (*p).safe_ticks = first;
+            run(p);
+            if (*p).safe_ticks != first || (*p).pc != pc {
+                return 1;
+            }
+            let budget = if j % 4 == 0 {
+                first + 1
+            } else {
+                1 + next() % 8192
+            };
+            (*p).safe_ticks = budget;
+            run(p);
+            if (*p).safe_ticks == 0 || (*p).safe_ticks > budget {
+                return 2;
+            }
+            let used = budget - (*p).safe_ticks;
+            ran += u32::from(used != 0);
+            (*c).safe_ticks = 16384;
+            s3_cpu.owner = c;
+            s3_cpu.span = 16384;
+            (*c).control.bytes.single_step_mode = 1;
+            for _ in 0..2048 {
+                if 16384 - (*c).safe_ticks >= used {
+                    break;
+                }
+                gb_interpret(c, (*c).pc);
+            }
+            if 16384 - (*c).safe_ticks != used
+                || (*c).pc != (*p).pc
+                || (*c).af.bytes().a != (*p).af.bytes().a
+                || (*c).bc.word != (*p).bc.word
+                || (*c).de.word != (*p).de.word
+                || (*c).hl.word != (*p).hl.word
+                || (*c).sp != (*p).sp
+                || (*c).f_z != (*p).f_z
+                || (*c).f_c != (*p).f_c
+                || (*c).f_n != (*p).f_n
+                || (*c).f_h != (*p).f_h
+                || memcmp((*c).wram.cast(), w.cast(), 8192) != 0
+                || memcmp((*c).hram.cast(), h.cast(), 127) != 0
+            {
+                printf(
+                    b"Mismatch %x:%x case %u cycles %u pc %x/%x\n\0"
+                        .as_ptr()
+                        .cast(),
+                    bank as u32,
+                    pc as u32,
+                    j,
+                    used,
+                    (*c).pc as u32,
+                    (*p).pc as u32,
+                );
+                return 3;
+            }
+        }
+    }
+    printf(
+        b"Checked %u native paths, %u states, %u nonempty\n\0"
+            .as_ptr()
+            .cast(),
+        paths.len() as u32,
+        paths.len() as u32 * 256,
+        ran,
+    );
+    0
+}

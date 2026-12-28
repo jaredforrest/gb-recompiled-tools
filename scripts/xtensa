@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -eu
+cd "${1:-$(dirname "$0")/..}"
+cargo build --locked --target xtensa-esp32s3-none-elf -Zbuild-std=core --release

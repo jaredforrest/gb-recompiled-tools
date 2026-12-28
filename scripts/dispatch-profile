@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Count outer page lookups on the host. The host cannot execute Xtensa hooks.
+set -euo pipefail
+umask 077
+if (( $# != 5 )); then
+    echo 'usage: dispatch-profile ROM INPUT_ROWS PROFILE_DIR DIRECT_CRATE NEW_DIR' >&2
+    exit 2
+fi
+digest=$(sha256sum -- "$1" | cut -c1-64)
+for dir in "$3" "$4";do
+    test "$digest" = "$(cat "$dir/rom.sha256")" || { echo 'ROM mismatch' >&2;exit 1; }
+done
+mkdir -- "$5"
+cp -r "$3/src" "$5/src"
+guest="$5/src/guest"
+# A profile generated with scripts/profile contains an interpreter fetch
+# probe. Replace it with one count per entry from the outer dispatch loop.
+grep -q 'crate::profile::record' "$guest/interpreter.rs"
+sed -i '/crate::profile::record/d' "$guest/interpreter.rs"
+sed '/if extra_rom(ctx, bank, pc.into())/i\                crate::profile::record(bank as u16,pc);' "$4/src/guest/cartridge.rs" >"$guest/cartridge.rs"
+grep -q 'crate::profile::record' "$guest/cartridge.rs"
+rustc --edition 2021 -O "$5/src/lib.rs" -o "$5/replay"
+"$5/replay" "$1" "$2" "$5/dispatch.txt" >"$5/host.log"
+cmp "$3/host.log" "$5/host.log"
+awk '{n+=$1}END{print n,"outer lookups"}' "$5/dispatch.txt"
+LC_ALL=C sort -nr "$5/dispatch.txt" >"$5/ranked.txt"
