@@ -61,6 +61,8 @@ unsafe extern "C" fn ink_replay(
         let start = now();
         let mut last = start;
         for i in 0..row.count {
+            #[cfg(pc_sample)]
+            super::gbrt::app::sample::begin();
             let begin = now();
             s3_step_cycles = 0;
             s3_halt_cycles = 0;
@@ -72,6 +74,8 @@ unsafe extern "C" fn ink_replay(
             }
             let pack = board_cycles().wrapping_sub(before);
             let complete = now();
+            #[cfg(pc_sample)]
+            super::gbrt::app::sample::end(cursor);
             let cost = (complete - begin) as u32;
             assert!(delta < 1 << 31);
             let gap = if previous == 0 {

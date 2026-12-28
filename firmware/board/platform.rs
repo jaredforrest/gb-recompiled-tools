@@ -9,6 +9,8 @@ use core::{
     sync::atomic::{AtomicU32, Ordering::*},
 };
 include!("pack.rs");
+#[cfg(pc_sample)]
+pub(crate) mod sample;
 static mut RAW: u8 = 0;
 #[no_mangle]
 unsafe extern "C" fn report_key(k: u8) {
@@ -335,6 +337,8 @@ unsafe fn execute(ctx: *mut GBContext) {
     );
     assert!(!trace.is_null());
     let mut len = 0;
+    #[cfg(pc_sample)]
+    sample::start(count);
     ink_replay(
         ctx,
         0,
@@ -378,4 +382,6 @@ unsafe fn execute(ctx: *mut GBContext) {
         count as u32,
     );
     free(trace);
+    #[cfg(pc_sample)]
+    sample::export();
 }
