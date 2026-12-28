@@ -47,7 +47,8 @@ else
    *) echo "$key must be 0 or 1" >&2; exit 2;;
   esac
  done
- for flag in HOT_IRAM CART_PSRAM PC_SAMPLE; do
+ if [[ ${AUDIO_WORKER:-0} == 1 && ${RASTER:-0} != 1 ]]; then echo "audio worker requires RASTER=1" >&2; exit 2; fi
+ for flag in HOT_IRAM CART_PSRAM PC_SAMPLE AUDIO_WORKER; do
   case ${!flag:-0} in
    0) ;;
    1) export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS="${CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS:-} --cfg ${flag,,}";;

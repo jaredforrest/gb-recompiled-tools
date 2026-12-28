@@ -9,3 +9,5 @@ mod gbrt_hash;
 mod ppu;
 #[cfg(target_arch="xtensa")]
 mod board;
+#[cfg(audio_worker)]
+pub(crate) mod audio_job;

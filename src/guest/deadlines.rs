@@ -73,6 +73,8 @@ pub unsafe extern "C" fn gbrt_cycles_until_next_event(ctx: *const GBContext) -> 
 
 #[no_mangle]
 pub unsafe extern "C" fn gbrt_audio_sync(ctx: *mut GBContext) {
+    #[cfg(audio_worker)]
+    super::audio_job::finish();
     if ctx.is_null() || (*ctx).apu.is_null() || (*ctx).audio_pending_cpu_cycles == 0 {
         return;
     }
@@ -122,7 +124,14 @@ unsafe extern "C" fn gbrt_audio_schedule(
         return;
     }
     if (*ctx).audio_pending_cpu_cycles == 0 {
-        let deadline: u32 = gb_audio_cycles_until_sample((*ctx).apu);
+        // During a handoff the APU was powered on and its power bit
+        // cannot change without a synchronous bus access.
+        #[cfg(audio_worker)]
+        let deadline = if super::audio_job::pending() {
+            32768
+        } else { gb_audio_cycles_until_sample((*ctx).apu) };
+        #[cfg(not(audio_worker))]
+        let deadline = gb_audio_cycles_until_sample((*ctx).apu);
         if deadline == u32::MAX {
             return;
         }
@@ -148,6 +157,11 @@ unsafe extern "C" fn gbrt_audio_schedule(
     }
     (*ctx).audio_pending_cpu_cycles = (*ctx).audio_pending_cpu_cycles.wrapping_add(cpu_cycles);
     if system_cycles >= (*ctx).audio_cycles_until_event {
+        #[cfg(audio_worker)]
+        if !double_speed && (*ctx).audio_pending_cpu_cycles >= 32768 && capture_audio(ctx) != 0 {
+            super::audio_job::offer(ctx);
+            return;
+        }
         gbrt_audio_sync(ctx);
     } else {
         (*ctx).audio_cycles_until_event =

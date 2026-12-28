@@ -28,6 +28,8 @@ unsafe extern "C" fn pack_task(_: Handle) {
         ulTaskGenericNotifyTake(0, 1, u32::MAX);
         #[cfg(raster_worker)]
         super::super::ppu::raster::consume();
+        #[cfg(audio_worker)]
+        super::super::audio_job::consume();
         if JOB
             .compare_exchange(OFFER, CLAIMED, Acquire, Relaxed)
             .is_ok()

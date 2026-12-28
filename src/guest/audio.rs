@@ -1166,6 +1166,11 @@ unsafe extern "C" fn audio_emit_sample(ctx: *mut GBContext, apu: *mut GBAudio) {
             }
         }
     }
+    #[cfg(audio_worker)]
+    if ctx.is_null() {
+        ink_sample(ctx, left, right);
+        return;
+    }
     gb_audio_callback(ctx, left, right);
 }
 #[no_mangle]
@@ -1524,8 +1529,8 @@ unsafe extern "C" fn s3_audio_block(ctx: *mut GBContext, a: *mut GBAudio, cycles
 unsafe extern "C" fn audio_advance(ctx: *mut GBContext, apu: *mut GBAudio, mut cycles: u32) {
     if cycles >= 384
         && cycles <= 8192
-        && (*ctx).callbacks.on_audio_sample
-            == Some(ink_sample as unsafe extern "C" fn(*mut GBContext, i16, i16) -> ())
+        && ((cfg!(audio_worker) && ctx.is_null()) || (*ctx).callbacks.on_audio_sample
+            == Some(ink_sample as unsafe extern "C" fn(*mut GBContext, i16, i16) -> ()))
         && !g_audio_debug_enabled
         && !g_audio_debug_trace_enabled
     {
@@ -1595,6 +1600,14 @@ pub unsafe extern "C" fn gb_audio_step_timed(
     } else {
         ::core::ptr::null_mut::<GBAudio>()
     };
+    advance_interval(ctx,apu,old_div,cpu_cycles,double_speed,system_cycle_remainder);
+}
+
+// A null context is reserved for the worker with the fixed InkBoy sink.
+// Oscillator, sequencer and sample boundaries are identical on both cores.
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+pub(super) unsafe fn advance_interval(ctx:*mut GBContext, apu:*mut GBAudio,
+    old_div:u16,cpu_cycles:u32,double_speed:bool,system_cycle_remainder:u8) {
     if apu.is_null() || (*apu).nr52 as i32 & 0x80 == 0 || cpu_cycles == 0 {
         return;
     }

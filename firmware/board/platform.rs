@@ -326,7 +326,7 @@ unsafe fn execute(ctx: *mut GBContext) {
         xTaskCreatePinnedToCore(
             pack_task,
             b"pack\0".as_ptr(),
-            if cfg!(raster_worker) {4096} else {2560},
+            if cfg!(audio_worker) {6144} else if cfg!(raster_worker) {4096} else {2560},
             null_mut(),
             20,
             addr_of_mut!(WORKER),
@@ -365,6 +365,11 @@ unsafe fn execute(ctx: *mut GBContext) {
     {
         let (remote,local) = super::super::ppu::raster::totals();
         printf(b"raster_remote=%u raster_local=%u\n\0".as_ptr().cast(), remote,local);
+    }
+    #[cfg(audio_worker)]
+    {
+        let (remote, local, dots) = super::super::audio_job::totals();
+        printf(b"apu_remote=%u apu_local=%u remote_dots=%llu\n\0".as_ptr().cast(),remote,local,dots);
     }
     game_audio_set_playing(false);
     // Drain only after both scripted and live playback. Keep the packed

@@ -248,6 +248,30 @@ fn lower(i: Instruction) -> Option<Node> {
             }
             8
         }
+        // All indirect accesses are block heads. Reject anything outside
+        // the linear 8 KiB WRAM window before touching memory or flags.
+        0x46 | 0x4e | 0x56 | 0x5e | 0x66 | 0x6e | 0x86 | 0x8e | 0x96 | 0x9e
+        | 0xa6 | 0xae | 0xb6 | 0xbe => {
+            guard = Some(Guard::Ram(7));
+            emit!(v, "l32i a13,a2,780", "extui a12,a7,0,13", "add a12,a12,a13", "l8ui a12,a12,0");
+            if o < 0x80 { put(&mut v, r, "a12"); } else { alu(&mut v, r, "a12"); }
+            8
+        }
+        0x70..=0x75 | 0x36 => {
+            guard = Some(Guard::Ram(7));
+            if o == 0x36 { imm(&mut v, "a12", n); } else { get(&mut v, s); }
+            emit!(v, "l32i a13,a2,780", "extui a14,a7,0,13", "add a14,a14,a13", "s8i a12,a14,0");
+            if o == 0x36 { 12 } else { 8 }
+        }
+        0x34 | 0x35 => {
+            guard = Some(Guard::Ram(7));
+            let sub = o & 1;
+            let by = if sub == 1 { -1 } else { 1 };
+            emit!(v, "l32i a13,a2,780", "extui a14,a7,0,13", "add a14,a14,a13",
+                     "l8ui a12,a14,0", "addi a13,a12,{by}", "xor a10,a13,a12",
+                     "extui a10,a10,4,1", "movi a9,{sub}", "extui a8,a13,0,8", "s8i a8,a14,0");
+            12
+        }
         224 | 240 if (128..255).contains(&n) => {
             let off = n - 128;
             let op = if o == 240 { "l8ui" } else { "s8i" };
@@ -375,7 +399,7 @@ impl Region {
             }
             nodes.insert(pc, node);
         }
-        if nodes.len() < 7
+        if nodes.len() < 5
             || !nodes.contains_key(&entry.pc)
             || !nodes
                 .iter()
@@ -570,6 +594,14 @@ mod tests {
     fn reject_io_and_unbounded_access() {
         for bytes in [[0xf0, 0x44], [0xe0, 0xff], [0xcb, 0x06], [0x76, 0]] {
             assert!(lower(Site { bank: 0, pc: 0 }.decode(&bytes).unwrap()).is_none());
+        }
+    }
+    #[test]
+    fn indirect_wram_blocks_are_guarded() {
+        for op in [0x34, 0x35, 0x36, 0x46, 0x66, 0x6e, 0x70, 0x75, 0x86, 0xbe] {
+            let node = lower(Site {bank:0,pc:0}.decode(&[op,0x5a]).unwrap()).unwrap();
+            assert!(matches!(node.guard, Some(Guard::Ram(7))));
+            assert_eq!(node.ticks, if op < 0x40 {12} else {8});
         }
     }
     #[test]
