@@ -25,6 +25,23 @@ for ops, offsets, name in SHAPES:
                 code.replace('01:4560','01:4562'), shape(ops, offsets, 0x7ffd)):
         assert transform(bad, Counter()) == bad
 
+# A store, foreign bank or incompatible branch must disable fixed-point fusion.
+repeat = """/* INC C */
+    /* 01:4560 */ FuseRegs r={.f_z=ctx->f_z};
+    if (!gb_fuse_reserve(ctx,4)) break;
+    ctx->pc=0x4561; goto again;
+again:
+/* JR NZ,-3 */
+    /* 01:4561 */ if (!ctx->f_z) { gbrt_timed_jump(ctx, 0x4560, 12);"""
+counts = Counter()
+assert 'gb_loop_repeat(ctx,16)' in transform(repeat, counts)
+assert counts == {'fixed': 1}
+for bad in (repeat.replace('goto', 'ctx->wram[0]=1; goto'),
+            repeat.replace('01:4561', '02:4561'),
+            repeat.replace('0x4560', '0x4562')):
+    assert transform(bad, Counter()) == bad
+
+
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     inc = root / 'runtime/include'
