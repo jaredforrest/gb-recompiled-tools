@@ -10,6 +10,8 @@ static N: AtomicU32 = AtomicU32::new(OFF);
 static PC: [AtomicU32; CAP] = [const { AtomicU32::new(0) }; CAP];
 static mut DATA: *mut u32 = null_mut();
 static mut LEN: usize = 0;
+static mut USED: usize = 0;
+static mut ROWS: usize = 0;
 
 #[link_section = ".iram1.tick_pc"]
 unsafe extern "C" fn tick() {
@@ -26,7 +28,11 @@ unsafe extern "C" fn tick() {
     }
 }
 pub unsafe fn start(count: usize) {
-    LEN = count.checked_mul(CAP + 1).unwrap();
+    // Variable rows retain the full 64-sample interrupt buffer without
+    // paying its worst-case storage for every slice in a long replay.
+    USED = 0;
+    ROWS = 0;
+    LEN = count.checked_mul(25).unwrap();
     DATA = heap_caps_malloc(LEN.checked_mul(4).unwrap(), (1 << 10) | (1 << 2)).cast();
     assert!(!DATA.is_null());
     assert_eq!(esp_register_freertos_tick_hook_for_cpu(tick, 0), 0);
@@ -36,8 +42,10 @@ pub fn begin() {
 }
 pub unsafe fn end(index: usize) {
     let n = N.swap(OFF, AcqRel) as usize;
-    assert!(n < CAP && index < LEN / (CAP + 1));
-    let row = DATA.add(index * (CAP + 1));
+    assert!(n < CAP && index == ROWS && n < LEN - USED);
+    let row = DATA.add(USED);
+    ROWS += 1;
+    USED += n + 1;
     row.write(n as u32);
     for (i, pc) in PC[..n].iter().enumerate() {
         row.add(i + 1).write(pc.load(Relaxed));
@@ -45,9 +53,12 @@ pub unsafe fn end(index: usize) {
 }
 pub unsafe fn export() {
     let mut crc = !0u32;
-    for i in 0..LEN / (CAP + 1) {
-        let row = DATA.add(i * (CAP + 1));
+    let mut cursor = 0;
+    for i in 0..ROWS {
+        let row = DATA.add(cursor);
         let count = row.read() as usize;
+        assert!(count < CAP && count < USED - cursor);
+        cursor += count + 1;
         let mut hex = [0u8; CAP * 8 + 1];
         for (j, &x) in core::slice::from_raw_parts(row, count + 1)
             .iter()
@@ -66,10 +77,11 @@ pub unsafe fn export() {
             }
         }
         printf(b"PCS %u %s\n\0".as_ptr().cast(), i + 1, hex.as_ptr());
-        if i % 4 == 3 {
+        if i % 2 == 1 {
             vTaskDelay(5);
         }
     }
+    assert_eq!(cursor, USED);
     printf(b"pcs_crc=%08x\n\0".as_ptr().cast(), !crc);
     free(DATA.cast());
 }
