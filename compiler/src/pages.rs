@@ -221,7 +221,12 @@ fn scalar(i: Instruction, mode: Mode) -> String {
 // Bound the whole stack span before using direct loads. SP assignment
 // closes the run. If even one instruction might cross the event window,
 // preserve the scalar instruction boundaries for the entire group.
-fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
+fn emit_run(
+    run: &[Instruction],
+    out: &mut String,
+    layout: Option<&Layout>,
+    tail: Option<Instruction>,
+) {
     let mode = layout.map_or(Mode::Standard, |l| l.mode);
     let mut index = 0;
     while index < run.len() {
@@ -263,6 +268,7 @@ fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
             out.push_str(&scalar(run[index], mode));
             index += 1;
         } else if index == start + 1
+            && !(index == run.len() && tail.is_some())
             && !matches!(
                 run[start].op,
                 0xf0 | 0xfa | 0xe0 | 0xea | 0xc1 | 0xd1 | 0xe1 | 0xf1 | 0xc5 | 0xd5 | 0xe5 | 0xf5
@@ -289,12 +295,30 @@ fn emit_run(run: &[Instruction], out: &mut String, layout: Option<&Layout>) {
             if ram {
                 guard.push_str("(*ctx).wram_bank==1 && ")
             }
-            writeln!(
-                out,
-                "if {guard}reserve(ctx,{total}){{{fast}(*ctx).pc={};}}else{{",
-                run[index - 1].next()
-            )
-            .unwrap();
+            // A hot conditional tail can consume the same event window.
+            // Reserve the taken cost before touching any state. Untaken
+            // JR/JP costs four fewer dots. Leave the scalar branch below
+            // intact for delayed EI, stepping and short windows.
+            if let Some(branch) = tail.filter(|_| index == run.len()) {
+                let cost = total + if branch.op < 0x40 { 12 } else { 16 };
+                let cond = COND[usize::from(branch.op >> 3 & 3)];
+                let target = branch.target().unwrap();
+                let next = branch.next();
+                writeln!(
+                    out,
+                    "if {guard}!gb_stop_or_step(ctx) && reserve(ctx,{cost}){{{fast}
+                    pc=if {cond}{{{target}}}else{{(*ctx).safe_ticks+=4;{next}}};
+                    (*ctx).pc=pc;continue;
+                    }}else{{"
+                ).unwrap();
+            } else {
+                writeln!(
+                    out,
+                    "if {guard}reserve(ctx,{total}){{{fast}(*ctx).pc={};}}else{{",
+                    run[index - 1].next()
+                )
+                .unwrap();
+            }
             // Separate the rare event-boundary path from the hot frame.
             // A true result propagates the original instruction side exit.
             let outline = layout.is_some_and(|l| l.mode == Mode::Outline) && index - start >= 2;
@@ -714,8 +738,11 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
                 last.op,
                 0x18 | 0xc3 | 0x20 | 0x28 | 0x30 | 0x38 | 0xc2 | 0xca | 0xd2 | 0xda
             ) {
-                emit_run(&ops[start..n - 1], &mut src, layout);
                 let conditional = !matches!(last.op, 0x18 | 0xc3);
+                let fuse = mode == Mode::Resident && conditional
+                    && weights.and_then(|w| w.get(&last.site)).copied().unwrap_or(0) >= 1000
+                    && !polls_memory(rom, last);
+                emit_run(&ops[start..n - 1], &mut src, layout, fuse.then_some(last));
                 let t = if last.op < 0x40 { 12 } else { 16 };
                 let target = last.target().unwrap();
                 if conditional {
@@ -756,7 +783,7 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
                 // checked stack path instead of expanding it at every RET.
                 src.push_str("gbrt_timed_ret(ctx);");
             } else {
-                emit_run(&ops[start..n], &mut src, layout);
+                emit_run(&ops[start..n], &mut src, layout, None);
             }
             if matches!(last.op, 0xc4 | 0xcc | 0xd4 | 0xdc) {
                 if last.value == last.next() {

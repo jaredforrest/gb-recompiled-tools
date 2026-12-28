@@ -83,13 +83,18 @@ fn check_mode(mode: Mode) {
     rom[288] = 0x14;
     rom[320..326].copy_from_slice(&[0xc3, 0x43, 1, 0xc3, 0x40, 1]);
     map.push_str("\nfn 00:0140 0140\nfn 00:0143 0143");
+    // INC B followed by JR NZ or JP NZ. Targets are outside the map.
+    rom[512..515].copy_from_slice(&[0x04, 0x20, 5]);
+    rom[528..532].copy_from_slice(&[0x04, 0xc2, 0x18, 2]);
+    map.push_str("\nfn 00:0200 0200 0201\nfn 00:0210 0210 0211");
     let (code,n,asm)=generate_with_mode(
         &rom,
         &map,
-        "1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010",mode,
+        "1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010",mode,
     )
     .unwrap();
-    assert_eq!(n, 63);
+    assert_eq!(n, 67);
+    assert_eq!(code.matches("safe_ticks+=4;").count(), if mode == Mode::Resident { 2 } else { 0 });
     assert_eq!(asm.contains(".global body_0040"), mode == Mode::Leaf);
     assert_eq!(code.contains("fn rare("), mode == Mode::Split);
     assert_eq!(code.contains("fn slow("), mode == Mode::Outline);
@@ -165,6 +170,19 @@ pub unsafe fn check(){
  c.pc=320;c.safe_ticks=80;
  assert_eq!(cartridge::extra_rom(&raw mut c,0,320),1);
  assert_eq!((c.pc,c.safe_ticks),if cartridge::LINK{(320,48)}else{(323,64)});
+ for (pc,taken,next,cost) in [(512u16,520,515,16u32),(528,536,532,20)] {
+   for (initial,expected,refund) in [(0u8,taken,0u32),(255,next,4)] {
+     c.pc=pc;c.safe_ticks=cost+1;c.bc.bytes_mut().b=initial;
+     c.control.stop_or_step=0;cartridge::TIMED=0;
+     assert_eq!(cartridge::extra_rom(&raw mut c,0,pc.into()),1);
+     assert_eq!((c.pc,c.safe_ticks,c.bc.bytes().b,cartridge::TIMED),
+                (expected,1+refund,initial.wrapping_add(1),0));
+   }
+   // A short event window must stop before the branch.
+   c.pc=pc;c.safe_ticks=4;c.control.stop_or_step=0;cartridge::TIMED=0;
+   assert_eq!(cartridge::extra_rom(&raw mut c,0,pc.into()),1);
+   assert_eq!((c.pc,c.safe_ticks,cartridge::TIMED),(pc+1,4,4));
+ }
  c.halt_bug=1;
  assert_eq!(cartridge::extra_rom(&raw mut c,0,0),0);
  s3_cpu.owner=core::ptr::null_mut();

@@ -1640,6 +1640,37 @@ pub static mut use_local: bool = false;
 #[no_mangle]
 pub static mut strip_mem: [*mut ::core::ffi::c_void; 12] =
     [::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void; 12];
+// The strip holds 184 pixels, aligned to a word. The viewport begins
+// at 0..=23 and spans 160 bytes. Joining adjacent words avoids unaligned
+// loads on fine scroll, with at most one extra word read inside the strip.
+#[inline(always)]
+unsafe fn copy_scrolled<const SHIFT: u32>(out: *mut u32, src: *const u32) {
+    let mut carry = src.read();
+    for i in 0..40 {
+        let next = src.add(i + 1).read();
+        out.add(i).write((carry >> SHIFT) | (next << (32 - SHIFT)));
+        carry = next;
+    }
+}
+
+#[inline(never)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+unsafe fn copy_view(out: *mut u8, strip: *const u8, offset: usize) {
+    debug_assert!(offset <= 23);
+    if cfg!(target_endian = "little") && out.cast::<u32>().is_aligned() {
+        let dst = out.cast::<u32>();
+        let src = strip.cast::<u32>().add(offset / 4);
+        match offset & 3 {
+            1 => copy_scrolled::<8>(dst, src),
+            2 => copy_scrolled::<16>(dst, src),
+            3 => copy_scrolled::<24>(dst, src),
+            _ => core::ptr::copy_nonoverlapping(src, dst, 40),
+        }
+    } else {
+        core::ptr::copy_nonoverlapping(strip.add(offset), out, 160);
+    }
+}
+
 #[inline]
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe extern "C" fn blit_tiles(
@@ -1753,6 +1784,10 @@ unsafe extern "C" fn blit_tiles(
             *q.add(1) = (*b).shades as Word;
             i = i.wrapping_add(1);
         }
+    }
+    if len == 160 && left == 0 && right == 160 {
+        copy_view(out, (&raw const (*entry).shades).cast(), (origin * 8 + skip) as usize);
+        return;
     }
     let temp_0: *const u8 =
         (&raw mut (*entry).shades as *mut u8).offset(origin.wrapping_mul(8) as isize);
@@ -1947,18 +1982,12 @@ unsafe extern "C" fn render_transfer(
                                 .wrapping_add((h & !l).wrapping_mul(p2 as u32))
                                 .wrapping_add((l & h).wrapping_mul(p3 as u32));
                             let write_mask: u32 = lanes[m as usize].wrapping_mul(255);
-                            let mut bg: u32 = 0;
-                            memcpy(
-                                &raw mut bg as *mut ::core::ffi::c_void,
-                                out.offset(half as isize) as *const ::core::ffi::c_void,
-                                4,
-                            );
-                            value = bg & !write_mask | value & write_mask;
-                            memcpy(
-                                out.offset(half as isize) as *mut ::core::ffi::c_void,
-                                &raw mut value as *const ::core::ffi::c_void,
-                                4,
-                            );
+                            // An opaque quartet replaces its destination outright.
+                            let dst = out.add(half as usize).cast::<u32>();
+                            if m != 15 {
+                                value = dst.read_unaligned() & !write_mask | value & write_mask;
+                            }
+                            dst.write_unaligned(value);
                         }
                         half = half.wrapping_add(4);
                     }
@@ -3441,6 +3470,29 @@ pub(crate) mod tile_tests {
     }
 
 
+
+    #[test]
+    fn viewport_matches_every_scroll_and_alignment() {
+        let mut strip = [0u32; 46];
+        unsafe {
+            let src = strip.as_mut_ptr().cast::<u8>();
+            for i in 0..184 {
+                src.add(i).write((i * 151 + i / 7) as u8);
+            }
+            for offset in 0..24 {
+                for alignment in 0..4 {
+                    let mut output = [0xa5a5a5a5u32; 42];
+                    let dst = output.as_mut_ptr().cast::<u8>();
+                    copy_view(dst.add(4 + alignment), src, offset);
+                    for i in 0usize..168 {
+                        let x = i.wrapping_sub(4 + alignment);
+                        let expected = if x < 160 { src.add(offset + x).read() } else { 0xa5 };
+                        assert_eq!(dst.add(i).read(), expected);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn aligned_rows_match_unaligned_byte_path() {
