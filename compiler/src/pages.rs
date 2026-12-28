@@ -713,9 +713,7 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
         }
         let mut rare = String::new();
         let mut hot = Vec::new();
-        // Keep the cold switch out of large resident bodies. Small bodies
-        // can stay together without crowding the instruction cache.
-        let split = (mode == Mode::Split || (mode == Mode::Resident && ops.len() >= 128))
+        let split = mode == Mode::Split
             && ops.len() >= 48
             && weights.is_some_and(|w| {
                 ops.iter()
@@ -727,7 +725,7 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
             let first = ops[n];
             let eligible = mode == Mode::Resident && ops.len() >= 16
                 && weights.and_then(|w| w.get(&first.site)).copied().unwrap_or(0) >= 1000;
-            if !eligible || chain.len() == 8 {
+            if !eligible || chain.len() == 4 {
                 stitch(&mut src, &mut chain);
             }
             let arm_start = src.len();
