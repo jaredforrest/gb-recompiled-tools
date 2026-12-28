@@ -32,18 +32,29 @@ fn fused_and_scalar_paths_agree() {
     ]);
     // A palette or fine-scroll write and both LCD status reads.
     rom[800..808].copy_from_slice(&[0xe0, 0x47, 0xe0, 0x43, 0xf0, 0x41, 0xf0, 0x44]);
+    // Isolate each memory opcode so both the short and timed paths
+    // can be checked at the exact instruction budget.
+    let mut operations = vec![[0x34, 0], [0x35, 0], [0x36, 0xa5]];
+    operations.extend((0x46..=0xfe).step_by(8).map(|cb| [0xcb, cb]));
+    let mut entries = Vec::new();
+    for (index, op) in operations.iter().enumerate() {
+        let pc = 900 + 4 * index;
+        rom[pc..pc + 2].copy_from_slice(op);
+        entries.push(pc as u16);
+    }
     let graph = [
         800, 802, 804, 806, 510, 511, 512, 600, 620, 622, 700, 100, 113, 130, 144, 0, 2, 4, 5, 6,
         8, 0x4000, 0x4002, 0x4005,
     ]
     .into_iter()
+    .chain(entries)
     .map(|pc| {
         let s = Site { bank: pc >> 14, pc };
         (s, s.decode(&rom).unwrap())
     })
     .collect();
     let (body, n) = pages::generate(&rom, &graph);
-    assert_eq!(n, 24);
+    assert_eq!(n, 24 + operations.len());
     for entry in fs::read_dir(root.join("src/guest")).unwrap() {
         let e = entry.unwrap();
         if e.path().extension().is_some_and(|s| s == "rs") {
@@ -52,6 +63,10 @@ fn fused_and_scalar_paths_agree() {
     }
     let mut module = fs::read_to_string(dir.join("gbrt.rs")).unwrap();
     module.push_str("\n#[path=\"cartridge.rs\"] mod cartridge;\n");
+    module.push_str(&format!(
+        "const OPERATIONS: [[u8;2];{}] = {operations:?};\n",
+        operations.len()
+    ));
     module.push_str(r#"
 pub unsafe fn check(){
     let mut memory=[0u8;8192];
@@ -114,6 +129,10 @@ pub unsafe fn check(){
     bytes[0x148]=5;
     bytes[0x149]=3;
     bytes[800..808].copy_from_slice(&[0xe0,0x47,0xe0,0x43,0xf0,0x41,0xf0,0x44]);
+    for (index,op) in OPERATIONS.iter().enumerate(){
+        let pc=900+index*4;
+        bytes[pc..pc+2].copy_from_slice(op);
+    }
     cartridge::rom_data=bytes.as_ptr();
     let cpu=gb_context_create(cartridge::cart_default_config());
     assert!(!cpu.is_null());
@@ -174,10 +193,12 @@ pub unsafe fn check(){
             else {expected=Some(state);}
         }
     }
+    check_memory_ops(cpu);
     gb_context_destroy(cpu);
     crate::ppu::strip_mem=[core::ptr::null_mut();12];
 }
 "#);
+    module.push_str(include_str!("data/memory_ops.rs"));
     fs::write(dir.join("gbrt.rs"), module).unwrap();
     fs::write(
         dir.join("cartridge.rs"),

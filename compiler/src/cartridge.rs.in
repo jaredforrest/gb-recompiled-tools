@@ -217,6 +217,16 @@ unsafe fn jump(ctx: *mut GBContext, target: u16, ticks: u8) {
         slow_jump(ctx, target, ticks)
     }
 }
+// A successful reservation excludes DMA, interrupts and device boundaries.
+// Only use the returned byte before another operation can change the mapping.
+#[inline(always)]
+unsafe fn reserve_wram(ctx: *mut GBContext, addr: u16, ticks: u32) -> Option<*mut u8> {
+    if (0xc000..0xe000).contains(&addr) && (*ctx).wram_bank == 1 && reserve(ctx, ticks) {
+        Some((*ctx).wram.add(usize::from(addr - 0xc000)))
+    } else {
+        None
+    }
+}
 #[inline(always)]
 unsafe fn load(ctx: *mut GBContext, addr: u16, ticks: u8) -> u8 {
     if (0xc000..0xe000).contains(&addr) && (*ctx).wram_bank == 1 && reserve(ctx, ticks.into()) {

@@ -188,6 +188,24 @@ fn scalar(i: Instruction) -> String {
         0x02 | 0x12 => format!("store(ctx,{pair},{a},8);(*ctx).pc={next};"),
         0x46 | 0x4e | 0x56 | 0x5e | 0x66 | 0x6e | 0x7e => format!("{dst}=load(ctx,{hl},8);(*ctx).pc={next};"),
         0x70..=0x75 | 0x77 => format!("store(ctx,{hl},{src},8);(*ctx).pc={next};"),
+        // Only ordinary mapped WRAM can combine the read and write.
+        // At the exact event boundary use the original timed instruction.
+        0x34 | 0x35 => {
+            let op = if op == 0x34 { "inc" } else { "dec" };
+            let slow = profile_lower(i).unwrap();
+            format!("if let Some(ptr)=reserve_wram(ctx,{hl},12){{*ptr=gb_{op}8(ctx,*ptr);(*ctx).pc={next};}}else{{{slow}}}")
+        }
+        0x36 => format!("store(ctx,{hl},{},12);(*ctx).pc={next};",i.value),
+        0xcb if i.value & 7 == 6 && i.value >= 64 => {
+            let bit = (i.value >> 3) & 7;
+            if i.value < 128 {
+                format!("let v=load(ctx,{hl},12);gb_bit(ctx,{bit},v);(*ctx).pc={next};")
+            } else {
+                let change = if i.value < 192 { "&=!" } else { "|=" };
+                let slow = profile_lower(i).unwrap();
+                format!("if let Some(ptr)=reserve_wram(ctx,{hl},16){{*ptr{change}(1u8<<{bit});(*ctx).pc={next};}}else{{{slow}}}")
+            }
+        }
         0x76 => return profile_lower(i).unwrap(),
         0xcd => {
             format!("if (*ctx).sp.wrapping_sub(0xc002)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,24){{stack_store(ctx,{next});(*ctx).pc={0};}}else{{gbrt_timed_call(ctx,{0},{next});}}",i.value)
