@@ -120,7 +120,7 @@ cargo test --offline --locked --release --test alu --test state
 
 To check the old runtime independently, copy the current compiler/tests/bus.rs and compiler/tests/data/interpreter_cases.rs into a disposable copy of OLD and run the first command there.
 
-[The interpreter](src/guest/interpreter.rs) matches all 256 byte values explicitly, including the eleven unused opcodes. It uses the existing [ALU](src/guest/alu.rs) and split flags, packing them for PUSH AF and masking the low nibble on POP AF. Direct register operands keep the existing jump table. Conditional branch macros evaluate their condition after reading the operand. A taken transfer ends the session. A timed helper consumes its own cycles, leaving only the remainder for the final tick. The CB decoder latches HL before a bus access. BIT reads memory without writing it back.
+[The interpreter](src/guest/interpreter.rs) matches all 256 byte values explicitly, including the eleven unused opcodes. It uses the existing [ALU](src/guest/alu.rs) and split flags, packing them for PUSH AF and masking the low nibble on POP AF. An exhaustive [decoder](src/guest/interpreter/decode.rs) routes instructions to inlined families with direct register operands. Conditional branches evaluate their condition after reading the operand. A taken transfer ends the session. A timed helper consumes its own cycles, leaving only the remainder for the final tick. The CB decoder latches HL before a bus access. BIT reads memory without writing it back.
 
 The [profile script](scripts/profile) instruments a private copy at INTERPRETER_FETCH_HOOK. It checks for one recording site. Keep the hook after the RAM stub checks and before the HALT bug fetch. This preserves which instructions enter the profile.
 
