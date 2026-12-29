@@ -1,6 +1,6 @@
 # GB Recompiled tools
 
-The [InkBoy Rust recompiler and runtime](rust/README.md) live in `rust/`. The [40 MHz device report](rust/SYNC.md) covers the fastest measured configuration, which met the 15 ms deadline on 24,911 of 26,366 frames. Run its build commands inside `rust/`. The [history and recovery guide](RUST_HISTORY.md) explains how to reproduce the comparison or recover any earlier experiment.
+The [InkBoy Rust recompiler and runtime](rust/README.md) live in `rust/`. The [selective compilation experiment](rust/SELECTIVE.md) met the 15 ms deadline on 24,952 of 26,366 frames at 40 MHz. It remains opt-in. The [default build](rust/SYNC.md) met 24,911 deadlines. Run its build commands inside `rust/`. The [history and recovery guide](RUST_HISTORY.md) explains how to reproduce the comparison or recover any earlier experiment.
 
 The [compiled CPU and work RAM experiment](rust/DENSE_CPU.md) remains opt-in. It reduced simulated work but missed 97 more deadlines on the InkBoy.
 

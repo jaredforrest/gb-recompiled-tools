@@ -10,12 +10,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         .as_slice()
     {
         ["discover",rom,symbols,out,more @ ..] if more.len()<=1=>{let counts=more.first().map(fs::read_to_string).transpose()?;let map=gb_static::pages::discover::trained(&fs::read(rom)?,&fs::read_to_string(symbols)?,counts.as_deref())?;fs::write(out,map)?;},
-        ["functions", rom, map, counts, path, asm, extra @ ..] if extra.len()<=1 => {
+        ["functions", rom, map, counts, path, asm, extra @ ..] if matches!(extra.len(),0|1|3) => {
             let mode=extra.first().copied().unwrap_or("standard").parse()?;
             let bytes = fs::read(rom)?;
-            let (code, n, native) = gb_static::pages::functions::generate_with_mode(
-                &bytes, &fs::read_to_string(map)?, &fs::read_to_string(counts)?,mode
-            )?;
+            let map = fs::read_to_string(map)?;
+            let counts = fs::read_to_string(counts)?;
+            let (code, n, native) = match extra {
+                ["resident", path, limit] => gb_static::pages::functions::generate_profiled(
+                    &bytes, &map, &counts, &fs::read_to_string(path)?, limit.parse()?
+                )?,
+                [_,_,_] => return Err("WRAM profiles require resident mode".into()),
+                _ => gb_static::pages::functions::generate_with_mode(&bytes,&map,&counts,mode)?,
+            };
             eprintln!("{n} sites, {} functions", code.lines().filter(|s|s.contains("#[no_mangle]")&&s.contains("fn body_")).count());
             fs::write(path, code)?;
             fs::write(asm, native)?;

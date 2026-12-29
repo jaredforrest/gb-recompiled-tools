@@ -296,3 +296,26 @@ fn resident_immediate_access_stays_off_io_and_mbc_writes() {
         );
     }
 }
+
+#[cfg(feature = "wram-fusion")]
+#[test]
+fn select_only_used_sites_in_stable_order() {
+    use gb_static::pages::functions::generate_profiled;
+    let mut rom = vec![0; 32768];
+    rom[..2].copy_from_slice(&[0x2a, 0x80]);
+    rom[16..18].copy_from_slice(&[0x1a, 0x80]);
+    let map = "fn 00:0000 0000 0001\nfn 00:0010 0010 0011";
+    let visits = "1200 00:0000\n1200 00:0001\n1200 00:0010\n1200 00:0011";
+    let build = |counts, n| generate_profiled(&rom, map, visits, counts, n);
+    let all = generate_with_mode(&rom, map, visits, Mode::Resident).unwrap();
+    assert_eq!(all.0.matches("let cell=").count(), 2);
+    assert_eq!(build("2\n1", 2).unwrap(), all);
+    let first = build("1\n1", 1).unwrap();
+    assert_eq!(first, build("7\n0", 2).unwrap());
+    assert_eq!(first.0.matches("let cell=").count(), 1);
+    assert_ne!(first, build("1\n2", 1).unwrap());
+    assert!(!build("0\n0", 2).unwrap().0.contains("let cell="));
+    for bad in ["", "1", "1\n2\n3", "1\n-1", "abc\n3"] {
+        assert!(build(bad, 1).is_err());
+    }
+}

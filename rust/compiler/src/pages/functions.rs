@@ -32,6 +32,7 @@ impl std::str::FromStr for Mode {
 #[derive(Default)]
 pub(super) struct Layout {
     pub(super) mode: Mode,
+    pub(super) fusion: Option<Vec<bool>>,
     pub(super) owners: BTreeMap<Site, Site>,
     pub(super) regions: Vec<xtensa::Region>,
     ram: BTreeMap<u16, usize>,
@@ -65,6 +66,41 @@ pub fn generate_with_mode(
     layout.mode = mode;
     layout.compile(rom, &graph, counts)
 }
+/// Counters follow emission order. Stable ties prefer earlier sites.
+/// Counts affect only code size policy, never memory or timing guards.
+fn select_fusions(profile: &str, limit: usize) -> Result<Vec<bool>, String> {
+    let mut order = Vec::new();
+    for (i, line) in profile.lines().enumerate() {
+        let hits = line.parse::<u64>().map_err(|_| format!("bad WRAM count on line {}", i + 1))?;
+        order.push((std::cmp::Reverse(hits), i));
+    }
+    if order.is_empty() {
+        return Err("empty WRAM profile".into());
+    }
+    order.sort_unstable();
+    let mut enabled = vec![false; order.len()];
+    for (std::cmp::Reverse(hits), i) in order.into_iter().take(limit) {
+        enabled[i] = hits != 0;
+    }
+    Ok(enabled)
+}
+
+pub fn generate_profiled(
+    rom: &[u8],
+    map: &str,
+    counts: &str,
+    profile: &str,
+    limit: usize,
+) -> Result<(String, usize, String), String> {
+    if !cfg!(feature = "wram-fusion") {
+        return Err("profile requires the wram-fusion feature".into());
+    }
+    let (mut layout, graph) = Layout::parse(rom, map)?;
+    layout.mode = Mode::Resident;
+    layout.fusion = Some(select_fusions(profile, limit)?);
+    layout.compile(rom, &graph, counts)
+}
+
 pub fn validate(rom: &[u8], map: &str) -> Result<(), String> {
     Layout::parse(rom, map).map(|_| ())
 }

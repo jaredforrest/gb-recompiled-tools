@@ -260,6 +260,7 @@ fn memory_prefix(i: Instruction) -> Option<(String, String, u32)> {
 // closes the run. If even one instruction might cross the event window,
 // preserve the scalar instruction boundaries for the entire group.
 fn emit_run(
+    candidate: &mut usize,
     run: &[Instruction],
     out: &mut String,
     layout: Option<&Layout>,
@@ -327,6 +328,20 @@ fn emit_run(
         {
             out.push_str(&scalar(run[start], mode));
         } else {
+            // Count only guards actually emitted by the unrestricted probe.
+            // A rejected prefix consumes one scalar instruction. Reconsider
+            // the suffix normally so it can still use register promotion.
+            if !address_guard.is_empty() {
+                let site = *candidate;
+                *candidate += 1;
+                if let Some(mask) = layout.and_then(|l| l.fusion.as_ref()) {
+                    if !mask.get(site).copied().unwrap_or(false) {
+                        out.push_str(&scalar(run[start], mode));
+                        index = start + 1;
+                        continue;
+                    }
+                }
+            }
             let mut guard = address_guard;
             if guard.is_empty() && layout.is_some() {
                 if let Some(body) = registers::lower(&run[start..index]) {
@@ -424,7 +439,7 @@ fn polls_memory(rom: &[u8], i: Instruction) -> bool {
 /// A block may have several entry points. Unknown entries go through the
 /// interpreter, including an interrupt return into the middle of a run.
 pub fn generate(rom: &[u8], graph: &Graph) -> (String, usize) {
-    emit_pages(rom, graph, &BTreeMap::new(), None, None, &mut String::new())
+    emit_pages(rom, graph, &BTreeMap::new(), None, None, &mut String::new()).expect("no profile")
 }
 
 pub enum Policy {
@@ -587,7 +602,7 @@ fn compile(
                 .or_insert_with(|| accelerator(window(rom, site), site.pc));
         }
     }
-    let (code, n) = emit_pages(rom, graph, &hooks, Some(&weights), layout, &mut asm);
+    let (code, n) = emit_pages(rom, graph, &hooks, Some(&weights), layout, &mut asm)?;
     Ok((code, n, asm))
 }
 
@@ -647,7 +662,8 @@ fn emit_pages(
     weights: Option<&BTreeMap<Site, u64>>,
     layout: Option<&Layout>,
     asm: &mut String,
-) -> (String, usize) {
+) -> Result<(String, usize), String> {
+    let mut candidate = 0;
     let mut pages: BTreeMap<u32, Vec<_>> = BTreeMap::new();
     let mut count = 0;
     let mut targets = BTreeSet::new();
@@ -837,7 +853,7 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
                 let fuse = mode == Mode::Resident && conditional
                     && weights.and_then(|w| w.get(&last.site)).copied().unwrap_or(0) >= 1000
                     && !polls_memory(rom, last);
-                emit_run(&ops[start..n - 1], &mut src, layout, fuse.then_some(last));
+                emit_run(&mut candidate, &ops[start..n - 1], &mut src, layout, fuse.then_some(last));
                 let t = if last.op < 0x40 { 12 } else { 16 };
                 let target = last.target().unwrap();
                 if conditional {
@@ -878,7 +894,7 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
                 // checked stack path instead of expanding it at every RET.
                 src.push_str("gbrt_timed_ret(ctx);");
             } else {
-                emit_run(&ops[start..n], &mut src, layout, None);
+                emit_run(&mut candidate, &ops[start..n], &mut src, layout, None);
             }
             if matches!(last.op, 0xc4 | 0xcc | 0xd4 | 0xdc) {
                 if last.value == last.next() {
@@ -999,7 +1015,12 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
         // lookups already checked the entry, so the optimized ABI is void.
         src = src.replace("return 1;", "return;").replace("hit=1;", "");
     }
-    (dispatch + &src, count)
+    if let Some(mask) = layout.and_then(|l| l.fusion.as_ref()) {
+        if mask.len() != candidate {
+            return Err(format!("expected {candidate} WRAM counts, got {}", mask.len()));
+        }
+    }
+    Ok((dispatch + &src, count))
 }
 #[cfg(test)]
 mod tests {

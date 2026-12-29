@@ -18,6 +18,10 @@ if [[ ${WRAM_SITES:-0} == 1 ]]; then
         /^H / { if ($2 != n+0 || $3 !~ /^[0-9]+$/) exit 1; print $3; n++ }
         END { if (n != sites) exit 1 }
     ' >"$3/sites.txt"
+    # Bind the order to this exact probe input. Keep the sidecar private.
+    for file in "$1" "$2/src/guest/cartridge.rs" "$3/sites.txt"; do
+        sha256sum <"$file" | cut -c1-64
+    done >"$3/sites.txt.sha256"
     exit 0
 fi
 cart="$tmp/game/src/guest/cartridge.rs"
