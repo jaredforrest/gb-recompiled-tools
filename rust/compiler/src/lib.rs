@@ -166,29 +166,8 @@ fn lower(i: Instruction) -> Option<String> {
 
 mod lowering;
 use lowering::lower_with;
-pub fn emit(entries: impl IntoIterator<Item = Instruction>) -> (String, usize) {
-    let ops: BTreeMap<_, _> = entries
-        .into_iter()
-        .filter_map(|i| Some((i.site, (i, lower(i)?))))
-        .collect();
-    let mut out=String::from("#[no_mangle]\npub unsafe extern \"C\" fn extra_rom(ctx:*mut GBContext,bank:u32,addr:u32)->i32 {\nlet mut key=bank<<16|addr;\nloop {match key {\n");
-    for (site, (i, code)) in &ops {
-        let next = Site {
-            bank: site.bank,
-            pc: i.next(),
-        };
-        let chain = i.target().is_none()
-            && !matches!(i.op, 0xc0 | 0xc8 | 0xc9 | 0xd0 | 0xd8 | 0xd9 | 0xe9)
-            && ops.contains_key(&next);
-        writeln!(out, "{}=>{{{code}", site.key()).unwrap();
-        if chain {
-            writeln!(out,"if (*ctx).safe_ticks!=0 && (*ctx).halted==0 && !gb_stop_or_step(ctx) && (*ctx).pc=={} && gb_resolve_rom_bank(ctx,(*ctx).pc) as u32==bank {{key={};continue;}}",next.pc,next.key()).unwrap();
-        }
-        out.push_str("return 1;}\n");
-    }
-    out.push_str("_=>return 0,\n}}}\n");
-    (out, ops.len())
-}
+mod partition;
+pub use partition::{emit, emit_partitioned};
 
 pub mod pages;
 mod patterns;

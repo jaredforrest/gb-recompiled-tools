@@ -1,5 +1,6 @@
 //! InkBoy GP1 packets and physical button debounce.
 const WIRE: [u8; 8] = [64, 32, 16, 128, 8, 2, 4, 1];
+#[cfg(any(test, target_arch = "xtensa"))]
 fn encode_mask(mask: u8) -> u8 {
     let mut out = 0;
     for (i, x) in WIRE.iter().enumerate() {

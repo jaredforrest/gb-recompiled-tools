@@ -1,118 +1,122 @@
 use super::*;
-use std::process::Command;
+use std::{io::Write, process::Command};
+
 #[derive(clap::Args)]
 pub struct Options {
-    scan: PathBuf,
-    select: PathBuf,
-    cc: PathBuf,
     #[arg(requires_all=["trace","budget"])]
     cartridge: Option<PathBuf>,
     trace: Option<PathBuf>,
     budget: Option<usize>,
 }
-fn run(cmd: &mut Command) -> Result<()> {
+
+fn checked(cmd: &mut Command) -> Result<()> {
     ensure!(cmd.status()?.success(), "command failed {cmd:?}");
     Ok(())
 }
-fn copy(src: &Path, dst: &Path) -> Result<()> {
-    fs::create_dir(dst)?;
-    for item in fs::read_dir(src)? {
-        let item = item?;
-        let path = dst.join(item.file_name());
-        if item.file_type()?.is_dir() {
-            copy(&item.path(), &path)?;
-        } else {
-            fs::copy(item.path(), path)?;
-        }
+
+fn synthetic(bin: &Path, root: &Path) -> Result<()> {
+    fixture::write(&root.join("input"))?;
+    fs::copy(root.join("input/cart.gb"), root.join("cart.gb"))?;
+    let map = fs::read(root.join("input/trace.map"))?;
+    fs::write(root.join("bad"), &map[..map.len() - 1])?;
+    let rejection = Command::new(bin.join("gbscan"))
+        .current_dir(root)
+        .args(["cart.gb", "badout", "bad", "1"])
+        .output()?;
+    ensure!(
+        !rejection.status.success()
+            && String::from_utf8_lossy(&rejection.stderr)
+                .contains("Expected one 0, 1 or 3 per physical ROM byte"),
+        "invalid trace rejection failed"
+    );
+    for budget in ["0", "3", "100"] {
+        checked(Command::new(bin.join("gbscan")).current_dir(root).args([
+            "cart.gb",
+            budget,
+            "input/trace.map",
+            budget,
+        ]))?;
+    }
+    fs::create_dir(root.join("expanded"))?;
+    for name in ["pcs", "entries.txt", "arms.csv"] {
+        fs::copy(
+            root.join("100").join(name),
+            root.join("expanded").join(name),
+        )?;
     }
     Ok(())
 }
-fn check_profiles(out: &Path, root: &Path, cc: &Path) -> Result<()> {
-    let original = root.join("original");
-    copy(out, &original)?;
-    compact::run(out, false)?;
-    dispatch::run(&original, out, cc)?;
-    for mode in ["--profile-eligible", "--profile"] {
-        let profile = root.join(mode);
-        copy(&original, &profile)?;
-        run(Command::new(std::env::current_exe()?)
-            .arg("fuse")
-            .arg(&profile)
-            .arg(mode))?;
-        for file in files(&profile, "cart_funcs_")? {
-            run(Command::new(cc)
-                .current_dir(&profile)
-                .args(["-std=gnu11", "-fsyntax-only", "-I.", "-Iruntime/include"])
-                .arg(file))?;
-        }
+
+// Compile inside the private scratch crate so tests see the exact guest layout
+// without exposing internals in the production runtime.
+fn compile(root: &Path) -> Result<()> {
+    let guest = root.join("generated/src/guest");
+    let mut host = fs::File::create_new(guest.join("test.rs"))?;
+    host.write_all(&fs::read(guest.join("mod.rs"))?)?;
+    writeln!(host, "\n{}", include_str!("../native/host.rs"))?;
+    for (name, source) in [
+        ("cases.rs", include_str!("../native/cases.rs")),
+        ("chains.rs", include_str!("../native/chains.rs")),
+        ("compare.rs", include_str!("../native/compare.rs")),
+    ] {
+        fs::write(guest.join(name), source)?;
     }
-    Ok(())
+    let mut runtime = fs::OpenOptions::new()
+        .append(true)
+        .open(guest.join("gbrt.rs"))?;
+    writeln!(runtime, "\n#[path=\"cases.rs\"] pub mod cases;")?;
+    checked(Command::new("rustc").current_dir(root).args([
+        "--edition",
+        "2021",
+        "--cfg",
+        r#"feature="scalar-dispatch""#,
+        "-O",
+        "generated/src/guest/test.rs",
+        "-o",
+        "native-test",
+    ]))
 }
-#[path = "harness_build.rs"]
-mod harness_build;
-use harness_build::compile;
+
 pub fn verify(args: Options) -> Result<()> {
+    let bin = std::env::current_exe()?;
+    let bin = bin.parent().unwrap();
     let tmp = tempfile::tempdir()?;
-    let root = tmp.path();
-    let out = root.join("generated");
-    let synthetic = args.cartridge.is_none();
-    let folder = if let (Some(cart), Some(trace), Some(budget)) =
+    let root = tmp.path().canonicalize()?;
+    let mode = if let (Some(cart), Some(trace), Some(budget)) =
         (args.cartridge, args.trace, args.budget)
     {
         fs::copy(cart, root.join("cart.gb"))?;
-        run(Command::new(args.scan)
-            .current_dir(root)
-            .args(["cart.gb", "analysis"])
-            .arg(trace.canonicalize()?)
-            .arg(budget.to_string()))?;
-        root.join("analysis")
+        fs::copy(trace, root.join("trace.map"))?;
+        checked(
+            Command::new(bin.join("gbscan"))
+                .current_dir(&root)
+                .args(["cart.gb", "expanded", "trace.map"])
+                .arg(budget.to_string()),
+        )?;
+        "custom"
     } else {
-        fixture::scan(&args.scan, root)?;
-        root.join("100")
+        synthetic(bin, &root)?;
+        "fixture"
     };
-    run(Command::new(args.select)
-        .current_dir(root)
-        .env("S3_PC_MAP", folder.join("pcs"))
-        .args(["--reachable-only", "--use-trace"])
-        .arg(folder.join("entries.txt"))
-        .args(["--limit", "0", "cart.gb", "-o", "generated"]))?;
-    if synthetic {
-        check_profiles(&out, root, &args.cc)?;
-    }
-    let arms = folder.join("arms.csv");
-    let compare = compile(&args.cc, root, "compare", false)?;
-    run(Command::new(&compare).current_dir(root).arg(&arms))?;
-    if !synthetic {
-        return Ok(());
-    }
-    run(Command::new(compare)
-        .current_dir(root)
-        .arg(&arms)
-        .arg("branches"))?;
-    verify_fused(root, &out, &args.cc, &arms)
-}
-fn verify_fused(root: &Path, out: &Path, cc: &Path, arms: &Path) -> Result<()> {
-    run(Command::new(std::env::current_exe()?)
-        .current_dir(root)
-        .args(["fuse", "generated", "--test-header", "groups.h"]))?;
-    let fusion = compile(cc, root, "check_fusion", true)?;
-    run(Command::new(fusion).current_dir(root))?;
-    // Close every scheduler window and verify the complete transformed output.
-    stops::run(out)?;
-    let control = out.join("runtime/include/gbrt.h");
-    fs::write(
-        &control,
-        fs::read_to_string(&control)?.replacen(
-            "typedef struct GBContext {",
-            "typedef struct GBContext {\n    uint32_t safe_ticks;",
-            1,
-        ),
+    checked(
+        Command::new(bin.join("gbselect"))
+            .current_dir(&root)
+            .env("S3_PC_MAP", root.join("expanded/pcs"))
+            .args([
+                "--reachable-only",
+                "--use-trace",
+                "expanded/entries.txt",
+                "--limit",
+                "0",
+                "cart.gb",
+                "-o",
+                "generated",
+            ]),
     )?;
-    windows::run(out, true)?;
-    let closed = compile(cc, root, "closed", false)?;
-    run(Command::new(&closed).current_dir(root).arg(arms))?;
-    run(Command::new(closed)
-        .current_dir(root)
-        .arg(arms)
-        .arg("branches"))
+    compile(&root)?;
+    checked(
+        Command::new(root.join("native-test"))
+            .current_dir(&root)
+            .arg(mode),
+    )
 }

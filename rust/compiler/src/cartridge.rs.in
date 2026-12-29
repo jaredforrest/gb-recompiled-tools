@@ -21,6 +21,13 @@ pub extern "C" fn cart_default_config() -> *const GBConfig {
 
 #[no_mangle]
 pub unsafe extern "C" fn cart_init(ctx: *mut GBContext) {
+    // The board validates its ROM partition at startup. Hosts also verify
+    // the exact generated cartridge before using compiled immediates.
+    #[cfg(all(feature = "scalar-dispatch", not(target_arch = "xtensa")))]
+    if !cart_matches(rom_data, rom_size) {
+        (*ctx).control.bytes.stopped = 1;
+        return;
+    }
     gb_context_load_rom(ctx, rom_data, rom_size);
     (*ctx).mbc_type = *rom_data.add(0x147);
     gb_context_reset(ctx, true);
@@ -52,6 +59,18 @@ pub unsafe extern "C" fn gb_dispatch(ctx: *mut GBContext, addr: u16) {
         if pc < 0x8000 {
             if s3_cpu.owner != ctx && s3_cpu.dispatch == ctx {
                 s3_enter(ctx)
+            }
+            // A selected DMG cart can also execute one ordinary timed instruction
+            // without the MBC3 reservation. Re-resolve the bank after each step.
+            #[cfg(feature = "scalar-dispatch")]
+            if s3_cpu.owner != ctx && scalar_ready(ctx) {
+                let bank = gb_resolve_rom_bank(ctx, pc);
+                if extra_rom(ctx, bank.into(), pc.into()) != 0 {
+                    if gb_stop_or_step(ctx) {
+                        break;
+                    }
+                    continue;
+                }
             }
             if s3_cpu.owner == ctx
                 && (*ctx).dma.active == 0
@@ -331,4 +350,35 @@ unsafe fn trace_read(ctx: *mut GBContext, addr: u16) -> u8 {
 unsafe fn trace_top(ctx: *mut GBContext) -> u16 {
     let p = (*ctx).wram.add(usize::from((*ctx).sp - 0xc000));
     u16::from_le_bytes([*p, *p.add(1)])
+}
+
+#[cfg(feature = "scalar-dispatch")]
+unsafe fn scalar_ready(ctx: *mut GBContext) -> bool {
+    (*ctx).config.model == GB_MODEL_DMG
+        && !(*ctx).rom.is_null()
+        && (*ctx).rom.cast_const() == rom_data
+        && (*ctx).rom_size == rom_size
+        && (*ctx).data_mod_state.is_null()
+        && (*ctx).dma.active == 0
+        && (*ctx).dma.pending == 0
+        && (*ctx).halt_bug == 0
+        && (*ctx).safe_ticks == 0
+        && (*ctx).trace_file.is_null()
+        && (*ctx).ppu_trace_file.is_null()
+        && !(*ctx).trace_entries_enabled
+        && !gbrt_trace_enabled
+        && gbrt_instruction_limit == 0
+        && !gbrt_test_breakpoint_enabled
+}
+
+/// Check length before reading the caller's immutable ROM buffer.
+#[cfg(all(feature = "scalar-dispatch", not(target_arch = "xtensa")))]
+#[no_mangle]
+pub unsafe extern "C" fn cart_matches(data: *const u8, size: usize) -> bool {
+    if data.is_null() || size != rom_size {
+        return false;
+    }
+    let mut digest = [0; 32];
+    super::super::gbrt_hash::gbrt_sha256(data, size, digest.as_mut_ptr());
+    digest == ROM_DIGEST
 }

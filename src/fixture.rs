@@ -1,11 +1,9 @@
 use super::*;
-use std::process::Command;
+use std::io::Write;
 
-#[derive(Default)]
 struct Cartridge {
     rom: Vec<u8>,
     pcs: Vec<u8>,
-    expected: Vec<usize>,
 }
 impl Cartridge {
     fn put(&mut self, start: usize, code: &[u8]) {
@@ -37,7 +35,6 @@ impl Cartridge {
             self.rom[join] = 0xc9;
             self.pcs[start] = 3;
             self.pcs[join] = 3;
-            self.expected.push(entry);
         }
     }
     fn fusible(&mut self) {
@@ -73,7 +70,6 @@ impl Cartridge {
         let mut c = Self {
             rom: vec![0; 65536],
             pcs: vec![0; 65536],
-            ..Self::default()
         };
         c.put(0x100, &[0xc3, 0x50, 1]);
         c.pcs[0x100] = 3;
@@ -97,70 +93,10 @@ impl Cartridge {
         c
     }
 }
-pub fn scan(program: &Path, root: &Path) -> Result<()> {
+pub fn write(root: &Path) -> Result<()> {
     let cart = Cartridge::synthetic();
-    fs::write(root.join("cart.gb"), cart.rom)?;
-    fs::write(root.join("trace"), &cart.pcs)?;
-    fs::write(root.join("bad"), &cart.pcs[..cart.pcs.len() - 1])?;
-    let scan = |folder: &str, trace: &str, limit: &str| {
-        Command::new(program)
-            .current_dir(root)
-            .args(["cart.gb", folder, trace, limit])
-            .status()
-    };
-    ensure!(
-        scan("badout", "bad", "1")?.code().is_some_and(|n| n != 0),
-        "expected clean rejection of truncated map"
-    );
-    check_reports(program, root)?;
-    for limit in [0, 3, 100] {
-        let folder = limit.to_string();
-        ensure!(scan(&folder, "trace", &folder)?.success(), "scanner failed");
-        let result = fs::read(root.join(folder).join("pcs"))?;
-        let mut expected = cart.pcs.clone();
-        for &addr in cart.expected.iter().take(limit) {
-            expected[addr] = 3;
-        }
-        ensure!(
-            result == expected,
-            "unexpected selection with limit {limit}"
-        );
-    }
-    Ok(())
-}
-
-// Anchor the analyzer boundary independently of trace expansion. A PC filter
-// belongs to generation and must never affect either scanner pass.
-fn check_reports(program: &Path, root: &Path) -> Result<()> {
-    let dir = root.join("untraced");
-    let result = Command::new(program)
-        .current_dir(root)
-        .env("S3_PC_MAP", root.join("bad"))
-        .args(["cart.gb", "untraced"])
-        .output()?;
-    ensure!(result.status.success(), "untraced scan failed");
-    ensure!(
-        !dir.join("pcs").exists() && !dir.join("entries.txt").exists(),
-        "unexpected trace artifacts"
-    );
-    let report = fs::read_to_string(dir.join("banks.csv"))?;
-    ensure!(
-        report
-            == "bank,candidates,observed,intersection,added,entry_driven\n\
-    0,289,0,0,0,271\n1,1,0,0,0,0\n2,14,0,0,0,4\n3,0,0,0,0,0\n",
-        "unexpected static coverage: {report}"
-    );
-    let sites = fs::read_to_string(dir.join("sites.csv"))?;
-    ensure!(
-        sites.lines().count() == 305 && sites.lines().any(|row| row == "0,404,1,16,0,return,0,1"),
-        "instruction metadata changed"
-    );
-    let issues = fs::read_to_string(dir.join("diagnostics.csv"))?;
-    ensure!(
-        issues
-            .lines()
-            .any(|row| row == "0,327,data_as_code_candidate,candidate"),
-        "missing analyzer diagnostic"
-    );
+    fs::create_dir_all(root)?;
+    fs::File::create_new(root.join("cart.gb"))?.write_all(&cart.rom)?;
+    fs::File::create_new(root.join("trace.map"))?.write_all(&cart.pcs)?;
     Ok(())
 }

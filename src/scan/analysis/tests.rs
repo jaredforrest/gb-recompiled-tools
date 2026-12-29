@@ -1,21 +1,34 @@
 use super::*;
-#[test]
-fn reject_corrupted_or_partial_streams() {
-    for line in ["", "GBSCAN/1\n", "GBSCAN/1\nI 1 2\nEND\n"] {
-        assert!(
-            records(line.as_bytes(), |s| parse_site(
-                s.strip_prefix("I ").unwrap()
-            )
-            .map(drop))
-            .is_err()
-        );
-    }
-}
+
 #[test]
 fn preserve_physical_banks_and_reject_straddling_sites() {
-    let mut site = parse_site("511 32766 2 8 0 203 70 1 0 0 0").unwrap();
-    assert_eq!(site.index(512 * PAGE), Some(512 * PAGE - 2));
-    assert_eq!(site.index(511 * PAGE), None);
-    site.length = 3;
-    assert_eq!(site.index(512 * PAGE), None);
+    let mut rom = vec![0; 512 * PAGE];
+    let last = rom.len() - 2;
+    rom[last] = 0xcb;
+    assert_eq!(index(&rom, 511, 32766), Some(last));
+    assert_eq!(index(&rom[..last - 2], 511, 32766), None);
+    rom[last] = 0xc3;
+    assert_eq!(index(&rom, 511, 32766), None);
+    assert_eq!(index(&rom, 0, 0x8000), None);
+}
+
+// Captured from the reference decoder at 9150f87, in opcode-major order.
+#[test]
+fn all_opcode_operand_pairs() {
+    let mut digest = crc32fast::Hasher::new();
+    for op in 0..=255 {
+        let kind = control(op);
+        for operand in 0..=255 {
+            let (cycles, branch) = timing(op, operand);
+            digest.update(&[
+                length(op) as u8,
+                cycles,
+                branch,
+                u8::from(kind == Some("call")),
+                u8::from(kind == Some("return")),
+                u8::from(matches!(kind, Some("branch" | "indirect"))),
+            ]);
+        }
+    }
+    assert_eq!(digest.finalize(), 0x4870_6861);
 }

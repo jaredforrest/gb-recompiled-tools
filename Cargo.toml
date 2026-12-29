@@ -6,13 +6,26 @@ edition = "2024"
 publish = false
 
 [dependencies]
+gb-static = { path = "rust/compiler" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 regex = "1"
 tempfile = "3"
 crc32fast = "1"
 serde_json = "1"
+sha2 = "0.10"
 
 [[bin]]
 name = "gbscan"
 path = "src/scan/main.rs"
+
+[[bin]]
+name = "gbselect"
+path = "src/select/main.rs"
+
+[lib]
+path = "src/scan/mod.rs"
+
+[features]
+# Post-process archived C output only. Native generation and execution use Rust.
+legacy-c = []

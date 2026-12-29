@@ -2,11 +2,7 @@
 !/.gitignore
 !/README.md
 !/CMakeLists.txt
-!/harness/
-!/filter.patch
-!/analysis.patch
 !/LICENSE
-!/harness/*.rs
 !/Cargo.toml
 !/Cargo.lock
 !/src/
@@ -17,3 +13,10 @@
 !/rust/
 !/rust/**
 !/RUST_HISTORY.md
+!/src/select/
+!/src/select/**
+!/native/
+!/native/*.rs
+!/tests/
+!/tests/*.rs
+!/LEGACY.md
