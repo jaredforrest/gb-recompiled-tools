@@ -342,6 +342,7 @@ fn emit_run(
                     }
                 }
             }
+            let address_guard_free = address_guard.is_empty();
             let mut guard = address_guard;
             if guard.is_empty() && layout.is_some() {
                 if let Some(body) = registers::lower(&run[start..index]) {
@@ -387,7 +388,17 @@ fn emit_run(
             }
             // Separate the rare event-boundary path from the hot frame.
             // A true result propagates the original instruction side exit.
-            let outline = layout.is_some_and(|l| l.mode == Mode::Outline) && index - start >= 2;
+            // Leave speculative address failures inline. Short runs pay
+            // a higher relative call cost, so measure them separately.
+            let multi = index - start >= 2;
+            let outline = layout.is_some_and(|l| {
+                (l.mode == Mode::Outline && multi)
+                    || (cfg!(feature = "outline-resident")
+                        && (multi || cfg!(feature = "outline-single"))
+                        && l.mode == Mode::Resident
+                        && l.fusion.is_some()
+                        && address_guard_free)
+            });
             if outline {
                 out.push_str("#[cold] #[inline(never)] unsafe fn slow(ctx:*mut GBContext)->bool{");
             }

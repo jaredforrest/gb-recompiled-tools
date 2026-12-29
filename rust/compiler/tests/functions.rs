@@ -105,12 +105,15 @@ fn check_mode(mode: Mode) {
     for pc in [0x600, 0x601, 0x610, 0x611] {
         writeln!(visits, "1200 00:{pc:04x}").unwrap();
     }
-    let (code,n,asm)=generate_with_mode(
-        &rom,
-        &map,
-        &format!("{visits}1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010"),mode,
-    )
-    .unwrap();
+    let visits = format!("{visits}1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010");
+    let outlined = cfg!(feature = "outline-resident") && mode == Mode::Resident;
+    let (code, n, asm) = if outlined {
+        // Exercise both the hot run and its event-boundary side exit
+        // using the same synthetic register and WRAM cases below.
+        gb_static::pages::functions::generate_profiled(&rom, &map, &visits, "1\n1", 2)
+    } else {
+        generate_with_mode(&rom, &map, &visits, mode)
+    }.unwrap();
     assert_eq!(n, 88);
     let fused = cfg!(feature = "wram-fusion") && mode == Mode::Resident;
     assert_eq!(code.contains("let cell="), fused);
@@ -118,7 +121,7 @@ fn check_mode(mode: Mode) {
     assert_eq!(code.matches("safe_ticks+=4;").count(), if mode == Mode::Resident { 2 } else { 0 });
     assert_eq!(asm.contains(".global body_0040"), mode == Mode::Leaf);
     assert_eq!(code.contains("fn rare("), mode == Mode::Split);
-    assert_eq!(code.contains("fn slow("), mode == Mode::Outline);
+    assert_eq!(code.contains("fn slow("), mode == Mode::Outline || outlined);
     let code = format!(
         "pub const FUSED:bool={};pub const LINK:bool={};pub const LEAF:bool={};\n{code}",
         fused,
