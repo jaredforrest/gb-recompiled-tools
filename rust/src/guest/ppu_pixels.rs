@@ -68,15 +68,10 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
             lo = *(*ctx).vram.offset(addr as isize) as u32;
             hi = *(*ctx).vram.offset(addr.wrapping_add(1) as isize) as u32;
         }
-        let row: *mut DmgTileRow = dmg_decode(p, lo, hi);
-        let first: u32 = x & 7;
-        let mut n: u32 = 8u32.wrapping_sub(first);
-        if n > count {
-            n = count;
-        }
+        let first = x & 7;
+        let n = count.min(8 - first);
         let out = (&raw mut (*p).framebuffer).cast::<u8>().add(dest as usize);
-        let src = (&raw const (*row).shades).cast::<u8>().add(first as usize);
-        copy_tile_fragment(out, src, n);
+        draw_fragment(p, out, lo, hi, first, n);
         dest = dest.wrapping_add(n);
         x = x.wrapping_add(n);
         count = count.wrapping_sub(n);
@@ -130,4 +125,21 @@ unsafe fn blit_long_run(p: *mut GBPPU, ctx: *const GBContext, y: u32, count: u32
         left,
         left + count,
     );
+}
+
+#[inline(always)]
+unsafe fn draw_fragment(p: *const GBPPU, out: *mut u8, lo: u32, hi: u32, first: u32, n: u32) {
+    if cfg!(clip_jobs) && n == 1 {
+        // The requested dot needs only two bits. Do not populate an
+        // entire decoded tile just to use one pixel at a transfer edge.
+        let color = tile_pixel(lo as u8, hi as u8, 7 - first as u8);
+        out.write(apply_palette(color, (*p).bgp));
+    } else if cfg!(clip_jobs) && (lo | hi) == 0 {
+        // Raw color zero can map to any of the four DMG shades.
+        core::ptr::write_bytes(out, (*p).bgp & 3, n as usize);
+    } else {
+        let row = dmg_decode(p, lo, hi);
+        let src = (&raw const (*row).shades).cast::<u8>().add(first as usize);
+        copy_tile_fragment(out, src, n);
+    }
 }

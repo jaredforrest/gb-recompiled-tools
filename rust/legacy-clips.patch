@@ -1,0 +1,219 @@
+diff --git a/rust/scripts/check-raster b/rust/scripts/check-raster
+index 1ac6b54..c27dd2b 100644
+--- a/rust/scripts/check-raster
++++ b/rust/scripts/check-raster
+@@ -6,6 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
+ for draw in normal split_draw;do
+ for mode in immediate deferred parallel; do
+  flags=(--cfg "$draw")
++ if [[ ${CLIP_JOBS:-0} == 1 ]]; then flags+=(--cfg clip_jobs); fi
+  if [[ $mode != immediate ]]; then flags+=(--cfg raster); fi
+  if [[ $mode == parallel ]]; then flags+=(--cfg raster_worker); fi
+  rustc --edition 2021 -O --cfg raster_check "${flags[@]}" tests/window.rs -o "$tmp/test"
+diff --git a/rust/scripts/check-raster-route b/rust/scripts/check-raster-route
+index 7fd1d88..af70b9c 100644
+--- a/rust/scripts/check-raster-route
++++ b/rust/scripts/check-raster-route
+@@ -12,6 +12,7 @@ for mode in baseline threaded; do
+  if [[ $mode == threaded ]]; then
+    root=$(cd "$(dirname "$0")/..";pwd)
+    flags=(--cfg raster --cfg raster_worker)
++   if [[ ${CLIP_JOBS:-0} == 1 ]]; then flags+=(--cfg clip_jobs); fi
+    if [[ ${AUDIO_WORKER:-1} == 1 ]]; then flags+=(--cfg audio_worker); fi
+  fi
+  mkdir "$tmp/$mode"
+diff --git a/rust/scripts/firmware b/rust/scripts/firmware
+index 4ddc817..e7b0623 100755
+--- a/rust/scripts/firmware
++++ b/rust/scripts/firmware
+@@ -29,6 +29,7 @@ awk 'BEGIN{print "const ROUTE:\x26[Row]=\x26["}
+  END{print "];"; if(!n)exit 1}' "$rows" > "$src/route.rs"
+ if [[ ${RASTER:-0} == 1 ]]; then
+  export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS="${CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS:-} --cfg raster"
++ if [[ ${CLIP_JOBS:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg clip_jobs"; fi
+  if [[ $platform == board ]]; then
+   export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg raster_worker"
+  fi
+diff --git a/rust/src/guest/ppu.rs b/rust/src/guest/ppu.rs
+index 8f6f2d2..37f2e0e 100644
+--- a/rust/src/guest/ppu.rs
++++ b/rust/src/guest/ppu.rs
+@@ -2136,6 +2136,12 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
+     if flat_pixels((&raw mut (*p).framebuffer).cast::<u8>().add(dest as usize), (*p).bgp, count) {
+         return;
+     }
++    #[cfg(all(raster, clip_jobs))]
++    if (16..48).contains(&count) && (*p).lcdc & 1 != 0
++        && raster::queue_clip(p, (*ctx).vram, map, x, y, count)
++    {
++        return;
++    }
+     if count >= 48 && !(*p).window_active_line && (*p).lcdc as i32 & 0x1 != 0 {
+         // The caller clips at each window or sprite edge. An overlapping
+         // object is at most eight pixels wide. A run this long has no
+@@ -2191,15 +2197,22 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
+             lo = *(*ctx).vram.offset(addr as isize) as u32;
+             hi = *(*ctx).vram.offset(addr.wrapping_add(1) as isize) as u32;
+         }
+-        let row: *mut DmgTileRow = dmg_decode(p, lo, hi);
+-        let first: u32 = x & 7;
+-        let mut n: u32 = 8u32.wrapping_sub(first);
+-        if n > count {
+-            n = count;
+-        }
++        let first = x & 7;
++        let n = count.min(8 - first);
+         let out = (&raw mut (*p).framebuffer).cast::<u8>().add(dest as usize);
+-        let src = (&raw const (*row).shades).cast::<u8>().add(first as usize);
+-        copy_tile_fragment(out, src, n);
++        if cfg!(clip_jobs) && n == 1 {
++            // The requested dot needs only two bits. Do not populate an
++            // entire decoded tile just to use one pixel at a transfer edge.
++            let color = tile_pixel(lo as u8, hi as u8, 7 - first as u8);
++            out.write(apply_palette(color, (*p).bgp));
++        } else if cfg!(clip_jobs) && (lo | hi) == 0 {
++            // Raw color zero can map to any of the four DMG shades.
++            core::ptr::write_bytes(out, (*p).bgp & 3, n as usize);
++        } else {
++            let row = dmg_decode(p, lo, hi);
++            let src = (&raw const (*row).shades).cast::<u8>().add(first as usize);
++            copy_tile_fragment(out, src, n);
++        }
+         dest = dest.wrapping_add(n);
+         x = x.wrapping_add(n);
+         count = count.wrapping_sub(n);
+diff --git a/rust/src/guest/raster.rs b/rust/src/guest/raster.rs
+index 7330d53..9c27e93 100644
+--- a/rust/src/guest/raster.rs
++++ b/rust/src/guest/raster.rs
+@@ -18,18 +18,22 @@ struct Row {
+ }
+ // Slot zero refers to the saved line. Other slots hold private copies
+ // for a live key or multiple disjoint spans on one line. Each extra
+-// job consumes one slot, so the maximum queue length is 144 + EXTRA.
++// job consumes one slot, so the maximum queue length is 144 + EXTRA + CLIPS.
+ const EXTRA: usize = 12;
+ static mut SPANS: [super::LineKey; EXTRA] = unsafe { core::mem::zeroed() };
+ static mut USED: usize = 0;
+-static mut ROWS: [Row; 144 + EXTRA] = [Row {
++#[cfg(clip_jobs)]
++include!("raster_clips.rs");
++#[cfg(not(clip_jobs))]
++const CLIPS: usize = 0;
++static mut ROWS: [Row; 144 + EXTRA + CLIPS] = [Row {
+     y: 0,
+     scy: 0,
+     left: 0,
+     right: 0,
+     background: false,
+     slot: 0,
+-}; 144 + EXTRA];
++}; 144 + EXTRA + CLIPS];
+ static mut OUTPUT: *mut u8 = ptr::null_mut();
+ static mut LEN: usize = 0;
+ // IDLE -> OFFER -> BUSY -> IDLE. Only the producer can revoke OFFER.
+@@ -94,6 +98,11 @@ pub(super) unsafe fn enqueue(surface: Surface, left: u32, right: u32, background
+ unsafe fn draw(end: usize) {
+     for i in DONE..end {
+         let row = ROWS[i];
++        #[cfg(clip_jobs)]
++        if usize::from(row.slot) > EXTRA {
++            paint_clip(row);
++            continue;
++        }
+         let y = row.y as usize;
+         let line = (&raw const saved_lines).cast::<LineResult>().add(y);
+         let key = if row.slot == 0 {
+@@ -171,6 +180,8 @@ pub(crate) unsafe fn finish() {
+         #[cfg(dual_probe)]
+         { DRAW = DRAW.wrapping_add(board_cycles().wrapping_sub(start)); }
+     }
++    #[cfg(clip_jobs)]
++    { CLIP_LEN = 0; }
+     USED = 0;
+     DONE = 0;
+     LEN = 0;
+diff --git a/rust/src/guest/raster_clips.rs b/rust/src/guest/raster_clips.rs
+new file mode 100644
+index 0000000..1c218f8
+--- /dev/null
++++ b/rust/src/guest/raster_clips.rs
+@@ -0,0 +1,78 @@
++// The producer snapshots both planes before VRAM can change. A run of
++// 16..47 pixels cannot overlap a sprite after clipping at object edges.
++// Even with seven skipped pixels the snapshot needs at most seven tiles.
++const CLIPS: usize = 64;
++const _: () = assert!(EXTRA + CLIPS <= u8::MAX as usize);
++#[derive(Clone, Copy)]
++struct Clip {
++    planes: [u16; 7],
++    skip: u8,
++    palette: u8,
++}
++static mut SHORT: [Clip; CLIPS] = [Clip {
++    planes: [0; 7],
++    skip: 0,
++    palette: 0,
++}; CLIPS];
++static mut CLIP_LEN: usize = 0;
++
++#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
++pub(super) unsafe fn queue_clip(
++    p: *mut super::GBPPU,
++    vram: *const u8,
++    map: u32,
++    x: u32,
++    y: u32,
++    count: u32,
++) -> bool {
++    if CLIP_LEN == CLIPS || (*p).ly >= 144 {
++        return false;
++    }
++    let clip = (&raw mut SHORT).cast::<Clip>().add(CLIP_LEN);
++    let left = u32::from((*p).draw_x);
++    let skip = x & 7;
++    (*clip).skip = skip as u8;
++    (*clip).palette = (*p).bgp;
++    for i in 0..(skip + count).div_ceil(8) {
++        let id = vram.add((map + (((x >> 3) + i) & 31)) as usize).read();
++        let addr = super::get_tile_data_addr((*p).lcdc, id, false) - 0x8000;
++        let planes = vram.add(addr as usize + 2 * (y as usize & 7));
++        (*clip).planes[i as usize] = u16::from_le(planes.cast::<u16>().read_unaligned());
++    }
++    CLIP_LEN += 1;
++    enqueue(
++        Surface::live(p),
++        left,
++        left + count,
++        true,
++        (EXTRA + CLIP_LEN) as u8,
++    );
++    true
++}
++
++// Only the strip owner touches the quartet lookup table. Never round a
++// framebuffer store outwards, even if the adjacent job is already done.
++#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
++unsafe fn paint_clip(row: Row) {
++    let clip = &SHORT[usize::from(row.slot) - EXTRA - 1];
++    let table = super::quartets(clip.palette.into());
++    let mut out = OUTPUT.add(160 * usize::from(row.y) + usize::from(row.left));
++    let mut skip = u32::from(clip.skip);
++    let mut left = u32::from(row.right - row.left);
++    for &bits in &clip.planes {
++        let high = (bits >> 4 & 15) | (bits >> 8 & 240);
++        let low = (bits & 15) | (bits >> 4 & 240);
++        let mut shades = [
++            (*table.add(high as usize)).shades.to_le(),
++            (*table.add(low as usize)).shades.to_le(),
++        ];
++        let n = left.min(8 - skip);
++        super::copy_tile_fragment(out, shades.as_mut_ptr().cast::<u8>().add(skip as usize), n);
++        left -= n;
++        if left == 0 {
++            break;
++        }
++        out = out.add(n as usize);
++        skip = 0;
++    }
++}
