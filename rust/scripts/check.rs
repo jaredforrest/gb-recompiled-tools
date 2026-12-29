@@ -13,7 +13,7 @@ fn read(s: &str) -> Result<Run, String> {
         match parts.as_slice() {
             ["T", n, t] if !done && n.parse() == Ok(ticks.len() + 1) => {
                 let count = t.parse::<u64>().map_err(|_| "bad counter")?;
-                if count == 0 || count > u32::MAX as u64 {
+                if !(1..=u32::MAX as u64).contains(&count) {
                     return Err("counter out of range".into());
                 }
                 ticks.push(count);
