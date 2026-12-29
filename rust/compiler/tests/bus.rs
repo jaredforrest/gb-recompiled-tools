@@ -21,32 +21,11 @@ fn bus_and_synchronization() {
             + include_str!("data/interpreter_cases.rs")
             + include_str!("data/runtime_cases.rs")
             + include_str!("data/loop_cases.rs")
+            + include_str!("data/snapshots.rs")
             + include_str!("data/serial_rom.rs"),
     )
     .unwrap();
-    let fixture = fs::read_to_string(dir.join("mod.rs")).unwrap()
-        + r#"
-#[no_mangle] static mut g_joypad_buttons:u8=255;
-#[no_mangle] static mut g_joypad_dpad:u8=255;
-#[no_mangle] extern "C" fn game_audio_submit(_:*const i16,_:usize){}
-#[no_mangle] extern "C" fn gbrt_port_detach(_:*mut u8){}
-fn main() {
-    unsafe {
-        if let Some(path) = std::env::args_os().nth(1) {
-            return gbrt::run_serial_rom(path);
-        }
-        gbrt::check_bus();
-        gbrt::check_interrupts();
-        gbrt::check_dma();
-        gbrt::check_banks();
-        gbrt::check_bus_contention();
-        gbrt::check_ppu();
-        gbrt::check_interpreter();
-        gbrt::check_runtime();
-        gbrt::check_loops();
-    }
-}
-"#;
+    let fixture = fs::read_to_string(dir.join("mod.rs")).unwrap() + FIXTURE;
     fs::write(dir.join("fixture.rs"), fixture).unwrap();
     let built = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
         .current_dir(&dir)
@@ -55,6 +34,7 @@ fn main() {
         .unwrap();
     let passed = built.success()
         && Command::new(dir.join("fixture"))
+            .current_dir(&dir)
             .status()
             .unwrap()
             .success();
@@ -79,3 +59,27 @@ fn main() {
 
 #[path = "../src/fixture.rs"]
 mod fixture;
+
+const FIXTURE: &str = r#"
+#[no_mangle] static mut g_joypad_buttons:u8=255;
+#[no_mangle] static mut g_joypad_dpad:u8=255;
+#[no_mangle] extern "C" fn game_audio_submit(_:*const i16,_:usize){}
+#[no_mangle] extern "C" fn gbrt_port_detach(_:*mut u8){}
+fn main() {
+    unsafe {
+        if let Some(path) = std::env::args_os().nth(1) {
+            return gbrt::run_serial_rom(path);
+        }
+        gbrt::check_bus();
+        gbrt::check_interrupts();
+        gbrt::check_dma();
+        gbrt::check_banks();
+        gbrt::check_bus_contention();
+        gbrt::check_ppu();
+        gbrt::check_interpreter();
+        gbrt::check_runtime();
+        gbrt::check_snapshots();
+        gbrt::check_loops();
+    }
+}
+"#;
