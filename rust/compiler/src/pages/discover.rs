@@ -146,3 +146,50 @@ fn augment(
     }
     Ok(())
 }
+
+/// Infer entry boundaries only from observed instructions. Unobserved targets
+/// and unresolved bank switches stay on the normal fallback path.
+pub fn sampled_symbols(rom: &[u8], counts: &str) -> Result<String, String> {
+    let sites = select(rom, counts, usize::MAX)?;
+    let mut roots = Roots::new();
+    for (&site, i) in &sites {
+        if site.bank == 0 && (site.pc == 0x100 || site.pc < 0x68 && site.pc % 8 == 0) {
+            roots.insert(site);
+        }
+        if !matches!(i.op, 0xc4 | 0xcc | 0xcd | 0xd4 | 0xdc) {
+            continue;
+        }
+        let pc = i.value;
+        let bank = match pc {
+            0..=0x3fff => 0,
+            0x4000..=0x7fff if site.bank != 0 => site.bank,
+            _ => continue,
+        };
+        let target = Site { bank, pc };
+        if sites.contains_key(&target) {
+            roots.insert(target);
+        }
+    }
+    let mut symbols = String::new();
+    for site in roots {
+        writeln!(symbols, "{:02x}:{:04x}", site.bank, site.pc).unwrap();
+    }
+    Ok(symbols)
+}
+
+#[cfg(test)]
+mod sampled_tests {
+    use super::*;
+    #[test]
+    fn observed_calls_respect_banks_and_vectors() {
+        let mut rom = vec![0u8; 49152];
+        rom[0x100..0x103].copy_from_slice(&[0xcd, 0x20, 0x40]);
+        rom[0x8000..0x8009]
+            .copy_from_slice(&[0xcc, 0x30, 0x40, 0xcd, 0x00, 0x02, 0xcd, 0x40, 0x40]);
+        let rows = "1 00:0100\n2 00:0040\n1 01:4020\n1 02:4000\n1 02:4003\n1 02:4006\n1 00:0200\n1 01:4030\n1 02:4030";
+        assert_eq!(
+            sampled_symbols(&rom, rows).unwrap(),
+            "00:0040\n00:0100\n00:0200\n02:4030\n"
+        );
+    }
+}

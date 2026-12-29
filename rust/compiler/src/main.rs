@@ -1,4 +1,4 @@
-const USAGE:&str="usage: gb-static compile ROM OUT.rs [ROOTS] | profile ROM COUNTS LIMIT OUT.rs [OUT.S [--train | REPORT]] | discover ROM CODE.sym MAP [COUNTS] | functions ROM MAP COUNTS OUT.rs OUT.S [MODE] | image";
+const USAGE:&str="usage: gb-static compile ROM OUT.rs [ROOTS] | profile ROM COUNTS LIMIT OUT.rs [OUT.S [--train | REPORT]] | discover ROM CODE.sym|--auto MAP [COUNTS] | functions ROM MAP COUNTS OUT.rs OUT.S [MODE] | image";
 mod stage;
 use gb_static::{emit, reachable, Site};
 use std::{env, error::Error, fs};
@@ -30,11 +30,16 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 fn discover(rom: &str, symbols: &str, out: &str, more: &[&str]) -> Result<(), Box<dyn Error>> {
     let counts = more.first().map(fs::read_to_string).transpose()?;
-    let map = gb_static::pages::discover::trained(
-        &fs::read(rom)?,
-        &fs::read_to_string(symbols)?,
-        counts.as_deref(),
-    )?;
+    let rom = fs::read(rom)?;
+    let entries = if symbols == "--auto" {
+        gb_static::pages::discover::sampled_symbols(
+            &rom,
+            counts.as_deref().ok_or("--auto requires site counts")?,
+        )?
+    } else {
+        fs::read_to_string(symbols)?
+    };
+    let map = gb_static::pages::discover::trained(&rom, &entries, counts.as_deref())?;
     fs::write(out, map)?;
     Ok(())
 }

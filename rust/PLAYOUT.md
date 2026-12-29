@@ -1,5 +1,7 @@
 # Timestamped InkBoy playback at 40 MHz
 
+See [the Yellow replay](YELLOW.md) for an example using only a cartridge and scripted inputs.
+
 This opt-in board target implements the conservative [scheduling experiment](../SCHEDULE.md). The default build still uses the original mailbox. This is a benchmark firmware with the normal scripted route followed by twelve seconds of live board input. It does not install a launcher or replace the stock firmware permanently.
 
 ## Build and test

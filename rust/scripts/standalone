@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-(( $# == 3 || $# == 4 )) || { echo 'usage: standalone ROM CODE.sym NEW_DIR [TRAINING_ROWS]' >&2; exit 2; }
+(( $# == 3 || $# == 4 )) || { echo 'usage: standalone ROM CODE.sym|--auto NEW_DIR [TRAINING_ROWS]' >&2; exit 2; }
 root=$(cd "$(dirname "$0")/..";pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 rows=${4:-$root/compiler/tests/data/main.inc}
-sha256sum -- "$1" "$2" "$rows" >"$tmp/inputs"
+inputs=("$1" "$rows")
+if [[ $2 != --auto ]]; then inputs+=("$2"); fi
+sha256sum -- "${inputs[@]}" >"$tmp/inputs"
 bash "$root/scripts/profile" "$1" "$rows" "$tmp/training"
 bash "$root/scripts/tool" discover "$1" "$2" "$tmp/training/functions.txt" "$tmp/training/sites.txt"
 sha256sum --check --status "$tmp/inputs"
