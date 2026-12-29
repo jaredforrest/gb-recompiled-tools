@@ -15,6 +15,8 @@ struct Cli {
 enum Pass {
     /// Rebuild the dashboard and tables for the pinned geometry experiment.
     Geometry { root: PathBuf },
+    /// Compare severe frames, consecutive misses and accumulated execution delay.
+    Smoothness(smoothness::Options),
     /// Attribute sampled replay PCs to linked functions.
     PcSamples {
         baseline: PathBuf,
@@ -123,6 +125,7 @@ mod dispatch;
 mod emit;
 mod fixture;
 mod frames;
+mod smoothness;
 mod fuse;
 mod geometry;
 mod loops;
@@ -140,6 +143,7 @@ mod windows;
 fn main() -> Result<()> {
     match Cli::parse().pass {
         Pass::Geometry { root } => geometry::run(&root),
+        Pass::Smoothness(options) => smoothness::run(options),
         Pass::PcSamples {
             baseline,
             capture,

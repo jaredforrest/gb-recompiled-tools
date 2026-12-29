@@ -6,6 +6,8 @@ The [compiled CPU and work RAM experiment](rust/DENSE_CPU.md) remains opt-in. It
 
 For recorded traces, run `cargo run --locked -- geometry benchmarks/geometry` at the repository root. The same binary provides `frames`, `deadlines`, `cache-windows` and `pc-samples`. Use `--help` on each command for its arguments. Historical experiment notes describe the tools in their original bundles.
 
+For slow frames and consecutive overruns, see [the smoothness comparison](SMOOTHNESS.md).
+
 ## Host tools
 
 Whole-cartridge analysis, bounded branch coverage expansion and host differential tests for [GB Recompiled](https://github.com/arcanite24/gb-recompiled). The scanner uses the upstream C++20 decoder and analyzer. The Rust differential harness links the upstream generated C and C11 runtime. It regenerates bindings for each build because the scheduler pass changes the context layout. It needs no SDL, board, game files or network access after checkout for the synthetic tests.
