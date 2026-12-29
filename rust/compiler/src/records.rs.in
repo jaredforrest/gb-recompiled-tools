@@ -1,0 +1,103 @@
+// Disallow bank crossings, the stack scratch slot and overlapping selectors.
+#[inline(always)]
+unsafe fn record_pointers(
+    ctx: *mut GBContext,
+    stack: usize,
+    selector: usize,
+) -> Option<(u16, u16, u16, usize)> {
+    let hl = (*ctx).hl.word;
+    let bc = (*ctx).bc.word;
+    let de = (*ctx).de.word;
+    if !(0x4000..=0x7ffd).contains(&hl)
+        || !(0x4000..0x8000).contains(&bc)
+        || !(0xc000..=0xdffc).contains(&de)
+        || de & 255 > 252
+    {
+        return None;
+    }
+    let dst = usize::from(de - 0xc000);
+    if dst < stack + 2 && stack < dst + 4 || (dst..dst + 4).contains(&selector) {
+        return None;
+    }
+    Some((hl, bc, de, dst))
+}
+
+// A four-byte output record built from two ROM streams, HRAM offsets,
+// and a WRAM selector. Restrict the shortcut to disjoint memory and a
+// single bank. Always stop before a device boundary or pointer wrap.
+#[inline(never)]
+unsafe fn records(
+    ctx: *mut GBContext,
+    offsets: [usize; 3],
+    bias: [u8; 2],
+    selector: usize,
+    special: u8,
+    alternate: u8,
+) -> bool {
+    let sp = (*ctx).sp;
+    if (*ctx).wram_bank != 1 || !(0xc002..=0xe000).contains(&sp) {
+        return false;
+    }
+    let stack = usize::from(sp - 0xc002);
+    if (stack..stack + 2).contains(&selector) {
+        return false;
+    }
+    while (*ctx).safe_ticks > 296 {
+        let Some((hl, bc, de, dst)) = record_pointers(ctx, stack, selector) else {
+            break;
+        };
+        let bank = gb_resolve_rom_bank(ctx, hl);
+        let base = (*ctx).rom.add(usize::from(bank) * 16384);
+        let src = base.add(usize::from(hl - 0x4000));
+        let ram = (*ctx).wram;
+        let h = (*ctx).hram;
+        let tile = *ram.add(selector) >> 4;
+        let mut flags = *src.add(2);
+        let combine = flags & 2 != 0;
+        if combine {
+            flags |= *h.add(offsets[2])
+        }
+        let cost = 312 - 16 * u32::from(tile == special) + 16 * u32::from(combine)
+            - 4 * u32::from(flags & 1 != 0);
+        if !s3_take(ctx, cost) {
+            break;
+        }
+        write_coordinates(ram.add(dst), h, src, offsets, bias);
+        let value = if tile == special {
+            alternate
+        } else {
+            12 * tile
+        };
+        let (sum, carry) = value.overflowing_add(*base.add(usize::from(bc - 0x4000)));
+        let next = bc + 1;
+        (*ctx).bc.word = next;
+        *ram.add(stack) = next as u8;
+        *ram.add(stack + 1) = (next >> 8) as u8;
+        *ram.add(dst + 2) = sum;
+        *ram.add(dst + 3) = flags;
+        (*ctx).af.bytes_mut().a = flags;
+        (*ctx).hl.word = hl + 3;
+        (*ctx).de.word = (de & 0xff00) | u16::from((de as u8).wrapping_add(4));
+        (*ctx).f_c = u8::from(!combine && carry);
+        gb_bit(ctx, 0, flags);
+        if flags & 1 != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+#[inline(always)]
+unsafe fn write_coordinates(
+    dst: *mut u8,
+    h: *const u8,
+    src: *const u8,
+    offsets: [usize; 3],
+    bias: [u8; 2],
+) {
+    for i in 0..2 {
+        *dst.add(i) = (*h.add(offsets[i]))
+            .wrapping_add(bias[i])
+            .wrapping_add(*src.add(i));
+    }
+}

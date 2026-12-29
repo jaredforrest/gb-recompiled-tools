@@ -21,38 +21,7 @@ pub unsafe extern "C" fn verify_native(c: *mut GBContext) -> i32 {
             pc as u32,
         );
         for j in 0..256u32 {
-            (*c).pc = pc;
-            (*c).rom_bank = bank.max(1);
-            (*c).rom_bank_low = bank.max(1) as u8;
-            (*c).af.bytes_mut().a = next() as u8;
-            let mut pair = || {
-                if j % 3 != 0 {
-                    0xc000 + (next() as u16 & 8191)
-                } else {
-                    next() as u16
-                }
-            };
-            (*c).bc.word = pair();
-            (*c).de.word = pair();
-            (*c).hl.word = pair();
-            if j % 9 == 0 {
-                (*c).de.word = 0xfe00;
-                (*c).hl.word = 0xdfff;
-            }
-            (*c).f_c = (j & 1) as u8;
-            (*c).f_z = (j >> 1 & 1) as u8;
-            (*c).f_n = (j >> 2 & 1) as u8;
-            (*c).f_h = (j >> 3 & 1) as u8;
-            (*c).sp = 0xc002 + ((next() % 8189) as u16);
-            for i in 0..127 {
-                *(*c).hram.add(i) = next() as u8
-            }
-            for i in 0..8192 {
-                *(*c).wram.add(i) = next() as u8
-            }
-            (*c).wram_bank = 1;
-            (*c).ime_pending = 0;
-            (*c).control.stop_or_step = 0;
+            prepare_oracle(c, bank, pc, j, &mut next);
             core::ptr::copy_nonoverlapping(c, p, 1);
             (*p).wram = w;
             (*p).hram = h;
@@ -75,41 +44,9 @@ pub unsafe extern "C" fn verify_native(c: *mut GBContext) -> i32 {
             }
             let used = budget - (*p).safe_ticks;
             ran += u32::from(used != 0);
-            (*c).safe_ticks = 16384;
-            s3_cpu.owner = c;
-            s3_cpu.span = 16384;
-            (*c).control.bytes.single_step_mode = 1;
-            for _ in 0..2048 {
-                if 16384 - (*c).safe_ticks >= used {
-                    break;
-                }
-                gb_interpret(c, (*c).pc);
-            }
-            if 16384 - (*c).safe_ticks != used
-                || (*c).pc != (*p).pc
-                || (*c).af.bytes().a != (*p).af.bytes().a
-                || (*c).bc.word != (*p).bc.word
-                || (*c).de.word != (*p).de.word
-                || (*c).hl.word != (*p).hl.word
-                || (*c).sp != (*p).sp
-                || (*c).f_z != (*p).f_z
-                || (*c).f_c != (*p).f_c
-                || (*c).f_n != (*p).f_n
-                || (*c).f_h != (*p).f_h
-                || memcmp((*c).wram.cast(), w.cast(), 8192) != 0
-                || memcmp((*c).hram.cast(), h.cast(), 127) != 0
-            {
-                printf(
-                    b"Mismatch %x:%x case %u cycles %u pc %x/%x\n\0"
-                        .as_ptr()
-                        .cast(),
-                    bank as u32,
-                    pc as u32,
-                    j,
-                    used,
-                    (*c).pc as u32,
-                    (*p).pc as u32,
-                );
+            replay_oracle(c, used);
+            if !oracle_matches(c, p, used, w, h) {
+                report_mismatch(bank, pc, j, used, (*c).pc, (*p).pc);
                 return 3;
             }
         }
@@ -123,4 +60,94 @@ pub unsafe extern "C" fn verify_native(c: *mut GBContext) -> i32 {
         ran,
     );
     0
+}
+
+unsafe fn prepare_oracle(
+    c: *mut GBContext,
+    bank: u16,
+    pc: u16,
+    j: u32,
+    next: &mut impl FnMut() -> u32,
+) {
+    (*c).pc = pc;
+    (*c).rom_bank = bank.max(1);
+    (*c).rom_bank_low = bank.max(1) as u8;
+    (*c).af.bytes_mut().a = next() as u8;
+    let mut pair = || {
+        if j % 3 != 0 {
+            0xc000 + (next() as u16 & 8191)
+        } else {
+            next() as u16
+        }
+    };
+    (*c).bc.word = pair();
+    (*c).de.word = pair();
+    (*c).hl.word = pair();
+    if j % 9 == 0 {
+        (*c).de.word = 0xfe00;
+        (*c).hl.word = 0xdfff;
+    }
+    (*c).f_c = (j & 1) as u8;
+    (*c).f_z = (j >> 1 & 1) as u8;
+    (*c).f_n = (j >> 2 & 1) as u8;
+    (*c).f_h = (j >> 3 & 1) as u8;
+    (*c).sp = 0xc002 + ((next() % 8189) as u16);
+    for i in 0..127 {
+        *(*c).hram.add(i) = next() as u8
+    }
+    for i in 0..8192 {
+        *(*c).wram.add(i) = next() as u8
+    }
+    (*c).wram_bank = 1;
+    (*c).ime_pending = 0;
+    (*c).control.stop_or_step = 0;
+}
+
+unsafe fn replay_oracle(c: *mut GBContext, used: u32) {
+    (*c).safe_ticks = 16384;
+    s3_cpu.owner = c;
+    s3_cpu.span = 16384;
+    (*c).control.bytes.single_step_mode = 1;
+    for _ in 0..2048 {
+        if 16384 - (*c).safe_ticks >= used {
+            break;
+        }
+        gb_interpret(c, (*c).pc);
+    }
+}
+
+unsafe fn oracle_matches(
+    c: *mut GBContext,
+    p: *mut GBContext,
+    used: u32,
+    w: *const u8,
+    h: *const u8,
+) -> bool {
+    16384 - (*c).safe_ticks == used
+        && (*c).pc == (*p).pc
+        && (*c).af.bytes().a == (*p).af.bytes().a
+        && (*c).bc.word == (*p).bc.word
+        && (*c).de.word == (*p).de.word
+        && (*c).hl.word == (*p).hl.word
+        && (*c).sp == (*p).sp
+        && (*c).f_z == (*p).f_z
+        && (*c).f_c == (*p).f_c
+        && (*c).f_n == (*p).f_n
+        && (*c).f_h == (*p).f_h
+        && memcmp((*c).wram.cast(), w.cast(), 8192) == 0
+        && memcmp((*c).hram.cast(), h.cast(), 127) == 0
+}
+
+unsafe fn report_mismatch(bank: u16, pc: u16, j: u32, used: u32, expected: u16, actual: u16) {
+    printf(
+        b"Mismatch %x:%x case %u cycles %u pc %x/%x\n\0"
+            .as_ptr()
+            .cast(),
+        bank as u32,
+        pc as u32,
+        j,
+        used,
+        expected as u32,
+        actual as u32,
+    );
 }

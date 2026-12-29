@@ -13,86 +13,11 @@ pub unsafe extern "C" fn verify_native(c: *mut GBContext) -> i32 {
         *(*c).wram.add(512) = 0x34;
         *(*c).wram.add(513) = 0x12;
         for j in 0..32u8 {
-            let mut run = |native: bool, mode: u8| {
-                s3_cpu.owner = c;
-                let ticks = if mode == 3 { 4 } else { 64 };
-                s3_cpu.span = ticks;
-                (*c).safe_ticks = ticks;
-                (*c).ime_pending = u8::from(mode == 4);
-                (*c).ime = 0;
-                (*c).control.stop_or_step = 0;
-                (*c).control.bytes.single_step_mode =
-                    u8::from(!native || mode >= 2);
-                (*c).sp = 0xc200;
-                (*c).wram_bank = 1;
-                (*c).bc.word = 0xe175;
-                (*c).de.word = 0x3894;
-                (*c).hl.word = 0xf004;
-                (*c).af.bytes_mut().a = j.wrapping_mul(73);
-                (*c).f_c = j & 1;
-                (*c).f_n = 0;
-                (*c).f_z = 1;
-                (*c).f_h = 0;
-                let skip = u16::from(mode == 1);
-                let before = (*c).cycles;
-                if native {
-                    (*c).pc = start + skip;
-                    let entered = cartridge::extra_rom(c, 0, (*c).pc.into());
-                    if mode == 4 {
-                        assert_eq!(entered, 0);
-                        assert_eq!(
-                            ((*c).pc, (*c).safe_ticks, (*c).ime_pending),
-                            (start, ticks, 1)
-                        );
-                        gb_interpret(c, 0xc100);
-                    } else {
-                        assert_eq!(entered, 1);
-                    }
-                } else {
-                    if skip == 0 {
-                        gb_interpret(c, 0xc100);
-                    }
-                    if mode < 2 {
-                        gb_interpret(c, 0xc101);
-                    }
-                }
-                let pc = if mode >= 2 {
-                    (*c).pc
-                        .wrapping_sub(if native && mode != 4 { start } else { 0xc100 })
-                } else {
-                    (*c).pc
-                };
-                let cost = (*c).cycles.wrapping_sub(before) + s3_cpu.span - (*c).safe_ticks;
-                (
-                    pc,
-                    cost,
-                    (*c).sp,
-                    (*c).af.bytes().a,
-                    (*c).f_c,
-                    (*c).f_h,
-                    (*c).f_n,
-                    (*c).f_z,
-                    (*c).ime,
-                    (*c).ime_pending,
-                )
-            };
             for mode in 0..5 {
-                let a = run(true, mode);
-                let b = run(false, mode);
+                let a = leaf_step(c, start, j, mode, true);
+                let b = leaf_step(c, start, j, mode, false);
                 if a != b {
-                    printf(
-                        b"leaf mismatch %x mode %u pc %x/%x cycles %u/%u ime %u/%u\n\0"
-                            .as_ptr()
-                            .cast(),
-                        op as u32,
-                        mode as u32,
-                        a.0 as u32,
-                        b.0 as u32,
-                        a.1,
-                        b.1,
-                        a.8 as u32,
-                        b.8 as u32,
-                    );
+                    leaf_mismatch(op, mode, a, b);
                     return 1;
                 }
                 count += 1;
@@ -101,4 +26,90 @@ pub unsafe extern "C" fn verify_native(c: *mut GBContext) -> i32 {
     }
     printf(b"Checked %u leaf states\n\0".as_ptr().cast(), count);
     0
+}
+
+type LeafState = (u16, u32, u16, u8, u8, u8, u8, u8, u8, u8);
+
+unsafe fn leaf_prepare(c: *mut GBContext, j: u8, mode: u8, native: bool) -> u32 {
+    s3_cpu.owner = c;
+    let ticks = if mode == 3 { 4 } else { 64 };
+    s3_cpu.span = ticks;
+    (*c).safe_ticks = ticks;
+    (*c).ime_pending = u8::from(mode == 4);
+    (*c).ime = 0;
+    (*c).control.stop_or_step = 0;
+    (*c).control.bytes.single_step_mode = u8::from(!native || mode >= 2);
+    (*c).sp = 0xc200;
+    (*c).wram_bank = 1;
+    (*c).bc.word = 0xe175;
+    (*c).de.word = 0x3894;
+    (*c).hl.word = 0xf004;
+    (*c).af.bytes_mut().a = j.wrapping_mul(73);
+    (*c).f_c = j & 1;
+    (*c).f_n = 0;
+    (*c).f_z = 1;
+    (*c).f_h = 0;
+    ticks
+}
+
+unsafe fn leaf_step(c: *mut GBContext, start: u16, j: u8, mode: u8, native: bool) -> LeafState {
+    let ticks = leaf_prepare(c, j, mode, native);
+    let skip = u16::from(mode == 1);
+    let before = (*c).cycles;
+    if native {
+        (*c).pc = start + skip;
+        let entered = cartridge::extra_rom(c, 0, (*c).pc.into());
+        if mode == 4 {
+            assert_eq!(entered, 0);
+            assert_eq!(
+                ((*c).pc, (*c).safe_ticks, (*c).ime_pending),
+                (start, ticks, 1)
+            );
+            gb_interpret(c, 0xc100);
+        } else {
+            assert_eq!(entered, 1);
+        }
+    } else {
+        if skip == 0 {
+            gb_interpret(c, 0xc100);
+        }
+        if mode < 2 {
+            gb_interpret(c, 0xc101);
+        }
+    }
+    let pc = if mode >= 2 {
+        (*c).pc
+            .wrapping_sub(if native && mode != 4 { start } else { 0xc100 })
+    } else {
+        (*c).pc
+    };
+    let cost = (*c).cycles.wrapping_sub(before) + s3_cpu.span - (*c).safe_ticks;
+    (
+        pc,
+        cost,
+        (*c).sp,
+        (*c).af.bytes().a,
+        (*c).f_c,
+        (*c).f_h,
+        (*c).f_n,
+        (*c).f_z,
+        (*c).ime,
+        (*c).ime_pending,
+    )
+}
+
+unsafe fn leaf_mismatch(op: u8, mode: u8, a: LeafState, b: LeafState) {
+    printf(
+        b"leaf mismatch %x mode %u pc %x/%x cycles %u/%u ime %u/%u\n\0"
+            .as_ptr()
+            .cast(),
+        op as u32,
+        mode as u32,
+        a.0 as u32,
+        b.0 as u32,
+        a.1,
+        b.1,
+        a.8 as u32,
+        b.8 as u32,
+    );
 }

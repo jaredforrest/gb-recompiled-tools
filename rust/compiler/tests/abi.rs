@@ -24,9 +24,15 @@ fn all_lowerings_typecheck() {
     assert_eq!(selected, 499);
     let (body, count) = emit(sites);
     assert_eq!(count, 496);
-    for body in [body, pages] {
-        let cartridge =
-            include_str!("../src/cartridge.rs.in").replace("ROM_BYTES", "32768") + &body;
+    let leaf = include_str!("../src/leaf-test.rs.in");
+    let oracle =
+        include_str!("../src/oracle.rs.in").replace("NATIVE_PATHS", "(0,0x100,4,synthetic_path)");
+    let native = format!(
+        r#"extern "C" {{fn synthetic_path(c:*mut GBContext);}}
+{oracle}"#
+    );
+    for (body, simulator) in [(body, leaf), (pages, native.as_str())] {
+        let cartridge = gb_static::cartridge_template(32768) + &body;
         fs::write(dir.join("cartridge.rs"), cartridge).unwrap();
         let guest = root.join("src/guest");
         let source = fs::read_to_string(guest.join("gbrt.rs")).unwrap();
@@ -38,7 +44,7 @@ fn all_lowerings_typecheck() {
         .unwrap();
         fs::write(
             dir.join("gbrt.rs"),
-            source + "\n#[path=\"cartridge.rs\"] mod cartridge;\n",
+            source + "\n#[path=\"cartridge.rs\"] mod cartridge;\n" + simulator,
         )
         .unwrap();
         let status = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))

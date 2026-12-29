@@ -17,8 +17,7 @@ fn fused_and_scalar_paths_agree() {
     fs::write(dir.join("gbrt.rs"), module).unwrap();
     fs::write(
         dir.join("cartridge.rs"),
-        include_str!("../src/cartridge.rs.in")
-            .replace("ROM_BYTES", "1048576")
+        gb_static::cartridge_template(1048576)
             .replace("unsafe fn poll_bytes(", "pub(super) unsafe fn poll_bytes(")
             + &body,
     )

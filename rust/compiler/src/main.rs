@@ -96,7 +96,7 @@ fn profile(
         gb_static::pages::generate(&bytes, &graph)
     };
     eprintln!("{n}/{} sites compiled", graph.len());
-    let template = include_str!("cartridge.rs.in").replace("ROM_BYTES", &bytes.len().to_string());
+    let template = gb_static::cartridge_template(bytes.len());
     fs::write(path, template + &source)?;
 
     Ok(())
@@ -122,7 +122,7 @@ fn compile(rom: &str, path: &str, more: &[&str]) -> Result<(), Box<dyn Error>> {
     let graph = reachable(&bytes, roots);
     let (source, n) = emit(graph.values().copied());
     eprintln!("{n}/{} sites compiled", graph.len());
-    let template = include_str!("cartridge.rs.in").replace("ROM_BYTES", &bytes.len().to_string());
+    let template = gb_static::cartridge_template(bytes.len());
     fs::write(path, template + &source)?;
 
     Ok(())

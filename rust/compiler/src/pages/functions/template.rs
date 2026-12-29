@@ -26,8 +26,7 @@ impl Layout {
         Ok((template + &code, n, asm))
     }
     fn template(&self, rom: &[u8]) -> String {
-        let mut template =
-            include_str!("../../cartridge.rs.in").replace("ROM_BYTES", &rom.len().to_string());
+        let mut template = crate::cartridge_template(rom.len());
         // Single-owner runtime. One nested call bounds target stack usage.
         template.push_str("\nstatic mut NESTED:bool=false;\n");
         // Keep rare scalar paths small without penalizing hot paths.

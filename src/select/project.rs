@@ -56,8 +56,7 @@ pub(super) fn write(runtime: &Path, output: &Path, rom: &[u8], body: &str) -> Re
 fn write_cartridge(output: &Path, guest: &Path, rom: &[u8], body: &str) -> Result<()> {
     let digest = Sha256::digest(rom);
     fs::write(output.join("rom.sha256"), format!("{digest:x}\n"))?;
-    let template = include_str!("../../rust/compiler/src/cartridge.rs.in")
-        .replace("ROM_BYTES", &rom.len().to_string());
+    let template = gb_static::cartridge_template(rom.len());
     let mut file = fs::File::create_new(guest.join("cartridge.rs"))?;
     writeln!(file, "{template}{body}")?;
     writeln!(file, "const ROM_DIGEST: [u8; 32] = {digest:?};")?;

@@ -177,3 +177,12 @@ pub mod xtensa;
 
 #[cfg(test)]
 mod fixture;
+
+/// Assemble the generated cartridge. Interpreter-only scripts can use the
+/// dispatch shell alone because they provide an empty extra_rom function.
+pub fn cartridge_template(rom_size: usize) -> String {
+    let mut source = include_str!("cartridge.rs.in").replace("ROM_BYTES", &rom_size.to_string());
+    source.push_str(include_str!("timing.rs.in"));
+    source.push_str(include_str!("records.rs.in"));
+    source
+}
