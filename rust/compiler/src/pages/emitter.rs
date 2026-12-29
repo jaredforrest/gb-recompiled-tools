@@ -49,15 +49,7 @@ pub(super) fn emit_pages(
         compiled,
     };
     for (key, ops) in pages {
-        let fun = emitter.name(key);
-        emitter.leaf(&ops, &fun, asm, &mut src);
-        if layout.is_some() && ops.len() == 1 && ops[0].op == 0xc9 {
-            entries.insert(key, ops);
-            writeln!(src,r#"#[no_mangle] #[inline(never)] unsafe extern "C" fn {fun}(ctx:*mut GBContext){{gbrt_timed_ret(ctx);}}"#).unwrap();
-            continue;
-        }
-        emitter.header(&fun, &mut src);
-        emitter.arms(key, &ops, &mut src, &mut entries, &mut candidate);
+        emitter.emit_page(key, ops, asm, &mut src, &mut entries, &mut candidate);
     }
     if let Some(plan) = layout {
         dispatch = plan.dispatch(&entries, rom);
@@ -109,14 +101,18 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
     }
 }
 impl Emitter<'_> {
-    fn profiled(&self)->bool {self.layout.is_some_and(|l|l.fusion.is_some())}
-    fn expanded(&self)->bool {cfg!(feature="expanded-chain") && self.profiled()}
+    fn profiled(&self) -> bool {
+        self.layout.is_some_and(|l| l.fusion.is_some())
+    }
+    fn expanded(&self) -> bool {
+        cfg!(feature = "expanded-chain") && self.profiled()
+    }
     fn hot(&self, site: Site) -> bool {
         self.weights
             .and_then(|w| w.get(&site))
             .copied()
             .unwrap_or(0)
-            >= if self.expanded(){100}else{1000}
+            >= if self.expanded() { 100 } else { 1000 }
     }
     fn split(&self, ops: &[Instruction]) -> bool {
         self.mode == Mode::Split && ops.len() >= 48 && ops.iter().any(|i| self.hot(i.site))
@@ -126,6 +122,44 @@ impl Emitter<'_> {
             writeln!(src,r#"#[no_mangle] #[inline(never)] unsafe extern "C" fn {fun}(ctx:*mut GBContext){{let mut pc=(*ctx).pc;'page:loop{{match pc{{"#).unwrap();
         } else {
             writeln!(src,"#[inline(never)] unsafe fn {fun}(ctx:*mut GBContext,mut pc:u16,depth:u8)->i32 {{let mut hit=0;'page:loop{{match pc{{").unwrap();
+        }
+    }
+}
+
+impl Emitter<'_> {
+    fn emit_page(
+        &self,
+        key: u32,
+        ops: Vec<Instruction>,
+        asm: &mut String,
+        src: &mut String,
+        entries: &mut Pages,
+        candidate: &mut usize,
+    ) {
+        let fun = self.name(key);
+        self.leaf(&ops, &fun, asm, src);
+        if self.layout.is_some() && ops.len() == 1 && ops[0].op == 0xc9 {
+            entries.insert(key, ops);
+            writeln!(src,r#"#[no_mangle] #[inline(never)] unsafe extern "C" fn {fun}(ctx:*mut GBContext){{gbrt_timed_ret(ctx);}}"#).unwrap();
+            return;
+        }
+        let start = src.len();
+        self.header(&fun, src);
+        self.arms(key, &ops, src, entries, candidate);
+        if cfg!(feature = "word-dispatch")
+            && self.mode == Mode::Resident
+            && self.profiled()
+            && ops.len() >= 32
+        {
+            // Keep only the local selector in a native word. All entries
+            // and indirect continuations come from the 16-bit context.
+            // Other assignments are already resolved 16-bit destinations.
+            let body = src.split_off(start);
+            src.push_str(
+                &body
+                    .replace("pc=(*ctx).pc;", "pc=u32::from((*ctx).pc);")
+                    .replace("(*ctx).pc=pc;", "(*ctx).pc=pc as u16;"),
+            );
         }
     }
 }

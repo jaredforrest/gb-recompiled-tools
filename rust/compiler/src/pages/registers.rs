@@ -150,7 +150,19 @@ pub(super) fn lower(run: &[Instruction]) -> Option<String> {
     }
     // Use ordinary lowering for cheap moves. Focus on removing redundant
     // flag writes and calls to the ALU.
-    if locals.writes & 0xf00 == 0 {
+    // The reserved run cannot call a device or switch banks. Reuse the
+    // backing pointer, but keep the actual byte accesses in guest order.
+    let memory = cfg!(feature = "word-dispatch") && locals.code.contains(".add(");
+    if memory {
+        for region in ["hram", "wram"] {
+            let field = format!("(*ctx).{region}");
+            if locals.code.matches(&field).count() >= 2 {
+                let accesses = locals.code.replace(&field, region);
+                locals.code = format!("let {region}={field};{accesses}");
+            }
+        }
+    }
+    if locals.writes & 0xf00 == 0 && !memory {
         return None;
     }
     let mut out = String::new();

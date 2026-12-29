@@ -111,6 +111,8 @@ fn build_mode(mode: Mode) -> String {
         generate_with_mode(&rom, &map, &visits, mode)
     }.unwrap();
     assert_eq!(n, 92);
+    assert_eq!(code.contains("let mut pc=u32::from((*ctx).pc);"),
+        outlined && cfg!(feature = "word-dispatch"));
     for target in [552, 568] {
         assert_eq!(
             code.contains(&format!("pc={target};(*ctx).pc=pc;")),

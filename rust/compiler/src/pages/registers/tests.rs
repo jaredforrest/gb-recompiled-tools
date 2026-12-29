@@ -41,7 +41,21 @@ fn cases() -> (String, usize) {
             add(&[instruction(0x81, 0), i, instruction(0x9f, 0)]);
         }
     }
-    assert_eq!(count, 453);
+    if cfg!(feature = "word-dispatch") {
+        // Store, overwrite A, reload the same byte, and mix both regions.
+        let w = instruction(0xea, 0xd123);
+        let h = instruction(0xe0, 0x9b);
+        let rw = instruction(0xfa, 0xd123);
+        let rh = instruction(0xf0, 0x9b);
+        let clear = instruction(0xaf, 0);
+        add(&[w, clear, rw]);
+        add(&[h, clear, rh]);
+        add(&[w, rh, h, rw, clear, rh]);
+        add(&[rh, w, clear, h, rw]);
+        assert_eq!(count, 461);
+    } else {
+        assert_eq!(count, 453);
+    }
     (cases, count)
 }
 #[test]
