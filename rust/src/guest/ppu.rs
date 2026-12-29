@@ -2291,6 +2291,8 @@ unsafe extern "C" fn dmg_advance(p: *mut GBPPU, ctx: *mut GBContext, mut dots: u
             return dots;
         }
     }
+    #[cfg(dual_probe)]
+    { raster::PARTIAL = raster::PARTIAL.wrapping_add(dots); }
     dmg_pixels(p, ctx, dots);
     if sprite >= 0 {
         #[rustfmt::skip]

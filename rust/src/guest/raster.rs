@@ -113,8 +113,14 @@ pub(crate) unsafe fn consume() {
         .compare_exchange(OFFER, BUSY, Acquire, Relaxed)
         .is_ok()
     {
+        #[cfg(dual_probe)]
+        SENT.fetch_add((END - DONE) as u32, Relaxed);
         REMOTE += (END - DONE) as u32;
+        #[cfg(dual_probe)]
+        let start = board_cycles();
         draw(END);
+        #[cfg(dual_probe)]
+        WORK.fetch_add(board_cycles().wrapping_sub(start), Relaxed);
         STATE.store(0, Release);
     }
 }
@@ -125,14 +131,22 @@ pub(crate) unsafe fn finish() {
         return;
     }
     if STATE.load(Acquire) != 0 {
+        #[cfg(dual_probe)]
+        let start = board_cycles();
         let _ = STATE.compare_exchange(OFFER, 0, AcqRel, Acquire);
         while STATE.load(Acquire) != 0 {
             core::hint::spin_loop();
         }
+        #[cfg(dual_probe)]
+        { WAIT = WAIT.wrapping_add(board_cycles().wrapping_sub(start)); }
     }
     if LEN != DONE {
         LOCAL += (LEN - DONE) as u32;
+        #[cfg(dual_probe)]
+        let start = board_cycles();
         draw(LEN);
+        #[cfg(dual_probe)]
+        { DRAW = DRAW.wrapping_add(board_cycles().wrapping_sub(start)); }
     }
     DONE = 0;
     LEN = 0;
@@ -141,4 +155,23 @@ pub(crate) unsafe fn finish() {
 pub(crate) unsafe fn totals() -> (u32, u32) {
     finish();
     (REMOTE, LOCAL)
+}
+
+#[cfg(dual_probe)]
+static SENT: AtomicU32 = AtomicU32::new(0);
+#[cfg(dual_probe)]
+static WORK: AtomicU32 = AtomicU32::new(0);
+#[cfg(dual_probe)]
+static mut WAIT: u32 = 0;
+#[cfg(dual_probe)]
+static mut DRAW: u32 = 0;
+#[cfg(dual_probe)]
+pub(super) static mut PARTIAL: u32 = 0;
+#[cfg(dual_probe)]
+extern "C" { fn board_cycles() -> u32; }
+
+// Producer snapshots never force a join or read a worker-owned mutable static.
+#[cfg(dual_probe)]
+pub(crate) unsafe fn counters() -> [u32; 6] {
+    [SENT.load(Relaxed), LOCAL, PARTIAL, WAIT, DRAW, WORK.load(Relaxed)]
 }
