@@ -62,32 +62,7 @@ unsafe fn s3_window(c: *mut GBContext) -> u32 {
     } else if (*p).lcd_startup_phase != 0 {
         return 0;
     } else {
-        let line = u32::from((*p).scanline);
-        let elapsed = (*p).mode_cycles;
-        match line {
-            // DMG lines reserve 80 OAM dots plus 376 shared between
-            // drawing and HBlank. A longer draw can only delay VBlank.
-            // s3_take requires strictly more ticks than the instruction
-            // consumes. Memory-mapped observations still force a commit.
-            0..=143 => {
-                let remaining = match (*p).mode {
-                    PPU_MODE_OAM => 456,
-                    PPU_MODE_DRAW => 376,
-                    PPU_MODE_HBLANK => u32::from((*p).hblank_length),
-                    _ => return 0,
-                };
-                (143 - line) * 456 + remaining.saturating_sub(elapsed)
-            }
-            144..=153 if (*p).mode == PPU_MODE_VBLANK => {
-                let end = (154 - line) * 456;
-                if elapsed >= end {
-                    return 0;
-                }
-                s3_cpu.vram_safe = true;
-                end - elapsed
-            }
-            _ => 0,
-        }
+        display_window(p)
     };
     if (*c).run_cycle_budget == 0 {
         return span;
@@ -97,12 +72,7 @@ unsafe fn s3_window(c: *mut GBContext) -> u32 {
 }
 
 unsafe extern "C" fn s3_enter(c: *mut GBContext) {
-    if (*c).config.model == GB_MODEL_DMG
-        && (*c).mbc_type == 0x13
-        && (*c).rom_size == 1048576
-        && (*c).data_mod_state.is_null()
-        && !(*c).rom.is_null()
-        && *(*c).rom.add(0x147) == 0x13
+    if compatible_window_cartridge(c)
         && (*c).cgb_double_speed == 0
         && (*c).control.bytes.single_step_mode == 0
         && (*c).trace_file.is_null()
@@ -153,4 +123,44 @@ pub unsafe extern "C" fn gb_tick(c: *mut GBContext, n: u32) {
     } else {
         s3_tick_devices(c, n);
     };
+}
+
+#[inline]
+unsafe fn display_window(p: *mut GBPPU) -> u32 {
+    let line = u32::from((*p).scanline);
+    let elapsed = (*p).mode_cycles;
+    match line {
+        // DMG lines reserve 80 OAM dots plus 376 shared between
+        // drawing and HBlank. A longer draw can only delay VBlank.
+        // s3_take requires strictly more ticks than the instruction
+        // consumes. Memory-mapped observations still force a commit.
+        0..=143 => {
+            let remaining = match (*p).mode {
+                PPU_MODE_OAM => 456,
+                PPU_MODE_DRAW => 376,
+                PPU_MODE_HBLANK => u32::from((*p).hblank_length),
+                _ => return 0,
+            };
+            (143 - line) * 456 + remaining.saturating_sub(elapsed)
+        }
+        144..=153 if (*p).mode == PPU_MODE_VBLANK => {
+            let end = (154 - line) * 456;
+            if elapsed >= end {
+                return 0;
+            }
+            s3_cpu.vram_safe = true;
+            end - elapsed
+        }
+        _ => 0,
+    }
+}
+
+#[inline]
+unsafe fn compatible_window_cartridge(c: *mut GBContext) -> bool {
+    (*c).config.model == GB_MODEL_DMG
+        && (*c).mbc_type == 0x13
+        && (*c).rom_size == 1048576
+        && (*c).data_mod_state.is_null()
+        && !(*c).rom.is_null()
+        && *(*c).rom.add(0x147) == 0x13
 }
