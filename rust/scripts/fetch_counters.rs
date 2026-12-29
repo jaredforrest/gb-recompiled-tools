@@ -6,7 +6,7 @@ const MARKERS: [&str; 6] = [
     "if !reuse_fetch_timing(ppu, &*active) {",
     "(*p).mode_cycles = u32::from(above.dots);",
     "dmg_pixels(p, ctx, dots);",
-    "(*p).draw_x = end as u16;\n            return dots;",
+    "(*p).draw_x = end as u16;\n            return true;",
     "phase = if (*ppu).draw_x == 160 {",
 ];
 fn unique(source: &str, marker: &str) -> io::Result<usize> {
@@ -41,6 +41,22 @@ fn host(mut script: String) -> io::Result<String> {
     script.insert_str(start+offset,r#" #[cfg(raster_worker)] {let counts=super::ppu::FETCH; eprintln!("FETCH {counts:?}");super::ppu::FETCH=[0;6];}"#);
     Ok(script)
 }
+// Expand only the instrumented includes in the disposable renderer. Reading
+// all sources first keeps a failed or repeated probe from patching part of it.
+fn instrument(guest: &Path) -> io::Result<String> {
+    let mut source = fs::read_to_string(guest.join("ppu.rs"))?;
+    for name in ["line", "overlay_run", "advance", "tick"] {
+        let file = format!("ppu_{name}.rs");
+        let directive = format!("include!(\"{file}\");");
+        let end = unique(&source, &directive)?;
+        source.replace_range(
+            end - directive.len()..end,
+            &fs::read_to_string(guest.join(file))?,
+        );
+    }
+    renderer(source)
+}
+
 fn main() -> io::Result<()> {
     let mut args = env::args_os().skip(1);
     let folder = args
@@ -48,7 +64,7 @@ fn main() -> io::Result<()> {
         .expect("usage: fetch_counters TEMP_ROOT [--host]");
     let root = Path::new(&folder);
     let path = root.join("src/guest/ppu.rs");
-    let source = renderer(fs::read_to_string(&path)?)?;
+    let source = instrument(&root.join("src/guest"))?;
     if let Some(arg) = args.next() {
         assert_eq!(arg, "--host");
         let route = root.join("scripts/check-raster-route");
@@ -66,4 +82,13 @@ fn missing_duplicate_and_repeated_markers_fail() {
     assert_eq!(patched.matches(" += 1;").count(), 6);
     assert!(renderer(patched).is_err());
     assert!(host("wrong route".into()).is_err());
+}
+
+#[test]
+fn probe_tracks_production_renderer() {
+    let guest = Path::new(file!()).parent().unwrap().join("../src/guest");
+    let source = instrument(&guest).unwrap();
+    for event in 0..MARKERS.len() {
+        assert!(unique(&source, &format!("FETCH[{event}] += 1;")).is_ok());
+    }
 }
