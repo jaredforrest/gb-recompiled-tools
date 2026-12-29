@@ -84,3 +84,48 @@ fn generated_steps_match_original_and_fused_cartridges() {
         "9d06998807ca7fb08fc810561623c86b6f4fb478288b224f8dfcf846f22b26a9"
     );
 }
+
+// Test the crate exactly as delivered. The execution harness adds test-only
+// modules and cannot catch a missing Cargo file or an accidental native build.
+#[test]
+fn generated_library_builds_offline_without_c_or_cpp() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let run = |program: &str, args: &[&str]| {
+        let output = Command::new(program)
+            .current_dir(dir)
+            .args(args)
+            .env_remove("S3_PC_MAP")
+            .env("CARGO_TARGET_DIR", dir.join("target"))
+            .env("CC", dir.join("no-cc"))
+            .env("CXX", dir.join("no-cxx"))
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{program}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    run(env!("CARGO_BIN_EXE_gbtools"), &["fixture", "."]);
+    run(
+        env!("CARGO_BIN_EXE_gbselect"),
+        &["cart.gb", "-o", "generated"],
+    );
+    let digest = Sha256::digest(fs::read(dir.join("cart.gb")).unwrap());
+    assert_eq!(
+        fs::read_to_string(dir.join("generated/rom.sha256"))
+            .unwrap()
+            .trim(),
+        format!("{digest:x}")
+    );
+    run(
+        env!("CARGO"),
+        &[
+            "build",
+            "--frozen",
+            "--manifest-path",
+            "generated/Cargo.toml",
+        ],
+    );
+}

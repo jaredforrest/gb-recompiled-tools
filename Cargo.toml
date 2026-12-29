@@ -25,7 +25,3 @@ path = "src/select/main.rs"
 
 [lib]
 path = "src/scan/mod.rs"
-
-[features]
-# Post-process archived C output only. Native generation and execution use Rust.
-legacy-c = []

@@ -70,4 +70,4 @@ arms.csv records candidates and selections. Shorter paths win first, then physic
 
 ## Local data and older output
 
-Keep cartridges, captures, reports, generated crates and firmware local. Artifacts may embed game content. See [the MIT attribution](LICENSE) and [optional tools for archived C projects](LEGACY.md).
+Keep cartridges, captures, reports, generated crates and firmware local. Artifacts may embed game content. See [the MIT attribution](LICENSE). The retired C post-processors are available in [the historical revision](https://github.com/jaredforrest/gb-recompiled-tools/tree/0f2858b227d5ba4fe04f31b4c9e27b380d7109d6/LEGACY.md).

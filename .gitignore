@@ -19,4 +19,3 @@
 !/native/*.rs
 !/tests/
 !/tests/*.rs
-!/LEGACY.md
