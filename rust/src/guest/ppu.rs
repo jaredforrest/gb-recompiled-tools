@@ -1579,14 +1579,11 @@ unsafe extern "C" fn dmg_decode(p: *const GBPPU, lo: u32, hi: u32) -> *mut DmgTi
                 }
                 lut[idx as usize].palette = 256u32.wrapping_add((*p).bgp as u32);
             }
-            memcpy(
-                (&raw mut (*row).shades as *mut u8)
-                    .add(4)
-                    .offset(-(k as isize)) as *mut ::core::ffi::c_void,
-                &raw mut (*(&raw mut lut as *mut PaletteEntry).offset(idx as isize)).shades
-                    as *mut u8 as *const ::core::ffi::c_void,
-                4,
-            );
+            // Both repr(C) records start with a u32 and the shade
+            // arrays follow it at offset four. Copy four shades together.
+            let src = (&raw const lut[idx as usize].shades).cast::<u32>();
+            let dst = (&raw mut (*row).shades).cast::<u32>();
+            dst.add(1 - (k >> 2) as usize).write(src.read());
             k = k.wrapping_add(4);
         }
         (*row).key = key as u32;
@@ -1797,6 +1794,7 @@ unsafe fn blit_tiles(
             } else {
                 origin = origin.wrapping_add(1);
             }
+            slide_tiles(&mut (*entry).words, false);
             lo = 20;
         } else if n == 21
             && (*entry).tag == tag
@@ -1808,6 +1806,7 @@ unsafe fn blit_tiles(
             } else {
                 origin = origin.wrapping_sub(1);
             }
+            slide_tiles(&mut (*entry).words, true);
             hi = 1;
         } else if (*entry).tag == tag {
             while lo < hi && *words.offset(lo as isize) as i32 == (*entry).words[lo as usize] as i32
@@ -1825,17 +1824,15 @@ unsafe fn blit_tiles(
         }
         (*entry).start = origin;
         (*entry).tag = tag;
-        memcpy(
-            &raw mut (*entry).words as *mut u16 as *mut ::core::ffi::c_void,
-            words as *const ::core::ffi::c_void,
-            (n as usize).wrapping_mul(2),
-        );
+        // Shifted rows retained twenty words. Other partial
+        // matches have equal ends. Only store words we decode.
         let temp: *mut u8 =
             (&raw mut (*entry).shades as *mut u8).offset(origin.wrapping_mul(8) as isize);
         let table: *const Quartet = quartets(surface.bgp as u32);
         let mut i: u32 = lo;
         while i < hi {
             let bits: u32 = *words.offset(i as isize) as u32;
+            (*entry).words[i as usize] = bits as u16;
             let a: *const Quartet = table.offset((bits >> 4 & 15 | bits >> 8 & 240) as isize);
             let b: *const Quartet = table.offset((bits & 15 | bits >> 4 & 240) as isize);
             let q: *mut Word =
@@ -3546,6 +3543,41 @@ fn draw_scroll(p: &GBPPU) -> u8 {
 pub(crate) mod tile_tests {
     // Cargo can run the standalone replay and the tile tests concurrently.
     pub(crate) static VIDEO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    #[test]
+    fn strip_keys_follow_changed_and_scrolled_pixels() {
+        let _lock = VIDEO.lock().unwrap();
+        let mut strip: Strip = unsafe { core::mem::zeroed() };
+        let mut pixels = [0u8; 160];
+        let mut words: [u16; 21] = core::array::from_fn(|i| (2417 * i) as u16);
+        unsafe {
+            let saved = strip_mem[0];
+            strip_mem[0] = (&raw mut strip).cast();
+            for step in 0..96 {
+                let bgp = if step < 48 { 0xe4 } else { 0x1b };
+                match step % 24 {
+                    0..=7 => words.rotate_left(1),
+                    8..=15 => words.rotate_right(1),
+                    16 => words[0] ^= 255,
+                    17 => words[20] ^= 0xff00,
+                    18 => words[10] ^= 0x55aa,
+                    19 => words.reverse(),
+                    _ => (),
+                }
+                let surface = Surface { pixels: pixels.as_mut_ptr(), ly: 0, scy: 0, bgp };
+                let skip = step % 8;
+                blit_tiles(surface, words.as_ptr(), 0, skip as u32, 160, 0, 160);
+                assert_eq!(strip.words[..21], words);
+                for (i, &shade) in pixels.iter().enumerate() {
+                    let x = i + skip;
+                    let [lo, hi] = words[x / 8].to_le_bytes();
+                    let raw = tile_pixel(lo, hi, 7 - (x % 8) as u8);
+                    assert_eq!(shade, apply_palette(raw, bgp));
+                }
+            }
+            strip_mem[0] = saved;
+        }
+    }
+
 
     #[test]
     fn fragments_preserve_neighbors_at_all_alignments() {

@@ -87,6 +87,10 @@ fn check_mode(mode: Mode) {
     rom[512..515].copy_from_slice(&[0x04, 0x20, 5]);
     rom[528..532].copy_from_slice(&[0x04, 0xc2, 0x18, 2]);
     map.push_str("\nfn 00:0200 0200 0201\nfn 00:0210 0210 0211");
+    // INC B followed by unconditional JR and JP outside the map.
+    rom[544..547].copy_from_slice(&[0x04, 0x18, 5]);
+    rom[560..564].copy_from_slice(&[0x04, 0xc3, 0x38, 2]);
+    map.push_str("\nfn 00:0220 0220 0221\nfn 00:0230 0230 0231");
     // These banked entries intentionally collide in the resident target cache.
     rom[32768 + 0xc3..32768 + 0xc5].copy_from_slice(&[0x3e, 9]);
     map.push_str("\nfn 02:40c3 40c3\nfn 00:0300");
@@ -105,7 +109,7 @@ fn check_mode(mode: Mode) {
     for pc in [0x600, 0x601, 0x610, 0x611] {
         writeln!(visits, "1200 00:{pc:04x}").unwrap();
     }
-    let visits = format!("{visits}1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010");
+    let visits = format!("{visits}1200 00:0220\n1200 00:0221\n1200 00:0230\n1200 00:0231\n1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010");
     let outlined = cfg!(feature = "outline-resident") && mode == Mode::Resident;
     let (code, n, asm) = if outlined {
         // Exercise both the hot run and its event-boundary side exit
@@ -114,7 +118,13 @@ fn check_mode(mode: Mode) {
     } else {
         generate_with_mode(&rom, &map, &visits, mode)
     }.unwrap();
-    assert_eq!(n, 88);
+    assert_eq!(n, 92);
+    for target in [552, 568] {
+        assert_eq!(
+            code.contains(&format!("pc={target};(*ctx).pc=pc;")),
+            outlined && cfg!(feature = "direct-tail")
+        );
+    }
     let fused = cfg!(feature = "wram-fusion") && mode == Mode::Resident;
     assert_eq!(code.contains("let cell="), fused);
     assert_eq!(code.contains("'step:{"), mode == Mode::Resident);
@@ -195,6 +205,18 @@ pub unsafe fn check(){
  c.pc=320;c.safe_ticks=80;
  assert_eq!(cartridge::extra_rom(&raw mut c,0,320),1);
  assert_eq!((c.pc,c.safe_ticks),if cartridge::LINK{(320,48)}else{(323,64)});
+ for (pc,target,cost) in [(544u16,552,16u32),(560,568,20)] {
+   for initial in [0u8,255] {
+     c.pc=pc;c.safe_ticks=cost+1;c.bc.bytes_mut().b=initial;
+     c.control.stop_or_step=0;cartridge::TIMED=0;
+     assert_eq!(cartridge::extra_rom(&raw mut c,0,pc.into()),1);
+     assert_eq!((c.pc,c.safe_ticks,c.bc.bytes().b,cartridge::TIMED),
+                (target,1,initial.wrapping_add(1),0));
+   }
+   c.pc=pc;c.safe_ticks=4;c.control.stop_or_step=0;cartridge::TIMED=0;
+   assert_eq!(cartridge::extra_rom(&raw mut c,0,pc.into()),1);
+   assert_eq!((c.pc,c.safe_ticks,cartridge::TIMED),(pc+1,4,4));
+ }
  for (pc,taken,next,cost) in [(512u16,520,515,16u32),(528,536,532,20)] {
    for (initial,expected,refund) in [(0u8,taken,0u32),(255,next,4)] {
      c.pc=pc;c.safe_ticks=cost+1;c.bc.bytes_mut().b=initial;

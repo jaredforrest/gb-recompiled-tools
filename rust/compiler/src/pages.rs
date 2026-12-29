@@ -279,7 +279,8 @@ fn emit_run(
         let mut address_guard = String::new();
         if cfg!(feature = "wram-fusion")
             && mode == Mode::Resident
-            && (index + 1 < run.len() || tail.is_some())
+            // Preserve probe numbering when adding direct tails.
+            && (index + 1 < run.len() || tail.is_some_and(|i| !matches!(i.op, 0x18 | 0xc3)))
         {
             if let Some((guard, access, cost)) = memory_prefix(run[index]) {
                 address_guard = guard;
@@ -371,13 +372,24 @@ fn emit_run(
                 let cond = COND[usize::from(branch.op >> 3 & 3)];
                 let target = branch.target().unwrap();
                 let next = branch.next();
-                writeln!(
-                    out,
-                    "if {guard}!gb_stop_or_step(ctx) && reserve(ctx,{cost}){{{fast}
-                    pc=if {cond}{{{target}}}else{{(*ctx).safe_ticks+=4;{next}}};
-                    (*ctx).pc=pc;continue;
-                    }}else{{"
-                ).unwrap();
+                if matches!(branch.op, 0x18 | 0xc3) {
+                    // Direct JR and JP always pay the taken cost. Keep
+                    // the scalar sequence and checked jump on failure.
+                    writeln!(
+                        out,
+                        "if {guard}!gb_stop_or_step(ctx) && reserve(ctx,{cost}){{{fast}
+                        pc={target};(*ctx).pc=pc;continue;
+                        }}else{{"
+                    ).unwrap();
+                } else {
+                    writeln!(
+                        out,
+                        "if {guard}!gb_stop_or_step(ctx) && reserve(ctx,{cost}){{{fast}
+                        pc=if {cond}{{{target}}}else{{(*ctx).safe_ticks+=4;{next}}};
+                        (*ctx).pc=pc;continue;
+                        }}else{{"
+                    ).unwrap();
+                }
             } else {
                 writeln!(
                     out,
@@ -797,12 +809,15 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
                 ops.iter()
                     .any(|i| w.get(&i.site).copied().unwrap_or(0) >= 1000)
             });
+        let profiled = layout.is_some_and(|l| l.fusion.is_some());
+        let expanded = cfg!(feature = "expanded-chain") && profiled;
+        let (min_ops, min_visits) = if expanded { (8, 100) } else { (16, 1000) };
         let mut chain = Vec::new();
         let mut n = 0;
         while n < ops.len() {
             let first = ops[n];
-            let eligible = mode == Mode::Resident && ops.len() >= 16
-                && weights.and_then(|w| w.get(&first.site)).copied().unwrap_or(0) >= 1000;
+            let eligible = mode == Mode::Resident && ops.len() >= min_ops
+                && weights.and_then(|w| w.get(&first.site)).copied().unwrap_or(0) >= min_visits;
             if !eligible || chain.len() == 4 {
                 stitch(&mut src, &mut chain);
             }
@@ -861,8 +876,12 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
                 0x18 | 0xc3 | 0x20 | 0x28 | 0x30 | 0x38 | 0xc2 | 0xca | 0xd2 | 0xda
             ) {
                 let conditional = !matches!(last.op, 0x18 | 0xc3);
-                let fuse = mode == Mode::Resident && conditional
-                    && weights.and_then(|w| w.get(&last.site)).copied().unwrap_or(0) >= 1000
+                // Conditional tails can add WRAM probe sites. Keep their
+                // original visit cutoff for compatibility with saved profiles.
+                let threshold = if conditional { 1000 } else { min_visits };
+                let fuse = mode == Mode::Resident
+                    && (conditional || (cfg!(feature = "direct-tail") && profiled))
+                    && weights.and_then(|w| w.get(&last.site)).copied().unwrap_or(0) >= threshold
                     && !polls_memory(rom, last);
                 emit_run(&mut candidate, &ops[start..n - 1], &mut src, layout, fuse.then_some(last));
                 let t = if last.op < 0x40 { 12 } else { 16 };

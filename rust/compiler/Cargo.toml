@@ -9,3 +9,5 @@ publish = false
 wram-fusion = []
 outline-resident = ["wram-fusion"]
 outline-single = ["outline-resident"]
+direct-tail = ["outline-single"]
+expanded-chain = ["direct-tail"]
