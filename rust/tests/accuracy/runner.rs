@@ -29,33 +29,9 @@ pub unsafe fn accuracy() {
             }
             continue;
         }
-        let pc = usize::from(c.pc);
-        if rom.get(pc..pc + 2) == Some(&[0x18, 0xfe]) && pc > 0 && rom[pc - 1] == 0x40 {
-            match (c.bc.word, c.de.word, c.hl.word) {
-                (0x305, 0x80d, 0x1522) => {
-                    result = "PASS";
-                    break;
-                }
-                (0x4242, 0x4242, 0x4242) => {
-                    result = "FAIL";
-                    break;
-                }
-                _ => {}
-            }
-        }
-        let serial = OUTPUT.with_borrow(|s| {
-            if s.ends_with(b"Passed all tests\n")
-                || s.ends_with(b"Passed\n")
-                || s.ends_with(&[3, 5, 8, 13, 21, 34])
-            {
-                Some("PASS")
-            } else if s.windows(6).any(|x| x == b"Failed") || s.ends_with(&[0x42; 6]) {
-                Some("FAIL")
-            } else {
-                None
-            }
-        });
-        if let Some(status) = serial {
+        if let Some(status) =
+            register_result(c, &rom).or_else(|| OUTPUT.with_borrow(|s| serial_result(s)))
+        {
             result = status;
             break;
         }
@@ -83,4 +59,29 @@ unsafe fn ram_result(ptr: *const u8, size: usize) -> Option<&'static str> {
     let text = bytes[4..].split(|&x| x == 0).next().unwrap();
     println!("RAM {} {:?}", bytes[0], String::from_utf8_lossy(text));
     Some(if bytes[0] == 0 { "PASS" } else { "FAIL" })
+}
+
+unsafe fn register_result(c: &GBContext, rom: &[u8]) -> Option<&'static str> {
+    let pc = usize::from(c.pc);
+    if rom.get(pc..pc + 2) != Some(&[0x18, 0xfe]) || pc == 0 || rom[pc - 1] != 0x40 {
+        return None;
+    }
+    match (c.bc.word, c.de.word, c.hl.word) {
+        (0x305, 0x80d, 0x1522) => Some("PASS"),
+        (0x4242, 0x4242, 0x4242) => Some("FAIL"),
+        _ => None,
+    }
+}
+
+fn serial_result(s: &[u8]) -> Option<&'static str> {
+    if s.ends_with(b"Passed all tests\n")
+        || s.ends_with(b"Passed\n")
+        || s.ends_with(&[3, 5, 8, 13, 21, 34])
+    {
+        Some("PASS")
+    } else if s.windows(6).any(|x| x == b"Failed") || s.ends_with(&[0x42; 6]) {
+        Some("FAIL")
+    } else {
+        None
+    }
 }
