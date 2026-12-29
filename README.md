@@ -4,7 +4,7 @@ Whole-cartridge analysis, bounded branch coverage expansion and host differentia
 
 ## Build and test
 
-Use Linux with Git, CMake 3.20+, Ninja, GNU patch, Python 3.9+, GCC and G++ with C++20 support. From this repository run
+Use Linux with Git, CMake 3.20+, Ninja, GNU patch, Python 3.9+, current stable Rust and Cargo, GCC and G++ with C++20 support. From this repository run
 
 ```sh
 git clone https://github.com/arcanite24/gb-recompiled.git ../gb-recompiled
@@ -42,7 +42,7 @@ arms.csv records candidates and selections. Shorter paths win first, then physic
 ## Check selected paths without playing through them
 
 ```sh
-python3 test.py "$PWD/build/gbscan" "$PWD/build/gbselect" cc /path/to/cart.gb /path/to/trace.map 64
+python3 test.py "$PWD/build/gbscan" "$PWD/build/gbselect" cc "$PWD/build/cargo/debug/gbtools" /path/to/cart.gb /path/to/trace.map 64
 ```
 
 Use a budget that selects at least one path. This command regenerates in a temporary directory. It enters each selected arm directly with randomized registers, HL in WRAM, interrupts disabled and continuous device clocks. It checks step cycles, CPU registers and flags, bank, divider, I/O, DMG WRAM and VRAM, PPU and synchronized APU state. The harness uses an 8-bit bank setup and targets ordinary DMG mappings. Unsupported configurations, uncompiled entries and state mismatches should be investigated individually.
@@ -114,9 +114,9 @@ Run these passes on fresh pinned output in this order. Use a private copy of the
 
 ~~~sh
 python3 fuse.py generated --counts training/counts.bin --limit 1024
-python3 loops.py generated
+build/cargo/debug/gbtools loops generated
 python3 compact.py generated
-python3 stops.py generated
+build/cargo/debug/gbtools stops generated
 ~~~
 
 The fusion pass writes back only altered register pairs and flags. For groups with no speculative exits it books time before computing results. The reservation function must preserve CPU registers, memory, banks and device state except for its internal cycle accounting.
@@ -131,16 +131,16 @@ The loop recognizer targets the pinned emitter's instruction comments and contro
 | gb_loop_poll(GBContext *) | Read LY at the original bus phase, compare with L and repeat while unequal. Each taken trip costs 28 ticks. |
 | gb_loop_repeat(GBContext *, unsigned period) | After the first reservation, account for additional whole periods of a store-free loop only when the generated guard proves a fixed point. Leave the original final branch to execute. |
 
-Only batch **taken** trips strictly within the same proven uninterrupted window as fusion. Account for all clocks, interrupt and debugger conditions, mapper boundaries, memory access timing, OAM corruption cases and device effects. Preserve sequential overlap and invalidate any video caches on writes. Run the exit iteration normally. With no such adapter, omit loops.py. The library deliberately has no permissive fallback.
+Only batch **taken** trips strictly within the same proven uninterrupted window as fusion. Account for all clocks, interrupt and debugger conditions, mapper boundaries, memory access timing, OAM corruption cases and device effects. Preserve sequential overlap and invalidate any video caches on writes. Run the exit iteration normally. With no such adapter, omit `loops`. The library deliberately has no permissive fallback.
 
-The independent stops.py pass merges adjacent stop and single-step returns using a 16-bit union in the C runtime. Counters retain the original safepoint. This changes the in-memory context layout. Recompile **all** users of the header together, including tests, and avoid raw binary context dumps across builds. CTest exercises both counter modes and every pair of control bytes. The sole supported input is the pinned C emitter. Recheck the predicates and instruction templates before upgrading it.
+The independent `stops` pass merges adjacent stop and single-step returns using a 16-bit union in the C runtime. Counters retain the original safepoint. This changes the in-memory context layout. Recompile **all** users of the header together, including tests, and avoid raw binary context dumps across builds. CTest exercises both counter modes and every pair of control bytes. The sole supported input is the pinned C emitter. Recheck the predicates and instruction templates before upgrading it.
 
 ## Inline safe execution windows
 
-The optional windows.py pass runs last, after stops.py. It requires a matching scheduler adapter. It is independent of any cartridge, addresses of routines, or input profile.
+The optional `windows` pass runs last, after `stops`. It requires a matching scheduler adapter. It is independent of any cartridge, addresses of routines, or input profile.
 
 ~~~sh
-python3 windows.py generated
+build/cargo/debug/gbtools windows generated
 ~~~
 
 Provide a zero-initialized `uint32_t safe_ticks;` member in GBContext and rebuild all users. A nonzero value certifies that execution is in a single compiled CPU dispatch session with plain DMG memory, no debugger, observers, DMA or disqualifying events and the same eligibility rules as fusion. Set it to zero everywhere else. Start a window with both its initial length and remaining ticks equal to the conservative distance to the first possible boundary. Charge elapsed ticks exactly once as initial minus remaining at synchronization. Clear both before ticking devices, before any side effect requiring observation, and before leaving dispatch. The scheduler owns any refresh. Never save, restore or share an open window across contexts.

@@ -11,10 +11,10 @@
 !/fusion_test.c
 !/compact.py
 !/dispatch_test.py
-!/loops.py
-!/stops.py
-!/passes_test.py
-!/windows.py
 !/fusion.py
 !/discovery.cpp
 !/discovery.hpp
+!/Cargo.toml
+!/Cargo.lock
+!/src/
+!/src/*.rs

@@ -6,8 +6,8 @@ import subprocess
 import sys
 import tempfile
 
-scan, select, cc = sys.argv[1:4]
-local = sys.argv[4:]
+scan, select, cc, tools = sys.argv[1:5]
+local = sys.argv[5:]
 if local:
     filename, trace, budget = local
     filename, trace = Path(filename).resolve(), Path(trace).resolve()
@@ -109,11 +109,11 @@ with tempfile.TemporaryDirectory() as tmp:
 
         # An unintegrated target keeps every window closed. Check the complete
         # transformed synthetic cartridge against ordinary execution again.
-        run(sys.executable,harness.with_name("stops.py"),out)
+        run(tools,"stops",out)
         control=out/"runtime/include/gbrt.h"
         control.write_text(control.read_text().replace(
             "typedef struct GBContext {", "typedef struct GBContext {\n    uint32_t safe_ticks;", 1))
-        run(sys.executable,harness.with_name("windows.py"),out,"--fixed-bank-zero")
+        run(tools,"windows",out,"--fixed-bank-zero")
         run(cc,"-std=gnu11","-O2","-ffunction-sections","-fdata-sections","-Igenerated",
             "-Igenerated/runtime/include",harness,out/"cart.c",out/"cart_rom.c",
             *out.glob("cart_funcs_*.c"),*out.glob("cart_dispatch_chunk_*.c"),*sources,

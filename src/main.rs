@@ -1,0 +1,93 @@
+use anyhow::{Result, ensure};
+use clap::{Parser, Subcommand};
+use regex::Regex;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+#[derive(Parser)]
+struct Cli {
+    #[command(subcommand)]
+    pass: Pass,
+}
+#[derive(Subcommand)]
+enum Pass {
+    /// Pack paired return checks on a private copy of the runtime.
+    Stops { root: PathBuf },
+    /// Inline guarded ticks with a target-provided scheduler.
+    Windows {
+        root: PathBuf,
+        #[arg(long)]
+        fixed_bank_zero: bool,
+    },
+    /// Insert bounded-loop hooks into fused output.
+    Loops { root: PathBuf },
+}
+
+fn files(root: &Path, prefix: &str) -> Result<Vec<PathBuf>> {
+    let mut paths = vec![];
+    for item in fs::read_dir(root)? {
+        let item = item?;
+        let name = item.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with(prefix) && name.ends_with(".c") {
+            paths.push(item.path())
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
+fn rewrite(root: &Path, mut pass: impl FnMut(&str) -> Result<String>) -> Result<()> {
+    let mut updates = Vec::new();
+    for path in files(root, "cart_funcs_")? {
+        let source = fs::read_to_string(&path)?;
+        let result = pass(&source)?;
+        if result != source {
+            updates.push((path, result));
+        }
+    }
+    for (path, result) in updates {
+        fs::write(path, result)?;
+    }
+    Ok(())
+}
+
+// Compile each literal expression once, even on multi-bank cartridges.
+macro_rules! re {
+    ($expr:expr) => {{
+        static PATTERN: std::sync::LazyLock<regex::Regex> =
+            std::sync::LazyLock::new(|| regex::Regex::new($expr).unwrap());
+        &*PATTERN
+    }};
+}
+fn hex(text: &str) -> Result<u32> {
+    Ok(u32::from_str_radix(
+        text.strip_prefix("0x").unwrap_or(text),
+        16,
+    )?)
+}
+
+const END: &str =
+    "    if (gbrt_generated_safepoint(ctx)) return;\n    if (ctx->single_step_mode) return;\n";
+const INCLUDE: &str = "#include \"cart_internal.h\"";
+fn sites() -> &'static Regex {
+    re!(r"/\* ([^*\n]+) \*/\n(?:\w+:\n)?    /\* ([a-f0-9:]+) \*/")
+}
+
+mod loops;
+#[cfg(test)]
+mod probes;
+mod stops;
+mod windows;
+fn main() -> Result<()> {
+    match Cli::parse().pass {
+        Pass::Windows {
+            root,
+            fixed_bank_zero,
+        } => windows::run(&root, fixed_bank_zero),
+        Pass::Loops { root } => loops::run(&root),
+        Pass::Stops { root } => stops::run(&root),
+    }
+}
