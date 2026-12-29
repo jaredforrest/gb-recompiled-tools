@@ -36,19 +36,7 @@ impl Image {
     fn read(elf: &Path) -> Result<Self> {
         let mut bytes = fs::read(elf.with_extension("bin"))?;
         let n = bytes.len();
-        if n < 256
-            || bytes[0] != 0xe9
-            || bytes[1] == 0
-            || bytes[23] != 1
-            || word(&bytes, 32) != 0xabcd5432
-        {
-            return Err("expected an ESP-IDF image with appended digest".into());
-        }
-        if sha(&bytes[..n - 32])? != hex(&bytes[n - 32..])
-            || sha(&fs::read(elf)?)? != hex(&bytes[176..208])
-        {
-            return Err("bad image digest or unmatched ELF".into());
-        }
+        Self::validate_header(&bytes, elf)?;
         let base = word(&bytes, 24);
         let end = 32 + word(&bytes, 28) as usize;
         let mut p = 24;
@@ -75,7 +63,23 @@ impl Image {
         bytes.truncate(n - 33);
         Ok(Self { bytes, base, end })
     }
-    // Rust panic location on 32-bit Xtensa is (path pointer, length, line, column).
+    fn validate_header(bytes: &[u8], elf: &Path) -> Result<()> {
+        let n = bytes.len();
+        if n < 256
+            || bytes[0] != 0xe9
+            || bytes[1] == 0
+            || bytes[23] != 1
+            || word(bytes, 32) != 0xabcd5432
+        {
+            return Err("expected an ESP-IDF image with appended digest".into());
+        }
+        if sha(&bytes[..n - 32])? != hex(&bytes[n - 32..])
+            || sha(&fs::read(elf)?)? != hex(&bytes[176..208])
+        {
+            return Err("bad image digest or unmatched ELF".into());
+        }
+        Ok(())
+    } // Rust panic location on 32-bit Xtensa is (path pointer, length, line, column).
     fn location(&self, i: usize) -> Option<&str> {
         if i < 216 || i + 8 > self.end {
             return None;
