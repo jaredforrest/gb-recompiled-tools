@@ -20,4 +20,5 @@ cat "$root/tests/accuracy/hardware.rs" >>"$build/gbrt.rs"
 sed 's/gbrt::accuracy()/gbrt::hardware()/' "$build/fixture.rs" >"$build/hardware-main.rs"
 rustc -Awarnings --edition 2021 -O "$build/hardware-main.rs" -L "$build" -l sameboy \
   -C "link-arg=-Wl,-rpath,$build" -o "$build/hardware"
-python3 "$root/tests/accuracy/hardware.py" "$build" "$deps/gb-test-roms" | tee "$out/summary.txt"
+rustc --edition 2021 "$root/tests/accuracy/device_suite.rs" -o "$build/device_suite"
+"$build/device_suite" "$build" "$deps/gb-test-roms" | tee "$out/summary.txt"

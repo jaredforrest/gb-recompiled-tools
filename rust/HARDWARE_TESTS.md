@@ -15,7 +15,7 @@ bash scripts/check-accuracy "$deps" "$deps/accuracy"
 bash scripts/check-hardware "$deps" "$deps/hardware"
 ```
 
-The strict hardware command currently returns **1** for an inconclusive standalone OAM test. Check `summary.txt`, `roms.jsonl`, `revisions.txt` and the individual probe logs. A zero exit requires final passing results for every original cartridge and no differences in the probes. The Python driver returns 2 for process errors, host timeouts and missing probe summaries. Build and setup errors also stop the script. A single probe such as `"$deps/hardware/build/hardware" aligned` prints differences. The Python driver enforces the comparisons.
+The strict hardware command currently returns **1** for an inconclusive standalone OAM test. Check `summary.txt`, `roms.jsonl`, `revisions.txt` and the individual probe logs. A zero exit requires final passing results for every original cartridge and no differences in the probes. The Rust driver returns 2 for process errors, host timeouts and missing probe summaries. Build and setup errors also stop the script. A single probe such as `"$deps/hardware/build/hardware" aligned` prints differences. The Rust driver enforces the comparisons.
 
 ## Results
 
@@ -27,7 +27,7 @@ The strict hardware command currently returns **1** for an inconclusive standalo
 
 Combined cartridges overlap the individual tests. The harness requires the DE B0 61 signature and final status at A000. NO_RESULT means no final status in 12,000 Rust slices or SameBoy frame calls. Both engines start with manually initialized DMG registers.
 
-The standalone `7-timing_effect.gb` writes verbose diagnostics through the end of external RAM at BFFF. The writer continues into the program in WRAM at C000. Both original runs filled the output buffer and retained status 80. The combined OAM cartridge passes all eight cases. A separate diagnostic in `tests/accuracy/hardware.py` checks the output routine and changes one equal-duration store into a load in a disposable copy, holding the text cursor at A004. The saved AF is restored by the writer. The corruption instructions, CRC and pass/fail code are unchanged. Both engines passed this diagnostic. It never replaces the original result or modifies the input file.
+The standalone `7-timing_effect.gb` writes verbose diagnostics through the end of external RAM at BFFF. The writer continues into the program in WRAM at C000. Both original runs filled the output buffer and retained status 80. The combined OAM cartridge passes all eight cases. A separate diagnostic in `tests/accuracy/device_suite.rs` checks the output routine and changes one equal-duration store into a load in a disposable copy, holding the text cursor at A004. The saved AF is restored by the writer. The corruption instructions, CRC and pass/fail code are unchanged. Both engines passed this diagnostic. It never replaces the original result or modifies the input file.
 
 ## What changed
 
