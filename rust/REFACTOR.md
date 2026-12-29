@@ -99,7 +99,7 @@ For this comparison, use the PPU snapshot as OLD. Keep the same controlled build
 cargo test --release --locked --offline --test audio
 ```
 
-Copy [tests/audio.rs](tests/audio.rs) into a disposable copy of OLD to run the same vectors against the earlier implementation. The fixture compiles the production module and captures its output in memory. The sample stream test owns the single global output buffer. The other tests use independent local APU states.
+Copy [tests/audio.rs](tests/audio.rs) and [tests/audio/streams.rs](tests/audio/streams.rs) into a disposable copy of OLD to run the same vectors against the earlier implementation. The fixture compiles the production module and captures its output in memory. The sample stream test owns the single global output buffer. The other tests use independent local APU states.
 
 [The APU](src/guest/audio.rs) keeps the existing state layout for save files and the runtime ABI. Its shared oscillator timer advances the two pulse channels and the wave channel. An 11-bit frequency bounds the period away from zero. The noise oscillator advances a shift register with an optional short feedback tap. The DIV frame sequencer clocks length counters, sweep and envelopes at different rates. Sweep checks for overflow again after updating the shadow frequency. Envelope period zero reloads the timer without changing volume.
 
