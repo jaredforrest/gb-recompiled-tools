@@ -4,7 +4,7 @@ This Rust simulator replays measured work, including existing overlap across cor
 
 ## Interactive dashboard
 
-Download [the standalone dashboard](benchmarks/schedule/index.html) and open it locally. It shows offline projections. The proposed scheduler has not been installed or benchmarked on the InkBoy. The original firmware was restored after the last hardware capture.
+Download [the standalone dashboard](benchmarks/schedule/index.html) and open it locally. It shows offline projections. The [board implementation](rust/PLAYOUT.md) is a separate opt-in benchmark target.
 
 To regenerate the dashboard from a repository checkout, run the following from the root with Cargo, Bash, GNU seq and Node installed.
 

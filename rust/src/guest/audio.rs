@@ -2,6 +2,7 @@ use super::state::*;
 extern "C" {
     fn gb_audio_callback(ctx: *mut GBContext, left: i16, right: i16);
     static mut g_audio_stats: AudioStats;
+    #[cfg_attr(playout, link_name = "timed_audio_submit")]
     fn game_audio_submit(_: *const i16, _: usize);
     fn calloc(_: usize, _: usize) -> *mut ::core::ffi::c_void;
     fn free(_: *mut ::core::ffi::c_void);

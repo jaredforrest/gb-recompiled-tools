@@ -52,7 +52,10 @@ unsafe extern "C" fn ink_replay(
         core::slice::from_raw_parts_mut(buffer.cast::<core::mem::MaybeUninit<Slice>>(), capacity);
     let mut cursor = 0;
     let mut previous = 0;
-    let mut pacer = Pacer::new(now());
+    let epoch = now();
+    #[cfg(playout)]
+    super::gbrt::app::start_clock(epoch);
+    let mut pacer = Pacer::new(epoch);
     for (index, row) in route.iter().enumerate() {
         let initial = (*ctx).total_interpreter_cycles;
         let mut stats = Stats::default();
@@ -88,34 +91,52 @@ unsafe extern "C" fn ink_replay(
         assert_eq!((*ctx).has_unimplemented_interpreter_opcode, 0);
     }
     *length = cursor as u32;
-    play_live(ctx)
+    play_live(ctx, &mut pacer)
 }
 
 #[inline]
-unsafe fn play_live(ctx: *mut GBContext) -> u32 {
+unsafe fn play_live(ctx: *mut GBContext, pacer: &mut Pacer) -> u32 {
     board_live();
     let start = now();
+    #[cfg(not(playout))]
     let mut deadline = start;
+    #[cfg(playout)]
+    let mut stats = Stats::default();
+    #[cfg(playout)]
+    let mut last = start;
     let mut seen = 0;
     while now() - start < 12000000 {
+        #[cfg(playout)]
+        let start_poll = now();
         let mask = board_poll();
         seen |= mask;
         let delta = play_slice(ctx, mask);
+        #[cfg(playout)]
+        super::gbrt::app::timestamp(delta, start_poll);
         if (*ctx).frame_done != 0 {
             present(ctx)
         }
-        deadline += i64::from(delta) * 1000000 >> 22;
-        vTaskDelay(((deadline - now()) / 1000).max(1) as u32);
+        #[cfg(playout)]
+        pace_slice(pacer, delta, &mut last, &mut stats);
+        #[cfg(not(playout))]
+        {
+            deadline += i64::from(delta) * 1000000 >> 22;
+            vTaskDelay(((deadline - now()) / 1000).max(1) as u32);
+        }
     }
     u32::from(seen)
 }
 
 #[inline]
 unsafe fn pace_slice(pacer: &mut Pacer, delta: u32, last: &mut i64, stats: &mut Stats) {
-    let delay = pacer.advance(delta) - now();
+    let deadline = pacer.advance(delta);
+    #[cfg(playout)]
+    super::gbrt::app::prefill_until(deadline);
+    let delay = deadline - now();
     if delay > 1000 {
         vTaskDelay((delay / 1000) as u32)
     }
+    #[cfg(not(playout))]
     if delay < -25000 {
         pacer.rebase(now())
     }
@@ -141,6 +162,8 @@ unsafe fn measure_slice(
     s3_step_cycles = 0;
     s3_halt_cycles = 0;
     let delta = play_slice(ctx, board_script(row.keys(i)));
+    #[cfg(playout)]
+    super::gbrt::app::timestamp(delta, begin);
     let before = board_cycles();
     let frame = (*ctx).frame_done != 0;
     if frame && mode == 0 {
@@ -148,6 +171,8 @@ unsafe fn measure_slice(
     }
     let pack = board_cycles().wrapping_sub(before);
     let complete = now();
+    #[cfg(playout)]
+    super::gbrt::app::note_finish(complete);
     #[cfg(pc_sample)]
     super::gbrt::app::sample::end(cursor);
     let cost = (complete - begin) as u32;

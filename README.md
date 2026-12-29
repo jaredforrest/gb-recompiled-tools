@@ -12,6 +12,8 @@ See [the parallel scanline comparison](rust/CLIPS.md) for dense graphics and sho
 
 See [the word-sized dispatch comparison](rust/WORD_DISPATCH.md) for the latest compiled CPU measurements.
 
+[Build the timestamped 40 MHz InkBoy playback experiment](rust/PLAYOUT.md) for on-device scheduling tests.
+
 [Replay hardware captures in the offline scheduling simulator](SCHEDULE.md) to compare latency, display cadence and audio buffering.
 
 For slow frames and consecutive overruns, see [the smoothness comparison](SMOOTHNESS.md).

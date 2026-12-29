@@ -57,6 +57,16 @@ else
   esac
  done
  cp "$fw"/{pack,display,startup}.rs "$src/"
+ if [[ ${PLAYOUT:-0} == 1 ]]; then
+  [[ ${AUDIO_WORKER:-0} == 0 && ${RASTER:-0} == 1 ]] || exit 2
+  cp "$fw"/{clock,queue}.rs "$src/"
+  if grep -q '^atomic_uint played, dropped, nonzero, submitted;' "$ext/components/game_audio/game_audio.c"; then
+   export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg driver_stats"
+  fi
+  export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg playout"
+  echo 'const VIDEO_US: i64 = 18000; const AUDIO_US: i64 = 45000;' >>"$src/route.rs"
+  sed -i '/b"panel\\0"/,+3s/^            20,$/            19,/' "$src/startup.rs"
+ fi
  if [[ -n ${DUAL_SLICES:-} ]]; then
   [[ ${PC_SAMPLE:-0} == 1 && ${RASTER:-0} == 1 ]] || exit 2
   awk 'BEGIN{print "const TARGETS: &[usize] = &["}

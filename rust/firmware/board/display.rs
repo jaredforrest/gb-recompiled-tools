@@ -2,9 +2,12 @@ const BYTES: usize = 5760;
 #[repr(align(4))]
 struct Panel([u8; 5000]);
 static mut PANEL: Panel = Panel([0; 5000]);
+#[cfg(not(playout))]
 static mut IMAGE: [[u8; BYTES]; 3] = [[0; BYTES]; 3];
+#[cfg(not(playout))]
 static mut BACK: usize = 0;
 // Producer owns back, consumer owns front, exchange transfers ownership.
+#[cfg(not(playout))]
 static MIDDLE: AtomicU32 = AtomicU32::new(2);
 static READY: AtomicU32 = AtomicU32::new(0);
 static UPDATES: AtomicU32 = AtomicU32::new(0);
@@ -19,8 +22,11 @@ unsafe extern "C" fn display(_: Handle) {
     assert_eq!(fast_display_full(dev, panel, 1), 0);
     check_clock();
 
+    #[cfg(not(playout))]
     let mut front = 1;
+    #[cfg(not(playout))]
     let mut next = 0;
+    #[cfg(not(playout))]
     let mut service = esp_timer_get_time();
     READY.store(1, Release);
     while READY.load(Acquire) == 1 {
@@ -28,6 +34,9 @@ unsafe extern "C" fn display(_: Handle) {
     }
     let previous = panel_history();
     READY.store(3, Release);
+    #[cfg(playout)]
+    timed_panel(dev,panel,previous);
+    #[cfg(not(playout))]
     loop {
         if esp_timer_get_time() - service >= 500000 {
             vTaskDelay(1);
@@ -79,6 +88,7 @@ unsafe fn panel_history() -> *mut u8 {
     previous
 }
 #[no_mangle]
+#[cfg(not(playout))]
 unsafe extern "C" fn board_present(src: *const u8) {
     use super::super::ppu::{ink_changed, ink_stale};
     let back = BACK;
@@ -95,3 +105,8 @@ unsafe extern "C" fn board_present(src: *const u8) {
     pack(src.cast(), addr_of_mut!(IMAGE[back]).cast(), &masks);
     BACK = MIDDLE.swap(back as u32 | 4, AcqRel) as usize & 3;
 }
+
+#[cfg(playout)]
+include!("clock.rs");
+#[cfg(playout)]
+include!("queue.rs");

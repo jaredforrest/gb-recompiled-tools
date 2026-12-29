@@ -128,6 +128,12 @@ unsafe fn replay_route(ctx: *mut GBContext) {
             dots,
         );
     }
+    #[cfg(playout)]
+    {
+        service_audio();
+        vTaskDelay(120);
+        playout_report();
+    }
     game_audio_set_playing(false);
     dump_trace(trace, count);
     free(trace);
