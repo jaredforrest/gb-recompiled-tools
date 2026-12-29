@@ -6,12 +6,7 @@ fn bus_and_synchronization() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = env::temp_dir().join(format!("gb-bus-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    for file in fs::read_dir(root.join("src/guest")).unwrap() {
-        let file = file.unwrap();
-        if file.path().extension().is_some_and(|ext| ext == "rs") {
-            fs::copy(file.path(), dir.join(file.file_name())).unwrap();
-        }
-    }
+    fixture::copy_guest(&root.join("src/guest"), &dir);
     let (cart, _, _) =
         gb_static::pages::functions::generate(&vec![0; 32768], "fn 00:0000 0000", "").unwrap();
     fs::write(dir.join("cartridge.rs"), cart).unwrap();
@@ -81,3 +76,6 @@ fn main() {
     fs::remove_dir_all(dir).unwrap();
     assert!(passed);
 }
+
+#[path = "../src/fixture.rs"]
+mod fixture;

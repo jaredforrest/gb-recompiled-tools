@@ -30,12 +30,7 @@ fn all_lowerings_typecheck() {
         fs::write(dir.join("cartridge.rs"), cartridge).unwrap();
         let guest = root.join("src/guest");
         let source = fs::read_to_string(guest.join("gbrt.rs")).unwrap();
-        for entry in fs::read_dir(guest).unwrap() {
-            let file = entry.unwrap();
-            if file.path().extension().is_some_and(|ext| ext == "rs") {
-                fs::copy(file.path(), dir.join(file.file_name())).unwrap();
-            }
-        }
+        fixture::copy_guest(&guest, &dir);
         fs::write(
             dir.join("guest.rs"),
             "mod state; mod audio; mod ppu; mod gbrt;",
@@ -61,3 +56,6 @@ fn all_lowerings_typecheck() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[path = "../src/fixture.rs"]
+mod fixture;
