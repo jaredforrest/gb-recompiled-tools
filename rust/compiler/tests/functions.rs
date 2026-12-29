@@ -125,12 +125,7 @@ fn check_mode(mode: Mode) {
         mode == Mode::Link,
         mode == Mode::Leaf
     );
-    for entry in fs::read_dir(root.join("src/guest")).unwrap() {
-        let e = entry.unwrap();
-        if e.path().extension().is_some_and(|s| s == "rs") {
-            fs::copy(e.path(), dir.join(e.file_name())).unwrap();
-        }
-    }
+    fixture::copy_guest(&root.join("src/guest"), &dir);
     // Instrument the first slow step without booting peripherals. An
     // early stop makes any speculative writes to later registers visible.
     let code = code
@@ -319,3 +314,6 @@ fn select_only_used_sites_in_stable_order() {
         assert!(build(bad, 1).is_err());
     }
 }
+
+#[path = "../src/fixture.rs"]
+mod fixture;

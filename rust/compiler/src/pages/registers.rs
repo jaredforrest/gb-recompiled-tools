@@ -211,12 +211,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let dir = env::temp_dir().join(format!("gb-locals-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
-        for entry in fs::read_dir(root.join("src/guest")).unwrap() {
-            let e = entry.unwrap();
-            if e.path().extension().is_some_and(|s| s == "rs") {
-                fs::copy(e.path(), dir.join(e.file_name())).unwrap();
-            }
-        }
+        crate::fixture::copy_guest(&root.join("src/guest"), &dir);
         let (mut code, _, _) = functions::generate(&vec![0; 32768], "fn 00:0000 0000", "").unwrap();
         writeln!(code,"unsafe fn run(ctx:*mut GBContext,fast:bool,id:usize){{match id{{{cases}_=>panic!()}}}} const CASES:usize={count};").unwrap();
         code.push_str(

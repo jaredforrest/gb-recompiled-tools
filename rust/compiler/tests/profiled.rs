@@ -44,12 +44,7 @@ fn fused_and_scalar_paths_agree() {
     .collect();
     let (body, n) = pages::generate(&rom, &graph);
     assert_eq!(n, 24);
-    for entry in fs::read_dir(root.join("src/guest")).unwrap() {
-        let e = entry.unwrap();
-        if e.path().extension().is_some_and(|s| s == "rs") {
-            fs::copy(e.path(), dir.join(e.file_name())).unwrap();
-        }
-    }
+    fixture::copy_guest(&root.join("src/guest"), &dir);
     let mut module = fs::read_to_string(dir.join("gbrt.rs")).unwrap();
     module.push_str("\n#[path=\"cartridge.rs\"] mod cartridge;\n");
     module.push_str(r#"
@@ -209,3 +204,6 @@ fn main(){unsafe{gbrt::check()}}
     fs::remove_dir_all(dir).unwrap();
     assert!(ok);
 }
+
+#[path = "../src/fixture.rs"]
+mod fixture;

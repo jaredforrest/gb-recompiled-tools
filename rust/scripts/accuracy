@@ -3,7 +3,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/..";pwd)
 out=$(realpath -m "$1")
 mkdir -- "$out"
-cp "$root"/src/guest/*.rs "$out/"
+cp -R "$root/src/guest/." "$out/"
 truncate -s 32768 "$out/blank.gb"
 echo 'fn 00:0000 0000' >"$out/entries"
 : >"$out/sites"

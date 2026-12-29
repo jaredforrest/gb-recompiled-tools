@@ -195,3 +195,6 @@ mod patterns;
 #[cfg(test)]
 mod tests;
 pub mod xtensa;
+
+#[cfg(test)]
+mod fixture;
