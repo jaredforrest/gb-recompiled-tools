@@ -12,6 +12,8 @@ See [the parallel scanline comparison](rust/CLIPS.md) for dense graphics and sho
 
 See [the word-sized dispatch comparison](rust/WORD_DISPATCH.md) for the latest compiled CPU measurements.
 
+[Replay hardware captures in the offline scheduling simulator](SCHEDULE.md) to compare latency, display cadence and audio buffering.
+
 For slow frames and consecutive overruns, see [the smoothness comparison](SMOOTHNESS.md).
 See also [the Oak’s lab scroll and scheduling benchmark](rust/SCROLL.md).
 

@@ -18,6 +18,8 @@ enum Pass {
     Geometry { root: PathBuf },
     /// Compare severe frames, consecutive misses and accumulated execution delay.
     Smoothness(smoothness::Options),
+    /// Replay recorded work against guest and panel clocks with bounded delay.
+    Schedule(schedule::Options),
     /// Decode selected ordinary slices from both Xtensa tick hooks.
     DualSamples { baseline: PathBuf, capture: PathBuf, nm: PathBuf, symbols: PathBuf },
     /// Attribute sampled replay PCs to linked functions.
@@ -65,6 +67,7 @@ mod differential;
 mod fixture;
 mod frames;
 mod smoothness;
+mod schedule;
 mod geometry;
 mod samples;
 mod stats;
@@ -77,6 +80,7 @@ fn main() -> Result<()> {
         Pass::Fixture { directory } => fixture::write(&directory),
         Pass::Geometry { root } => geometry::run(&root),
         Pass::Smoothness(options) => smoothness::run(options),
+        Pass::Schedule(options) => schedule::run(options),
         Pass::DualSamples { baseline, capture, nm, symbols } => samples::dual(baseline, capture, nm, symbols),
         Pass::PcSamples {
             baseline,
