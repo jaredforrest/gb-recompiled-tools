@@ -2201,13 +2201,18 @@ unsafe extern "C" fn dmg_advance(p: *mut GBPPU, ctx: *mut GBContext, mut dots: u
         return dots;
     }
     let x: i32 = (*p).draw_x as i32;
-    if x >= 159 {
+    // A plain background run can consume dot 159 too. Keep the scalar
+    // boundary for window starts, objects and changes to the fine scroll.
+    let plain = (*p).visible_sprite_count == 0
+        && !(*p).window_active_line
+        && (*p).lcdc & 0x21 == 1
+        && draw_scroll(&*p) == (*p).scx
+        && (*p).ly < 144;
+    let limit = if plain { 160 } else { 159 };
+    if x >= limit {
         return 0;
     }
-    let mut end: u32 = (x as u32).wrapping_add(dots);
-    if end > 159 {
-        end = 159;
-    }
+    let mut end = (x as u32).saturating_add(dots).min(limit as u32);
     if !(*p).window_active_line
         && (*p).window_y_triggered as i32 != 0
         && (*p).lcdc as i32 & 0x20 != 0
@@ -2325,6 +2330,40 @@ unsafe extern "C" fn dmg_advance(p: *mut GBPPU, ctx: *mut GBContext, mut dots: u
     }
     return dots;
 }
+/// A DMG fetch penalty depends on ordered X coordinates, scroll and the
+/// window trigger. Tile contents, palette and Y do not enter the timing
+/// calculation. Read only a completed line. The worker may read it too.
+#[cfg(raster)]
+#[inline(always)]
+unsafe fn reuse_fetch_timing(p: *mut GBPPU, key: &LineKey) -> bool {
+    if key.count == 0 || (*p).ly == 0 || (*p).ly >= 144 {
+        return false;
+    }
+    let above = &*(&raw const saved_lines).cast::<LineResult>().add((*p).ly as usize - 1);
+    let old = &above.key;
+    if above.dots == 0 || old.count != key.count || old.scx != key.scx
+        || old.lcdc != key.lcdc || old.wx != key.wx || old.wy_trigger != key.wy_trigger
+        || (*p).draw_startup != 12 + (key.scx & 7)
+    {
+        return false;
+    }
+    for i in 0..key.count as usize {
+        if old.obj[i][0] != key.obj[i][0] {
+            return false;
+        }
+    }
+    (*p).mode_cycles = u32::from(above.dots);
+    (*p).fetched_sprite_mask = above.mask;
+    (*p).considered_bg_tiles = above.tiles;
+    (*p).window_rendered_line = above.window;
+    (*p).window_active_line = above.window;
+    (*p).window_triggered |= above.window;
+    (*p).window_pixel_x = above.window_x;
+    (*p).draw_startup = 0;
+    (*p).draw_x = 160;
+    true
+}
+
 #[inline(never)]
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut LineResult) {
@@ -2470,7 +2509,12 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
         }
         ink_dirty(y);
         let surface = Surface::live(ppu);
-        render_transfer::<true, { !cfg!(raster) }>(surface, ppu, ctx, active, left, right);
+        #[cfg(raster)]
+        if !reuse_fetch_timing(ppu, &*active) {
+            render_transfer::<true, false>(surface, ppu, ctx, active, left, right);
+        }
+        #[cfg(not(raster))]
+        render_transfer::<true, true>(surface, ppu, ctx, active, left, right);
         #[cfg(raster)]
         raster::push(surface, left, right, false);
         (*r).dots = (*ppu).mode_cycles as u16;
@@ -2789,7 +2833,11 @@ pub unsafe extern "C" fn ppu_tick(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycl
                     if run != 0 {
                         (*ppu).mode_cycles = ((*ppu).mode_cycles as u32).wrapping_add(run) as u32;
                         cycles = (cycles as u32).wrapping_sub(run) as u32;
-                        phase = ScanlineStep::Wait;
+                        phase = if (*ppu).draw_x == 160 {
+                            ScanlineStep::FinishDraw
+                        } else {
+                            ScanlineStep::Wait
+                        };
                     } else {
                         previous_draw_x = (*ppu).draw_x;
                         (*ppu).mode_cycles = (*ppu).mode_cycles.wrapping_add(1);

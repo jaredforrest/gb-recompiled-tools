@@ -42,6 +42,11 @@ unsafe fn replay(wx: u8, wy: u8, lcdc: u8, scx: u8, batched: bool) -> Vec<Vec<u8
             (i * 32) as u8,
         ]);
     }
+    #[cfg(fetch_edges)]
+    for (i, &x) in [0, 8, 8, 10, 13, 18, 159, 166, 167, 168].iter().enumerate() {
+        oam[4 * i] = 48;
+        oam[4 * i + 1] = x;
+    }
     c.ppu = (&raw mut p).cast();
     c.vram = tiles.as_mut_ptr();
     c.io = io.as_mut_ptr();
@@ -91,7 +96,17 @@ unsafe fn replay(wx: u8, wy: u8, lcdc: u8, scx: u8, batched: bool) -> Vec<Vec<u8
             let before = p.framebuffer;
             #[cfg(raster)]
             let before = *p.framebuffer.get();
-            if cfg!(split_draw) {
+            if cfg!(fetch_edges) {
+                for i in 0..n {
+                    // Stop at the last background pixel, or just before it.
+                    let first = 251 + u32::from(p.scx & 7) - i % 2;
+                    ppu_tick(&raw mut p, &mut c, first);
+                    if batched { p.bgp ^= 0x1b; }
+                    ppu_tick(&raw mut p, &mut c, 1);
+                    if batched { p.bgp ^= 0x1b; }
+                    ppu_tick(&raw mut p, &mut c, 455 - first);
+                }
+            } else if cfg!(split_draw) {
                 // Split long background transfers at different fine scroll
                 // offsets. Change registers after queuing and before flush.
                 for i in 0..n {
@@ -197,9 +212,14 @@ fn main() {
         }
     });
     let mut out = std::io::stdout().lock();
+    let modes = if cfg!(fetch_edges) {
+        [(0x91, 0), (0x93, 7), (0x83, 3)]
+    } else {
+        [(0xe3, 0), (0xf7, 7), (0xb1, 3)]
+    };
     for wx in [0, 1, 6, 7, 8, 39, 166, 167] {
         for wy in [0, 1, 32, 141, 144] {
-            for (lcdc, scx) in [(0xe3, 0), (0xf7, 7), (0xb1, 3)] {
+            for (lcdc, scx) in modes {
                 for batch in [true, false] {
                     for result in unsafe { replay(wx, wy, lcdc, scx, batch) } {
                         out.write_all(&result).unwrap();
