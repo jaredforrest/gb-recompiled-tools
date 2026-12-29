@@ -55,7 +55,7 @@ else
    *) echo "$flag must be 0 or 1" >&2; exit 2;;
   esac
  done
- cp "$fw/pack.rs" "$src/"
+ cp "$fw"/{pack,display,startup}.rs "$src/"
  cp "$fw/sample.rs" "$src/"
  mkdir components
  cp -r "$ext"/components/{epd_fast,game_audio,ssd1681_fast,ws154_pins} components/
