@@ -83,8 +83,8 @@ with tempfile.TemporaryDirectory() as tmp:
         "cart.gb","-o",out,env=dict(os.environ,S3_PC_MAP=str(folder/"pcs")))
     if not local:
         shutil.copytree(out, "original")
-        run(sys.executable,harness.with_name("compact.py"),out)
-        run(sys.executable,harness.with_name("dispatch_test.py"),"original",out,cc)
+        run(tools,"compact",out)
+        run(tools,"dispatch","original",out,cc)
         shutil.copytree("original","profile")
         run(sys.executable,harness.with_name("fuse.py"),"profile","--profile-eligible")
         for path in Path("profile").glob("cart_funcs_*.c"):

@@ -89,8 +89,8 @@ Use a fresh pinned generated project. This pass is independent of fusion and nee
 
 ~~~sh
 cp -r generated original
-python3 compact.py generated
-python3 dispatch_test.py original generated cc
+build/cargo/debug/gbtools compact generated
+build/cargo/debug/gbtools dispatch original generated cc
 ~~~
 
 ROM dispatch uses a 256-entry array of 16-bit indices per emitted page. Pages that only dispatch to bank zero use handler indices directly. Other pages point to shared lists of bank and handler pairs. The last bank in each list has its high bit set. Missing addresses and wrong banks keep distinct fallback reasons and the original candidate count. RAM overlays retain their existing switch. Unexpected formats and oversized tables are rejected before updating files.
@@ -107,7 +107,7 @@ With the same runtime requirements as the fusion section, an optional probe coun
 python3 fuse.py training/generated --profile-eligible
 # Build and run the host replay in training/ to create counts.bin.
 python3 fuse.py target/generated --counts training/counts.bin --all --report groups.csv
-python3 compact.py target/generated
+build/cargo/debug/gbtools compact target/generated
 ~~~
 
 `--all` selects every positive-weight group. Use `--limit N` instead to control code growth. No profile can establish the absence of unobserved code. All original instructions, guards and entry points remain available.
@@ -119,7 +119,7 @@ Run these passes on fresh pinned output in this order. Use a private copy of the
 ~~~sh
 python3 fuse.py generated --counts training/counts.bin --limit 1024
 build/cargo/debug/gbtools loops generated
-python3 compact.py generated
+build/cargo/debug/gbtools compact generated
 build/cargo/debug/gbtools stops generated
 ~~~
 

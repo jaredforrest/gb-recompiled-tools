@@ -13,6 +13,19 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Pass {
+    /// Compact generated dispatch pages.
+    Compact {
+        root: PathBuf,
+        #[arg(long)]
+        keep_wrappers: bool,
+    },
+    /// Compare original and packed dispatch pages.
+    Dispatch {
+        original: PathBuf,
+        packed: PathBuf,
+        #[arg(default_value = "cc")]
+        cc: PathBuf,
+    },
     /// Pack paired return checks on a private copy of the runtime.
     Stops { root: PathBuf },
     /// Inline guarded ticks with a target-provided scheduler.
@@ -76,13 +89,25 @@ fn sites() -> &'static Regex {
     re!(r"/\* ([^*\n]+) \*/\n(?:\w+:\n)?    /\* ([a-f0-9:]+) \*/")
 }
 
+mod compact;
+mod dispatch;
 mod loops;
+mod page;
 #[cfg(test)]
 mod probes;
 mod stops;
 mod windows;
 fn main() -> Result<()> {
     match Cli::parse().pass {
+        Pass::Compact {
+            root,
+            keep_wrappers,
+        } => compact::run(&root, keep_wrappers),
+        Pass::Dispatch {
+            original,
+            packed,
+            cc,
+        } => dispatch::run(&original, &packed, &cc),
         Pass::Windows {
             root,
             fixed_bank_zero,
