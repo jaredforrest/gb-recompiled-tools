@@ -65,14 +65,18 @@ unsafe fn s3_window(c: *mut GBContext) -> u32 {
         let line = u32::from((*p).scanline);
         let elapsed = (*p).mode_cycles;
         match line {
-            0..=142 => (143 - line) * 456,
-            143 => {
-                let end = match (*p).mode {
-                    PPU_MODE_OAM => 80,
-                    PPU_MODE_HBLANK => u32::from((*p).hblank_length).saturating_sub(1),
-                    _ => 0,
+            // DMG lines reserve 80 OAM dots plus 376 shared between
+            // drawing and HBlank. A longer draw can only delay VBlank.
+            // s3_take requires strictly more ticks than the instruction
+            // consumes. Memory-mapped observations still force a commit.
+            0..=143 => {
+                let remaining = match (*p).mode {
+                    PPU_MODE_OAM => 456,
+                    PPU_MODE_DRAW => 376,
+                    PPU_MODE_HBLANK => u32::from((*p).hblank_length),
+                    _ => return 0,
                 };
-                end.saturating_sub(elapsed)
+                (143 - line) * 456 + remaining.saturating_sub(elapsed)
             }
             144..=153 if (*p).mode == PPU_MODE_VBLANK => {
                 let end = (154 - line) * 456;

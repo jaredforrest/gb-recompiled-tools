@@ -2073,6 +2073,26 @@ unsafe fn render_transfer<const TIMING: bool, const PIXELS: bool>(
     (*p).draw_x = 160;
     (*p).mode_cycles = dots as u32;
 }
+/// Copy only the sampled pixels. A partial transfer can end at any
+/// byte, and a queued renderer may own either adjacent interval.
+/// The decoded tile is aligned, but the framebuffer need not be.
+#[inline(always)]
+unsafe fn copy_tile_fragment(mut out: *mut u8, mut src: *const u8, mut n: u32) {
+    if n >= 4 && (out.addr() | src.addr()) & 3 == 0 {
+        out.cast::<u32>().write(src.cast::<u32>().read());
+        if n == 8 {
+            out.add(4).cast::<u32>().write(src.add(4).cast::<u32>().read());
+            return;
+        }
+        src = src.add(4);
+        out = out.add(4);
+        n -= 4;
+    }
+    for i in 0..n as usize {
+        out.add(i).write(src.add(i).read());
+    }
+}
+
 #[inline]
 #[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count: u32) {
@@ -2159,21 +2179,9 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
         if n > count {
             n = count;
         }
-        if n == 8 && dest & 3 == 0 {
-            memcpy(
-                (&raw mut (*p).framebuffer as *mut u8).offset(dest as isize) as *mut u8
-                    as *mut ::core::ffi::c_void,
-                &raw mut (*row).shades as *mut u8 as *const ::core::ffi::c_void,
-                8,
-            );
-        } else {
-            let mut k: u32 = 0;
-            while k < n {
-                *(&raw mut (*p).framebuffer).cast::<u8>().add(dest.wrapping_add(k) as usize) =
-                    (*row).shades[first.wrapping_add(k) as usize];
-                k = k.wrapping_add(1);
-            }
-        }
+        let out = (&raw mut (*p).framebuffer).cast::<u8>().add(dest as usize);
+        let src = (&raw const (*row).shades).cast::<u8>().add(first as usize);
+        copy_tile_fragment(out, src, n);
         dest = dest.wrapping_add(n);
         x = x.wrapping_add(n);
         count = count.wrapping_sub(n);
@@ -2724,7 +2732,21 @@ pub unsafe extern "C" fn ppu_tick(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycl
                     }
                     (*ppu).visible_mode = PPU_MODE_OAM as u8;
                 }
-                if (*ppu).visible_mode as i32 == PPU_MODE_HBLANK as i32 && (*ppu).mode_cycles < 4 {
+                // Cross both early OAM edges in one CPU update when
+                // interrupts are masked and no observer can see dot 3.
+                if (*ppu).visible_mode == PPU_MODE_HBLANK as u8
+                    && (*ppu).mode_cycles < 4 && cycles >= 4 - (*ppu).mode_cycles
+                    && (*ppu).stat & 0x78 == 0 && (*ctx).ppu_trace_file.is_null()
+                    && (*ctx).config.model == GB_MODEL_DMG
+                {
+                    if (*ppu).stat_irq_mode != PPU_MODE_OAM as u8 {
+                        (*ppu).stat_irq_mode = PPU_MODE_OAM as u8;
+                        (*ppu).stat_irq_state = false;
+                    }
+                    (*ppu).visible_mode = PPU_MODE_OAM as u8;
+                    update_stat(ppu, ctx);
+                    phase = ScanlineStep::AdvanceOam;
+                } else if (*ppu).visible_mode as i32 == PPU_MODE_HBLANK as i32 && (*ppu).mode_cycles < 4 {
                     let next_event: u32 = if (*ppu).stat_irq_mode as i32 != PPU_MODE_OAM as i32 {
                         3
                     } else {
@@ -2816,14 +2838,14 @@ pub unsafe extern "C" fn ppu_tick(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycl
                     && (*ctx).ppu_trace_file.is_null()
                     && (*ctx).config.model == GB_MODEL_DMG
                 {
-                    let mut step_1: u32 = 3u32.wrapping_sub((*ppu).mode_cycles as u32);
-                    if step_1 as u32 > cycles {
-                        step_1 = cycles as u32;
-                    }
-                    (*ppu).draw_startup = ((*ppu).draw_startup as u32).wrapping_sub(step_1) as u8;
-                    (*ppu).mode_cycles = ((*ppu).mode_cycles as u32).wrapping_add(step_1) as u32;
-                    cycles = (cycles as u32).wrapping_sub(step_1) as u32;
-                    if (*ppu).mode_cycles == 3 {
+                    // No pixel or fetch is observable until startup
+                    // completes. Preserve the visible mode transition at
+                    // dot three even when the CPU stops partway through.
+                    let step = cycles.min(u32::from((*ppu).draw_startup));
+                    (*ppu).draw_startup -= step as u8;
+                    (*ppu).mode_cycles += step;
+                    cycles -= step;
+                    if (*ppu).mode_cycles >= 3 {
                         (*ppu).visible_mode = PPU_MODE_DRAW as u8;
                         update_stat(ppu, ctx);
                     }
@@ -3529,6 +3551,27 @@ fn draw_scroll(p: &GBPPU) -> u8 {
 
 #[cfg(test)]
 pub(crate) mod tile_tests {
+    // Cargo can run the standalone replay and the tile tests concurrently.
+    pub(crate) static VIDEO: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn fragments_preserve_neighbors_at_all_alignments() {
+        let tile = DmgTileRow { key: 0, shades: [0, 3, 1, 2, 3, 2, 1, 0] };
+        for first in 0..8 {
+            for n in 1..=8-first {
+                for start in 4..8 {
+                    let mut out = [255u8; 20];
+                    let mut expected = out;
+                    expected[start..start+n].copy_from_slice(&tile.shades[first..first+n]);
+                    unsafe {
+                        copy_tile_fragment(out.as_mut_ptr().add(start), tile.shades.as_ptr().add(first), n as u32);
+                    }
+                    assert_eq!(out, expected);
+                }
+            }
+        }
+    }
+
     use super::*;
     // This module is also built in isolation by tests/window.rs. The
     // runtime test supplies the actual bus, DMA and corruption handlers.
@@ -3537,6 +3580,7 @@ pub(crate) mod tile_tests {
         advance: unsafe extern "C" fn(*mut GBContext, u32),
         glitches: [unsafe extern "C" fn(*mut GBContext, u16); 2],
     ) {
+        let _guard = VIDEO.lock().unwrap();
         unsafe {
             let mut oam = [0u8; 160];
             let mut ctx: GBContext = core::mem::zeroed();
@@ -3636,7 +3680,8 @@ pub(crate) mod tile_tests {
 
     #[test]
     fn aligned_rows_match_unaligned_byte_path() {
-        // The only PPU user in this unit-test binary. Use identical VRAM
+        let _guard = VIDEO.lock().unwrap();
+        // Use identical VRAM
         // bytes at opposite alignments, including signed tiles and map wrap.
         let mut storage = [0u16; 8193];
         let base = storage.as_mut_ptr().cast::<u8>();

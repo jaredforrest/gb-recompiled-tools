@@ -8,7 +8,7 @@ trap 'rm -r "$tmp"' EXIT
 mkdir "$tmp/tests"
 cp tests/window.rs "$tmp/tests/"
 ln -s "$control/src" "$tmp/src"
-for mode in normal split_draw fetch_edges; do
+for mode in normal split_draw fetch_edges sync_edges; do
  rustc --edition 2021 -O --cfg raster_check --cfg "$mode" "$tmp/tests/window.rs" -o "$tmp/old"
  rustc --edition 2021 -O --cfg raster_check --cfg "$mode" --cfg raster --cfg raster_worker tests/window.rs -o "$tmp/new"
  "$tmp/old" >"$tmp/before"
