@@ -9,17 +9,7 @@ mkdir "$tmp/scripts"
 ln -s "$root/firmware" "$tmp/firmware"
 ln -s "$root/compiler" "$tmp/compiler"
 cp "$root/scripts/check-raster-route" "$tmp/scripts/"
-python3 "$root/scripts/fetch_counters.py" "$tmp"
-python3 - "$tmp" <<'PY'
-from pathlib import Path
-import sys
-root=Path(sys.argv[1])
-p=root/'scripts/check-raster-route'
-s=p.read_text()
-needle='/total += u64::from(play_slice/a'
-i=s.index('\n',s.index(needle))
-s=s[:i]+''' #[cfg(raster_worker)] {let counts=super::ppu::FETCH; eprintln!("FETCH {counts:?}");super::ppu::FETCH=[0;6];}'''+s[i:]
-p.write_text(s)
-PY
+rustc --edition=2021 "$root/scripts/fetch_counters.rs" -o "$tmp/fetch_counters"
+"$tmp/fetch_counters" "$tmp" --host
 AUDIO_WORKER=0 bash "$tmp/scripts/check-raster-route" "$@" 2>"$tmp/events" || { tail "$tmp/events" >&2; exit 1; }
 grep '^FETCH ' "$tmp/events" | sed 's/^FETCH \[//;s/\]$//;s/ //g' >fetch.csv
