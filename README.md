@@ -8,11 +8,11 @@ For recorded traces, run `cargo run --locked -- geometry benchmarks/geometry` at
 
 ## Host tools
 
-Whole-cartridge analysis, bounded branch coverage expansion and host differential tests for [GB Recompiled](https://github.com/arcanite24/gb-recompiled). The scanner uses the upstream C++20 decoder and analyzer. The test runner links generated C with the C11 runtime. It needs no SDL, board, game files or network access after checkout for the synthetic tests.
+Whole-cartridge analysis, bounded branch coverage expansion and host differential tests for [GB Recompiled](https://github.com/arcanite24/gb-recompiled). The scanner uses the upstream C++20 decoder and analyzer. The Rust differential harness links the upstream generated C and C11 runtime. It regenerates bindings for each build because the scheduler pass changes the context layout. It needs no SDL, board, game files or network access after checkout for the synthetic tests.
 
 ## Build and test
 
-Use Linux with Git, CMake 3.20+, Ninja, GNU patch, current stable Rust and Cargo, GCC and G++ with C++20 support. From this repository run
+Use Linux with Git, CMake 3.20+, Ninja, GNU patch, current stable Rust and Cargo, bindgen-cli 0.72 with Clang and libclang, GCC and G++ with C++20 support. From this repository run
 
 ```sh
 git clone https://github.com/arcanite24/gb-recompiled.git ../gb-recompiled
@@ -81,7 +81,7 @@ Each group has two to ten straight-line instructions. The pass recognizes a rest
 
 Supply `int gb_fuse_reserve(GBContext *ctx, unsigned ticks)` from the target runtime. No always-true implementation is safe. Reject by returning zero without changing state if a whole group cannot be executed before the next observable boundary. A successful call must account for the exact ticks once, with device debt committed before any observer. The fast path commits its final store, register state and PC after the call. The adapter must leave registers and memory untouched. It must reject unsupported machine models, tracing, debugging, callbacks, modifications, active DMA, possible interrupts, pending EI, device events, frame boundaries and exhausted scheduler budgets. The runtime must have ordinary, stable WRAM and HRAM backing arrays on a single guest task. The pass may speculatively read these arrays before reservation.
 
-A runtime without that contract should omit the pass. A rejecting adapter can be used to check ordinary fallback. For the host differential test only, `fusion_test.c` supplies a mock reservation and compares individual groups with upstream interpreter execution. Never link the mock into firmware.
+A runtime without that contract should omit the pass. A rejecting adapter can be used to check ordinary fallback. For the host differential test only, `harness/fusion.rs` supplies a mock reservation and compares individual groups with upstream interpreter execution. Never link the mock into firmware.
 
 ### Verification
 

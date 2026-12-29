@@ -48,39 +48,9 @@ fn check_profiles(out: &Path, root: &Path, cc: &Path) -> Result<()> {
     }
     Ok(())
 }
-fn compile(cc: &Path, root: &Path, name: &str, harness: &str) -> Result<PathBuf> {
-    let out = root.join("generated");
-    let exe = root.join(name);
-    let mut command = Command::new(cc);
-    command
-        .current_dir(root)
-        .args([
-            "-std=gnu11",
-            "-O2",
-            "-ffunction-sections",
-            "-fdata-sections",
-            "-Igenerated",
-            "-Igenerated/runtime/include",
-            "-I.",
-        ])
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(harness))
-        .args(["generated/cart.c", "generated/cart_rom.c"])
-        .args(files(&out, "cart_funcs_")?)
-        .args(files(&out, "cart_dispatch_chunk_")?);
-    for src in [
-        "gbrt",
-        "interpreter",
-        "ppu",
-        "audio",
-        "audio_stats",
-        "gbrt_data_mod",
-        "gbrt_hash",
-    ] {
-        command.arg(format!("generated/runtime/src/{src}.c"));
-    }
-    run(command.args(["-Wl,--gc-sections", "-lm", "-o"]).arg(&exe))?;
-    Ok(exe)
-}
+#[path = "harness_build.rs"]
+mod harness_build;
+use harness_build::compile;
 pub fn verify(args: Options) -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let root = tmp.path();
@@ -110,7 +80,7 @@ pub fn verify(args: Options) -> Result<()> {
         check_profiles(&out, root, &args.cc)?;
     }
     let arms = folder.join("arms.csv");
-    let compare = compile(&args.cc, root, "compare", "test.c")?;
+    let compare = compile(&args.cc, root, "compare", false)?;
     run(Command::new(&compare).current_dir(root).arg(&arms))?;
     if !synthetic {
         return Ok(());
@@ -125,7 +95,7 @@ fn verify_fused(root: &Path, out: &Path, cc: &Path, arms: &Path) -> Result<()> {
     run(Command::new(std::env::current_exe()?)
         .current_dir(root)
         .args(["fuse", "generated", "--test-header", "groups.h"]))?;
-    let fusion = compile(cc, root, "check_fusion", "fusion_test.c")?;
+    let fusion = compile(cc, root, "check_fusion", true)?;
     run(Command::new(fusion).current_dir(root))?;
     // Close every scheduler window and verify the complete transformed output.
     stops::run(out)?;
@@ -139,7 +109,7 @@ fn verify_fused(root: &Path, out: &Path, cc: &Path, arms: &Path) -> Result<()> {
         ),
     )?;
     windows::run(out, true)?;
-    let closed = compile(cc, root, "closed", "test.c")?;
+    let closed = compile(cc, root, "closed", false)?;
     run(Command::new(&closed).current_dir(root).arg(arms))?;
     run(Command::new(closed)
         .current_dir(root)

@@ -73,7 +73,14 @@ fn report(path: &Path, data: &Sources, groups: &[Group], selected: usize) -> Res
 }
 fn test_header(path: &Path, selected: &[Group], header: &str) -> Result<()> {
     let mut out = fs::File::create(path)?;
-    writeln!(out, "{header}")?;
+    writeln!(
+        out,
+        r#"#ifdef GBTOOLS_RUST_HARNESS
+#include "cart_internal.h"
+typedef struct {{ unsigned bank, start, length; int (*execute)(GBContext *); }} Group;
+#endif
+{header}"#
+    )?;
     let mut rows = vec![];
     for (i, g) in selected.iter().enumerate() {
         let first = &g.chain[0].entry;
@@ -92,7 +99,7 @@ fn test_header(path: &Path, selected: &[Group], header: &str) -> Result<()> {
     }
     writeln!(
         out,
-        "static const Group groups[] = {{ {} }};",
+        "#ifndef GBTOOLS_RUST_HARNESS\nstatic\n#endif\nconst Group groups[] = {{ {} }};",
         rows.join(",\n")
     )?;
     Ok(())

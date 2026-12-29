@@ -3,10 +3,10 @@
 !/README.md
 !/CMakeLists.txt
 !/scan.cpp
-!/test.c
+!/harness/
 !/filter.patch
 !/LICENSE
-!/fusion_test.c
+!/harness/*.rs
 !/discovery.cpp
 !/discovery.hpp
 !/Cargo.toml
