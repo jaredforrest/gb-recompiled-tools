@@ -58,6 +58,38 @@ unsafe extern "C" fn loop_copy(c: *mut GBContext, wide: i32) {
     if n >= count {
         n = count.wrapping_sub(1);
     }
+    let Some((src, n)) = copy_src(c, from, n) else {
+        return;
+    };
+    let Some((dst, n)) = copy_dst(c, to, n) else {
+        return;
+    };
+    if !s3_take(c, ticks.wrapping_mul(n)) {
+        return;
+    }
+    copy_span(c, to, from, n, dst, src);
+    (*c).de.word = ((*c).de.word as u32).wrapping_add(n) as u16;
+    (*c).hl.word = ((*c).hl.word as u32).wrapping_add(n) as u16;
+    if wide != 0 {
+        (*c).bc.word = ((*c).bc.word as u32).wrapping_sub(n) as u16;
+        (*c).af.bytes_mut().a = (*c).bc.bytes().c;
+        gb_or8(c, (*c).bc.bytes().b);
+    } else {
+        (*c).af.bytes_mut().a = *dst.offset(n.wrapping_sub(1) as isize);
+        (*c).bc.bytes_mut().c = gb_dec8(c, count.wrapping_sub(n).wrapping_add(1) as u8);
+    };
+}
+#[no_mangle]
+pub unsafe extern "C" fn gb_loop_copy8(c: *mut GBContext) {
+    loop_copy(c, 0);
+}
+#[no_mangle]
+pub unsafe extern "C" fn gb_loop_copy16(c: *mut GBContext) {
+    loop_copy(c, 1);
+}
+
+#[inline]
+unsafe fn copy_src(c: *mut GBContext, from: u32, mut n: u32) -> Option<(*const u8, u32)> {
     let src: *const u8;
     if from < 0x8000 {
         let offset = from & 16383;
@@ -68,13 +100,13 @@ unsafe extern "C" fn loop_copy(c: *mut GBContext, wide: i32) {
             .wrapping_mul(16384)
             .wrapping_add(offset);
         if (base as size_t).wrapping_add(n as size_t) > (*c).rom_size {
-            return;
+            return None;
         }
         src = (*c).rom.offset(base as isize);
     } else if from >= 0xa000 && from < 0xc000 {
         src = loop_ram(c, from, &raw mut n);
         if src.is_null() {
-            return;
+            return None;
         }
     } else if from >= 0xc000 && from < 0xe000 {
         if n > 0xe000u32.wrapping_sub(from) {
@@ -82,8 +114,13 @@ unsafe extern "C" fn loop_copy(c: *mut GBContext, wide: i32) {
         }
         src = (*c).wram.offset(from.wrapping_sub(0xc000) as isize);
     } else {
-        return;
+        return None;
     }
+    Some((src, n))
+}
+
+#[inline]
+unsafe fn copy_dst(c: *mut GBContext, to: u32, mut n: u32) -> Option<(*mut u8, u32)> {
     let dst: *mut u8;
     // Forward copies can consume bytes written earlier in the same loop.
     // Only disjoint WRAM writes can bypass per-byte stores.
@@ -95,7 +132,7 @@ unsafe extern "C" fn loop_copy(c: *mut GBContext, wide: i32) {
     } else if to >= 0xa000 && to < 0xc000 {
         dst = loop_ram(c, to, &raw mut n);
         if dst.is_null() {
-            return;
+            return None;
         }
     } else if to >= 0x8000 && to < 0xa000 && s3_cpu.vram_safe as i32 != 0 && (*c).vram_bank == 0 {
         if n > 0xa000u32.wrapping_sub(to) {
@@ -103,11 +140,13 @@ unsafe extern "C" fn loop_copy(c: *mut GBContext, wide: i32) {
         }
         dst = (*c).vram.offset(to.wrapping_sub(0x8000) as isize);
     } else {
-        return;
+        return None;
     }
-    if !s3_take(c, ticks.wrapping_mul(n)) {
-        return;
-    }
+    Some((dst, n))
+}
+
+#[inline]
+unsafe fn copy_span(c: *mut GBContext, to: u32, from: u32, n: u32, dst: *mut u8, src: *const u8) {
     // Forward copies can consume bytes written earlier in the same loop.
     // Only disjoint WRAM writes can bypass per-byte stores.
     if to >= 0xc000 && (from.wrapping_add(n) <= to || to.wrapping_add(n) <= from) {
@@ -127,22 +166,4 @@ unsafe extern "C" fn loop_copy(c: *mut GBContext, wide: i32) {
             i = i.wrapping_add(1);
         }
     }
-    (*c).de.word = ((*c).de.word as u32).wrapping_add(n) as u16;
-    (*c).hl.word = ((*c).hl.word as u32).wrapping_add(n) as u16;
-    if wide != 0 {
-        (*c).bc.word = ((*c).bc.word as u32).wrapping_sub(n) as u16;
-        (*c).af.bytes_mut().a = (*c).bc.bytes().c;
-        gb_or8(c, (*c).bc.bytes().b);
-    } else {
-        (*c).af.bytes_mut().a = *dst.offset(n.wrapping_sub(1) as isize);
-        (*c).bc.bytes_mut().c = gb_dec8(c, count.wrapping_sub(n).wrapping_add(1) as u8);
-    };
-}
-#[no_mangle]
-pub unsafe extern "C" fn gb_loop_copy8(c: *mut GBContext) {
-    loop_copy(c, 0);
-}
-#[no_mangle]
-pub unsafe extern "C" fn gb_loop_copy16(c: *mut GBContext) {
-    loop_copy(c, 1);
 }
