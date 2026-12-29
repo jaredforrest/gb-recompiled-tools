@@ -21,6 +21,11 @@ fn bus_and_synchronization() {
             + include_str!("data/interpreter_cases.rs")
             + include_str!("data/runtime_cases.rs")
             + include_str!("data/loop_cases.rs")
+            + include_str!("data/row_cases.rs")
+            + include_str!("data/ly_cases.rs")
+            + include_str!("data/bank_cases.rs")
+            + include_str!("data/persistence_cases.rs")
+            + include_str!("data/opcode_cases.rs")
             + include_str!("data/snapshots.rs")
             + include_str!("data/serial_rom.rs"),
     )

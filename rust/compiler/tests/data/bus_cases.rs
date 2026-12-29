@@ -32,7 +32,11 @@ pub unsafe fn check_bus() {
     gb_write16(ctx, 0xffff, 0x0001);
     assert_eq!(io[128], 1);
     assert_eq!(gb_read8(ctx, 0xfea0), 0xff);
-
+    check_dma_grace(ctx);
+    check_cpu_window(ctx);
+    check_bus_deadlines(ctx);
+}
+unsafe fn check_dma_grace(ctx: *mut GBContext) {
     // DMG OAM DMA takes the source bus only after the startup grace period.
     gb_write8(ctx, 0xc123, 77);
     gb_write8(ctx, 0xff46, 0xc1);
@@ -42,89 +46,114 @@ pub unsafe fn check_bus() {
     assert_eq!(gbrt_cycles_until_next_event(ctx), 1);
     assert_eq!(gb_read8(ctx, 0xc123), 255);
     gb_write8(ctx, 0xc123, 90);
-    assert_eq!(ram[0x123], 77);
+    assert_eq!(*(*ctx).wram.add(0x123), 77);
     gb_write8(ctx, 0xff80, 91);
     assert_eq!(gb_read8(ctx, 0xff80), 91);
-    c.dma = core::mem::zeroed();
-    c.div_counter = 14;
-    io[TAC] = 5;
+    (*ctx).dma = core::mem::zeroed();
+    (*ctx).div_counter = 14;
+    *(*ctx).io.add(TAC) = 5;
     assert_eq!(gbrt_cycles_until_next_event(ctx), 2);
-    c.tima_reload_pending = 4;
+    (*ctx).tima_reload_pending = 4;
     assert_eq!(gbrt_cycles_until_next_event(ctx), 1);
-    c.tima_reload_pending = 0;
-    io[TAC] = 0;
-    c.ime = 1;
-    io[15] = 1;
+    (*ctx).tima_reload_pending = 0;
+    *(*ctx).io.add(TAC) = 0;
+    (*ctx).ime = 1;
+    *(*ctx).io.add(15) = 1;
     assert_eq!(gbrt_cycles_until_next_event(ctx), 0);
-    io[15] = 0;
-    c.cycles = u32::MAX - 2;
-    c.last_sync_cycles = c.cycles;
-    c.run_cycle_budget = 4;
-    c.run_cycle_budget_start = c.cycles;
+    *(*ctx).io.add(15) = 0;
+    (*ctx).cycles = u32::MAX - 2;
+    (*ctx).last_sync_cycles = (*ctx).cycles;
+    (*ctx).run_cycle_budget = 4;
+    (*ctx).run_cycle_budget_start = (*ctx).cycles;
     gbrt_timed_bus_write8(ctx, 0xff04, 0, 3);
-    assert_eq!((c.cycles, c.last_sync_cycles, c.div_counter), (1, 1, 1));
-    assert_eq!(c.control.bytes.stopped, 1);
-
+    assert_eq!(
+        ((*ctx).cycles, (*ctx).last_sync_cycles, (*ctx).div_counter),
+        (1, 1, 1)
+    );
+    assert_eq!((*ctx).control.bytes.stopped, 1);
+}
+unsafe fn check_cpu_window(ctx: *mut GBContext) {
     // An HRAM read may remain inside a CPU window. Reading DIV must commit
     // exactly the elapsed part, including the carry to the high byte.
-    c.run_cycle_budget = 0;
-    c.control.bytes.stopped = 0;
-    c.div_counter = 255;
+    (*ctx).run_cycle_budget = 0;
+    (*ctx).control.bytes.stopped = 0;
+    (*ctx).div_counter = 255;
     s3_cpu.owner = ctx;
     s3_cpu.span = 8;
-    c.safe_ticks = 8;
+    (*ctx).safe_ticks = 8;
     gb_tick(ctx, 1);
     assert_eq!(gb_read8(ctx, 0xff80), 91);
-    assert_eq!((c.cycles, c.safe_ticks), (1, 7));
+    assert_eq!(((*ctx).cycles, (*ctx).safe_ticks), (1, 7));
     assert_eq!(gb_read8(ctx, 0xff04), 1);
-    assert_eq!((c.cycles, c.safe_ticks, c.div_counter), (2, 0, 256));
+    assert_eq!(
+        ((*ctx).cycles, (*ctx).safe_ticks, (*ctx).div_counter),
+        (2, 0, 256)
+    );
     s3_leave(ctx);
-    assert_eq!(c.cycles, 2);
+    assert_eq!((*ctx).cycles, 2);
 
     // Odd double-speed ticks carry half a system cycle into the next call.
-    c.config.model = GB_MODEL_CGB;
-    c.cgb_double_speed = 1;
+    (*ctx).config.model = GB_MODEL_CGB;
+    (*ctx).cgb_double_speed = 1;
     gb_tick(ctx, 3);
     assert_eq!(
-        (c.cycles, c.cgb_system_cycle_remainder, c.div_counter),
+        (
+            (*ctx).cycles,
+            (*ctx).cgb_system_cycle_remainder,
+            (*ctx).div_counter
+        ),
         (3, 1, 259)
     );
     gb_tick(ctx, 1);
     assert_eq!(
-        (c.cycles, c.cgb_system_cycle_remainder, c.div_counter),
+        (
+            (*ctx).cycles,
+            (*ctx).cgb_system_cycle_remainder,
+            (*ctx).div_counter
+        ),
         (4, 0, 260)
     );
-    c.cgb_double_speed = 0;
+    (*ctx).cgb_double_speed = 0;
 
     // HDMA stalls advance devices once even when synchronization recurses.
-    c.hdma.cpu_stall_cycles = 12;
+    (*ctx).hdma.cpu_stall_cycles = 12;
     gb_sync(ctx);
-    assert_eq!((c.cycles, c.last_sync_cycles, c.div_counter), (16, 16, 272));
-    assert_eq!((c.hdma.cpu_stall_cycles, c.hdma.processing_stall), (0, 0));
-    c.div_counter = 253;
+    assert_eq!(
+        ((*ctx).cycles, (*ctx).last_sync_cycles, (*ctx).div_counter),
+        (16, 16, 272)
+    );
+    assert_eq!(
+        ((*ctx).hdma.cpu_stall_cycles, (*ctx).hdma.processing_stall),
+        (0, 0)
+    );
+    (*ctx).div_counter = 253;
     assert_eq!(gbrt_timed_bus_read8(ctx, 0xff04, 3), 1);
-    assert_eq!(c.div_counter, 257);
-
+    assert_eq!((*ctx).div_counter, 257);
+}
+unsafe fn check_bus_deadlines(ctx: *mut GBContext) {
     // A sample deadline must consume the deferred cycles exactly once.
-    c.config.model = GB_MODEL_DMG;
+    (*ctx).config.model = GB_MODEL_DMG;
     let mut apu: crate::audio::GBAudio = core::mem::zeroed();
     apu.nr52 = 0x80;
-    c.apu = (&raw mut apu).cast();
+    (*ctx).apu = (&raw mut apu).cast();
     gb_tick(ctx, 95);
     assert_eq!(
-        (c.audio_pending_cpu_cycles, c.audio_cycles_until_event),
+        (
+            (*ctx).audio_pending_cpu_cycles,
+            (*ctx).audio_cycles_until_event
+        ),
         (95, 1)
     );
     assert_eq!(apu.sample_phase, 0);
     gb_tick(ctx, 1);
     assert_eq!(
-        (c.audio_pending_cpu_cycles, apu.sample_phase),
+        ((*ctx).audio_pending_cpu_cycles, apu.sample_phase),
         (0, 96 * 44100 - 4194304)
     );
     gb_tick(ctx, 5);
     gb_read8(ctx, 0xff26);
     assert_eq!(
-        (c.audio_pending_cpu_cycles, apu.sample_phase),
+        ((*ctx).audio_pending_cpu_cycles, apu.sample_phase),
         (0, 101 * 44100 - 4194304)
     );
 
@@ -136,7 +165,7 @@ pub unsafe fn check_bus() {
     p.scanline = 145;
     p.ly = 145;
     p.mode_cycles = 450;
-    c.ppu = (&raw mut p).cast();
+    (*ctx).ppu = (&raw mut p).cast();
     assert_eq!(gbrt_cycles_until_next_event(ctx), 6);
     gb_tick(ctx, 5);
     assert_eq!((p.mode_cycles, p.scanline), (455, 145));
