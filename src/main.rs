@@ -13,6 +13,29 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Pass {
+    /// Rebuild the dashboard and tables for the pinned geometry experiment.
+    Geometry { root: PathBuf },
+    /// Attribute sampled replay PCs to linked functions.
+    PcSamples {
+        baseline: PathBuf,
+        capture: PathBuf,
+        nm: PathBuf,
+        #[arg(long)]
+        per_frame: Option<PathBuf>,
+    },
+    /// Reconstruct board timing or QEMU work with a host probe.
+    Frames {
+        log: PathBuf,
+        #[arg(long)]
+        probe: Option<PathBuf>,
+    },
+    /// Match cache counters over a verified prefix.
+    CacheWindows {
+        control: PathBuf,
+        candidate: PathBuf,
+    },
+    /// Compare measured frame deadlines.
+    Deadlines(deadlines::Options),
     /// Check a synthetic or user-supplied cartridge against the interpreter.
     Differential(differential::Options),
     /// Fuse or profile eligible instruction groups.
@@ -94,20 +117,38 @@ fn sites() -> &'static Regex {
 }
 
 mod compact;
+mod deadlines;
 mod differential;
 mod dispatch;
 mod emit;
 mod fixture;
+mod frames;
 mod fuse;
+mod geometry;
 mod loops;
 mod lower;
 mod page;
 #[cfg(test)]
 mod probes;
+mod samples;
+mod stats;
 mod stops;
+mod trace;
+#[cfg(test)]
+mod trace_tests;
 mod windows;
 fn main() -> Result<()> {
     match Cli::parse().pass {
+        Pass::Geometry { root } => geometry::run(&root),
+        Pass::PcSamples {
+            baseline,
+            capture,
+            nm,
+            per_frame,
+        } => samples::run(baseline, capture, nm, per_frame),
+        Pass::Frames { log, probe } => frames::export(&log, probe.as_deref()),
+        Pass::CacheWindows { control, candidate } => frames::cache(&control, &candidate),
+        Pass::Deadlines(options) => deadlines::run(options),
         Pass::Differential(options) => differential::verify(options),
         Pass::Fuse(options) => fuse::run(options),
         Pass::Compact {

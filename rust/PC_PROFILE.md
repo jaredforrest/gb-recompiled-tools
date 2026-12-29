@@ -15,7 +15,7 @@ REPLAY_ROWS=private/prefix.inc PC_SAMPLE=1 bash scripts/firmware "$ROM" private/
 xtensa-esp-elf-nm -nSC private/profile/out/inkgb_rust.elf >private/profile.nm
 IDF_TOOLS_PATH="$PWD/private/tools" python3 "$IDF_PATH/tools/idf_tools.py" install esp-rom-elfs
 xtensa-esp-elf-nm -nSC private/tools/tools/esp-rom-elfs/20241011/esp32s3_rev0_rom.elf >>private/profile.nm
-python3 scripts/pc_samples.py private/compact.log private/profile.log private/profile.nm --per-frame private/sample-frames.csv >private/samples.csv
+cargo run --quiet --locked --manifest-path ../Cargo.toml -- pc-samples private/compact.log private/profile.log private/profile.nm --per-frame private/sample-frames.csv >private/samples.csv
 ```
 
 Run the analyzer from the latest revision of this branch. Keep a verified original flash backup. Capture serial output through COMPLETE. Include PCS and pcs_crc in the host recorder's accepted progress messages. PC records follow the original timing trace. Never use an ELF from another build to resolve PCs. A single row uses 260 bytes of external RAM per slice. Budget 1.54 MB for the prefix plus the normal trace.
@@ -29,7 +29,7 @@ From the resident revision with the same exports, leave PC_SAMPLE and REPLAY_ROW
 ```bash
 FUNCTION_MODE=resident bash scripts/standalone "$ROM" "$SYMS" private/resident
 bash scripts/firmware "$ROM" private/resident private/board board
-python3 scripts/deadlines.py private/compact.log private/resident.log --require-all >private/paired.csv
+cargo run --quiet --locked --manifest-path ../Cargo.toml -- deadlines private/compact.log private/resident.log --require-all >private/paired.csv
 ```
 
 Resident mode shares the one-level call guard in IRAM. It checks the target mapping before calling, then rechecks the current mapping, return PC, halt, budget and stop state. Absolute ROM reads and work RAM reads and writes use reserved intervals with timed fallbacks. I/O and cartridge control writes retain their original paths. HOT_IRAM also places the CPU window calculation, DMA address checks and auto-increment helpers in instruction RAM. The 21-tile background path reads both bitplanes with one aligned halfword load on little-endian Xtensa. Unaligned buffers keep byte reads. No changes to guest deadlines, frame skipping, audio rates or display waveforms are required.

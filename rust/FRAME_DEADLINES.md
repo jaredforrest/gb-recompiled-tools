@@ -11,7 +11,7 @@ FAST_PACK=0 INTERNAL_HISTORY=0 bash scripts/firmware "$ROM" private/game private
 FAST_PACK=1 INTERNAL_HISTORY=0 bash scripts/firmware "$ROM" private/game private/pack board
 FAST_PACK=0 INTERNAL_HISTORY=1 bash scripts/firmware "$ROM" private/game private/history board
 bash scripts/audit private/control private/pack private/history
-python3 scripts/test_frames.py
+cargo test --locked --manifest-path ../Cargo.toml trace_tests
 ```
 
 The pack experiment advances two pointers through eight output bytes per iteration. In the linked Xtensa code the loop executes 37 instructions per eight bytes versus 52 for two iterations of the original loop. This excludes mask scanning, calls, scheduling and stalls. The history experiment requests 5,760 bytes of internal memory for the previous packed image only when at least 12 KiB more is free after driver setup. It falls back to PSRAM on allocation failure. Check panel_history_internal=1 before attributing a difference to placement.
@@ -19,7 +19,7 @@ The pack experiment advances two pointers through eight output bytes per iterati
 After a separately authorized benchmark, save the serial output through COMPLETE. The trace drains after scripted playback and live input. It contains only timing records for the scripted part. Decode one run per file.
 
 ```bash
-python3 scripts/frames.py private/control.log > private/control.csv
+cargo run --quiet --locked --manifest-path ../Cargo.toml -- frames private/control.log > private/control.csv
 ```
 
 The decoder checks reported clocks, record order, CRC, count, per-window dots, completed frames, late slices and peak work. It rejects an unfinished last frame. Work includes the synchronous presentation call and excludes deliberate pacing. Packing is included in work. Gap includes time between completions such as sleeps. Positive margin means spare time. Near means 90% through 100% of budget, late means above 100% and below 130%, and severe means at least 130%. Rank by ascending margin_us. Check frame, window, last_slice and dots before pairing runs. Repeat with reversed order and inspect both new misses and recovered frames before adopting a change.
@@ -32,7 +32,7 @@ Use the main and alternate logs from scripts/refactor-build. Run from this revis
 set -eu
 for route in main alternate; do
   FRAME_TRACE=1 bash scripts/scalar-replay "$ROM" "compiler/tests/data/$route.inc" > "private/$route.probe"
-  python3 scripts/frames.py "private/build/$route/run.log" --probe "private/$route.probe" > "private/$route.csv"
+  cargo run --quiet --locked --manifest-path ../Cargo.toml -- frames "private/build/$route/run.log" --probe "private/$route.probe" > "private/$route.csv"
 done
 ```
 
@@ -60,14 +60,14 @@ SHARE_ROWS uses the same producer, worker and reclaim protocol. With at least 64
 Capture through the trace checksum and COMPLETE. Do not flash this layout over stock storage without a verified recovery procedure. Compare only complete runs with the same input and hardware clock.
 
 ```bash
-python3 scripts/test_frames.py
-python3 scripts/deadlines.py private/control.log private/combined.log > private/paired.csv
+cargo test --locked --manifest-path ../Cargo.toml trace_tests
+cargo run --quiet --locked --manifest-path ../Cargo.toml -- deadlines private/control.log private/combined.log > private/paired.csv
 ```
 
 The target is work at or below 15,000 microseconds. Use `--strict` to reproduce the earlier exclusive cutoff. Use `--require-all` to return a failure if even one completed frame exceeds the selected limit. The CSV is written before that failure. A guest deadline miss is a separate comparison against actual elapsed dots. Multi-slice frames accumulate all work since the last completed frame even across LCD-off stretches. The single-slice summary helps distinguish those long intervals. Both measures exclude intentional pacing. Neither measures completed optical panel transitions. Pairing checks all guest slice durations and frame flags. It cannot check guest registers or pixels from the board trace alone. Repeat the scalar probe on both routes to compare packed pixels and the simulator checkpoints.
 
 For a host workload breakdown, set FRAME_TRACE=1 as above and pass
-`--probe private/main.probe` to scripts/deadlines.py. A P record counts ROM fetches
+`--probe private/main.probe` to `gbtools deadlines`. A P record counts ROM fetches
 that reached the scalar interpreter hook and distinct bank/PC pairs between
 completed frames. Helpers can bypass the hook. These counts describe guest
 workload and cannot measure instruction cache misses directly. The comparison
@@ -96,7 +96,7 @@ for mode in standard compact; do
   bash scripts/check-replay "$ROM" "private/$mode"
 done
 FRAME_TRACE=1 bash scripts/scalar-replay "$ROM" compiler/tests/data/main.inc >private/main.probe
-python3 scripts/deadlines.py private/standard.log private/compact.log \
+cargo run --quiet --locked --manifest-path ../Cargo.toml -- deadlines private/standard.log private/compact.log \
   --probe private/main.probe --require-all >private/paired.csv
 ```
 

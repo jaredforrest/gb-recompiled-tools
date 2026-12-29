@@ -1,6 +1,6 @@
 # InkBoy Rust recovery
 
-The import keeps the original host tools at the root and the exact tested Rust source from a7a22dc in [rust](rust). All 36 historical Rust commits are ancestors of the import. Alternative experiments are preserved in history. Their changes can conflict or regress performance, so the working tree uses the fastest measured configuration. The names below describe the original experiments. Only main is needed on GitHub.
+The import keeps the original host tools at the root and the tested runtime from a7a22dc and updated Rust analysis tools in [rust](rust). All 36 historical Rust commits are ancestors of the import. Alternative experiments are preserved in history. Their changes can conflict or regress performance, so the working tree uses the fastest measured configuration. The names below describe the original experiments. Only main is needed on GitHub.
 
 For an isolated historical checkout, run this from the repository root with a fresh destination. The historical checkout has the Rust project at its root. Substitute any commit from the table to inspect another experiment.
 
@@ -12,11 +12,11 @@ The tag `dmg-correctness-v1` preserves the correctness baseline. The repository 
 
 ## Reproduce the benchmark analysis
 
-With Python 3.11 or newer and Node.js, run these commands from the repository root. The measurements and scripted input are included. No cartridge or device is required for the analysis.
+With current stable Rust, Cargo and Node.js, run these commands from the repository root. The measurements and scripted input are included. No cartridge or device is required for the analysis.
 
 ```bash
+cargo run --locked -- geometry benchmarks/geometry
 cd benchmarks/geometry
-python3 analyze.py
 node check.js
 ```
 

@@ -10,14 +10,15 @@ On a partial transfer, the bulk background path can consume pixel 159 and hand o
 
 ## Reproduce the comparison
 
-Use Python 3.11+, Node.js and Git in the extracted directory. The strict command exits with status 1 on any frame over budget.
+Use stable Rust, Cargo and Node.js in the repository root. The strict command exits with status 1 on any frame over budget.
 
 ```bash
-git clone -b perf/geometry source.bundle src
-python3 analyze.py
+cargo build --locked
+cd benchmarks/geometry
+../../target/debug/gbtools geometry .
 node check.js
-python3 src/scripts/cache_windows.py solo.trace geom.trace >windows.csv
-python3 src/scripts/deadlines.py solo.trace geom.trace --probe host.probe --require-all >strict.csv
+../../target/debug/gbtools cache-windows solo.trace geom.trace >windows.csv
+../../target/debug/gbtools deadlines solo.trace geom.trace --probe host.probe --require-all >strict.csv
 ```
 
 The analysis verifies capture checksums and guest boundaries. It computes the intersection of late frames from spans, mc, mix, cm and solo before opening geom.trace. The 1,302 selected frames all took more than 15,000 microseconds in those five captures. The overall result includes all completed intervals, including 11 multi-slice LCD transitions. The guest deadline uses elapsed Game Boy dots. Synchronous packing and submission count toward the time, while pacing, e-paper settling and the subsequent live trial are excluded. The scene names and dirty rows come from a matching input script and host replay. A single capture per build cannot quantify repeatability.

@@ -2,6 +2,8 @@
 
 The [InkBoy Rust recompiler and runtime](rust/README.md) live in `rust/`. The [40 MHz device report](rust/GEOMETRY.md) covers the fastest measured configuration, which met the 15 ms deadline on 24,822 of 26,366 frames. Run its build commands inside `rust/`. The [history and recovery guide](RUST_HISTORY.md) explains how to reproduce the comparison or recover any earlier experiment.
 
+For recorded traces, run `cargo run --locked -- geometry benchmarks/geometry` at the repository root. The same binary provides `frames`, `deadlines`, `cache-windows` and `pc-samples`. Use `--help` on each command for its arguments. Historical experiment notes describe the tools in their original bundles.
+
 ## Host tools
 
 Whole-cartridge analysis, bounded branch coverage expansion and host differential tests for [GB Recompiled](https://github.com/arcanite24/gb-recompiled). The scanner uses the upstream C++20 decoder and analyzer. The test runner links generated C with the C11 runtime. It needs no SDL, board, game files or network access after checkout for the synthetic tests.
