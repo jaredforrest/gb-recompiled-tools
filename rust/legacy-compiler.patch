@@ -1,0 +1,87 @@
+diff --git a/rust/compiler/Cargo.toml b/rust/compiler/Cargo.toml
+index b18139d..bec25bc 100644
+--- a/rust/compiler/Cargo.toml
++++ b/rust/compiler/Cargo.toml
+@@ -11,3 +11,4 @@ outline-resident = ["wram-fusion"]
+ outline-single = ["outline-resident"]
+ direct-tail = ["outline-single"]
+ expanded-chain = ["direct-tail"]
++word-dispatch = ["direct-tail"]
+diff --git a/rust/compiler/src/pages.rs b/rust/compiler/src/pages.rs
+index acfce1b..0166c58 100644
+--- a/rust/compiler/src/pages.rs
++++ b/rust/compiler/src/pages.rs
+@@ -773,6 +773,7 @@ fn emit_pages(
+     let mut entries = BTreeMap::<u32, Vec<Instruction>>::new();
+     for (key, ops) in pages {
+         let fun = name(key);
++        let body_start = src.len();
+         if mode == Mode::Leaf
+             && ops.len() == 2
+             && ops.iter().all(|i| {
+@@ -1038,6 +1039,12 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
+         } else {
+             src.push_str("_=>return hit,} hit=1;pc=(*ctx).pc; } }\n");
+         }
++        if cfg!(feature = "word-dispatch") && mode == Mode::Resident
++            && layout.is_some_and(|l| l.fusion.is_some()) && ops.len() >= 32 {
++            let body=src.split_off(body_start);
++            src.push_str(&body.replace("pc=(*ctx).pc;", "pc=u32::from((*ctx).pc);")
++                .replace("(*ctx).pc=pc;", "(*ctx).pc=pc as u16;"));
++        }
+     }
+     if let Some(plan) = layout {
+         dispatch = plan.dispatch(&entries, rom);
+diff --git a/rust/compiler/src/pages/registers.rs b/rust/compiler/src/pages/registers.rs
+index f7eb81b..7ad9234 100644
+--- a/rust/compiler/src/pages/registers.rs
++++ b/rust/compiler/src/pages/registers.rs
+@@ -141,7 +141,15 @@ pub(super) fn lower(run: &[Instruction]) -> Option<String> {
+     }
+     // Use ordinary lowering for cheap moves. Focus on removing redundant
+     // flag writes and calls to the ALU.
+-    if locals.writes & 0xf00 == 0 {
++    if cfg!(feature="word-dispatch") {
++        for region in ["hram", "wram"] {
++            let field = format!("(*ctx).{region}");
++            if locals.code.matches(&field).count() >= 2 {
++                locals.code=format!("let {region}={field};{}",locals.code.replace(&field,region));
++            }
++        }
++    }
++    if locals.writes & 0xf00 == 0 && !(cfg!(feature="word-dispatch") && locals.code.contains(".add(")) {
+         return None;
+     }
+     let mut out = String::new();
+@@ -207,7 +215,21 @@ mod tests {
+                 add(&[instruction(0x81, 0), i, instruction(0x9f, 0)]);
+             }
+         }
++        if cfg!(feature = "word-dispatch") {
++        // Store, overwrite A, reload the same byte, and mix both regions.
++        let w = instruction(0xea, 0xd123);
++        let h = instruction(0xe0, 0x9b);
++        let rw = instruction(0xfa, 0xd123);
++        let rh = instruction(0xf0, 0x9b);
++        let clear = instruction(0xaf, 0);
++        add(&[w, clear, rw]);
++        add(&[h, clear, rh]);
++        add(&[w, rh, h, rw, clear, rh]);
++        add(&[rh, w, clear, h, rw]);
++        assert_eq!(count, 461);
++    } else {
+         assert_eq!(count, 453);
++    }
+         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+         let dir = env::temp_dir().join(format!("gb-locals-{}", std::process::id()));
+         fs::create_dir(&dir).unwrap();
+diff --git a/rust/scripts/tool b/rust/scripts/tool
+index d2307f5..2db6d96 100755
+--- a/rust/scripts/tool
++++ b/rust/scripts/tool
+@@ -7,4 +7,5 @@ if [[ ${OUTLINE_RESIDENT:-0} == 1 ]]; then features=(--features outline-resident
+ if [[ ${OUTLINE_RESIDENT:-0} == all ]]; then features=(--features outline-single); fi
+ if [[ ${OUTLINE_RESIDENT:-0} == jump ]]; then features=(--features direct-tail); fi
+ if [[ ${OUTLINE_RESIDENT:-0} == expanded ]]; then features=(--features expanded-chain); fi
++if [[ ${OUTLINE_RESIDENT:-0} == word ]]; then features=(--features word-dispatch); fi
+ exec cargo run --locked --offline --quiet "${features[@]}" --manifest-path "$kit/../compiler/Cargo.toml" -- "$@"

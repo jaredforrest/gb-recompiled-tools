@@ -8,6 +8,8 @@ For recorded traces, run `cargo run --locked -- geometry benchmarks/geometry` at
 
 See [the direct-jump and dual-core benchmarks](rust/DUAL.md) for the 40 MHz InkBoy measurements. The exact measured queue implementation is at commit `500b17d`. The refactored runtime on main carries the same changes in its split modules.
 
+See [the word-sized dispatch comparison](rust/WORD_DISPATCH.md) for the latest compiled CPU measurements.
+
 For slow frames and consecutive overruns, see [the smoothness comparison](SMOOTHNESS.md).
 See also [the Oak’s lab scroll and scheduling benchmark](rust/SCROLL.md).
 
