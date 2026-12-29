@@ -20,7 +20,23 @@ fn emitted_timing_and_bank_guards() {
     assert_eq!(count, 6);
     let dir = env::temp_dir().join(format!("gb-static-execute-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    let fixture = r#"
+    let fixture = FIXTURE;
+    fs::write(dir.join("fixture.rs"), code + fixture).unwrap();
+    let compiled = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+        .current_dir(&dir)
+        .args(["--edition=2021", "fixture.rs"])
+        .status()
+        .unwrap();
+    let ok = compiled.success()
+        && Command::new(dir.join("fixture"))
+            .status()
+            .unwrap()
+            .success();
+    fs::remove_dir_all(dir).unwrap();
+    assert!(ok);
+}
+
+const FIXTURE: &str = r#"
 #[derive(Default)]
 struct Registers{a:u8}
 #[derive(Default)]
@@ -69,17 +85,3 @@ fn main(){unsafe{
     assert_eq!(cpu.elapsed,68);
 }}
 "#;
-    fs::write(dir.join("fixture.rs"), code + fixture).unwrap();
-    let compiled = Command::new(env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
-        .current_dir(&dir)
-        .args(["--edition=2021", "fixture.rs"])
-        .status()
-        .unwrap();
-    let ok = compiled.success()
-        && Command::new(dir.join("fixture"))
-            .status()
-            .unwrap()
-            .success();
-    fs::remove_dir_all(dir).unwrap();
-    assert!(ok);
-}
