@@ -6,6 +6,11 @@ The [compiled CPU and work RAM experiment](rust/DENSE_CPU.md) remains opt-in. It
 
 For recorded traces, run `cargo run --locked -- geometry benchmarks/geometry` at the repository root. The same binary provides `frames`, `deadlines`, `cache-windows` and `pc-samples`. Use `--help` on each command for its arguments. Historical experiment notes describe the tools in their original bundles.
 
+See [the direct-jump and dual-core benchmarks](rust/DUAL.md) for the 40 MHz InkBoy measurements. The exact measured queue implementation is at commit `500b17d`. The refactored runtime on main carries the same changes in its split modules.
+
+For slow frames and consecutive overruns, see [the smoothness comparison](SMOOTHNESS.md).
+See also [the Oak’s lab scroll and scheduling benchmark](rust/SCROLL.md).
+
 ## Rust host tools
 
 Use current stable Rust and Cargo on Linux. From this checkout run

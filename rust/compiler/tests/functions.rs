@@ -101,13 +101,22 @@ mod inputs;
 use inputs::mode_inputs;
 fn build_mode(mode: Mode) -> String {
     let (rom, map, visits) = mode_inputs();
-    let (code,n,asm)=generate_with_mode(
-        &rom,
-        &map,
-        &format!("{visits}1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010"),mode,
-    )
-    .unwrap();
-    assert_eq!(n, 88);
+    let visits = format!("{visits}1200 00:0220\n1200 00:0221\n1200 00:0230\n1200 00:0231\n1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010");
+    let outlined = cfg!(feature = "outline-resident") && mode == Mode::Resident;
+    let (code, n, asm) = if outlined {
+        // Exercise both the hot run and its event-boundary side exit
+        // using the same synthetic register and WRAM cases below.
+        gb_static::pages::functions::generate_profiled(&rom, &map, &visits, "1\n1", 2)
+    } else {
+        generate_with_mode(&rom, &map, &visits, mode)
+    }.unwrap();
+    assert_eq!(n, 92);
+    for target in [552, 568] {
+        assert_eq!(
+            code.contains(&format!("pc={target};(*ctx).pc=pc;")),
+            outlined && cfg!(feature = "direct-tail")
+        );
+    }
     let fused = cfg!(feature = "wram-fusion") && mode == Mode::Resident;
     assert_eq!(code.contains("let cell="), fused);
     assert_eq!(code.contains("'step:{"), mode == Mode::Resident);
@@ -117,7 +126,7 @@ fn build_mode(mode: Mode) -> String {
     );
     assert_eq!(asm.contains(".global body_0040"), mode == Mode::Leaf);
     assert_eq!(code.contains("fn rare("), mode == Mode::Split);
-    assert_eq!(code.contains("fn slow("), mode == Mode::Outline);
+    assert_eq!(code.contains("fn slow("), mode == Mode::Outline || outlined);
     let code = format!(
         "pub const FUSED:bool={};pub const LINK:bool={};pub const LEAF:bool={};\n{code}",
         fused,

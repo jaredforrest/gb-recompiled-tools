@@ -29,11 +29,6 @@ unsafe fn blit_tiles(
         origin = start;
         (*entry).start = origin;
         (*entry).tag = tag;
-        memcpy(
-            &raw mut (*entry).words as *mut u16 as *mut ::core::ffi::c_void,
-            words as *const ::core::ffi::c_void,
-            (n as usize).wrapping_mul(2),
-        );
         decode_strip(surface, entry, words, origin, lo, hi);
     }
     if len == 160 && left == 0 && right == 160 {
@@ -79,44 +74,30 @@ unsafe fn changed_strip(
 ) -> (u32, u32, u32) {
     let mut lo: u32 = 0;
     let mut hi: u32 = n;
-    if n == 21
-        && (*entry).tag == tag
-        && memcmp(
-            (&raw mut (*entry).words as *mut u16).add(1) as *const ::core::ffi::c_void,
-            words as *const ::core::ffi::c_void,
-            40,
-        ) == 0
-    {
-        if origin == 2 {
-            memmove(
-                &raw mut (*entry).shades as *mut u8 as *mut ::core::ffi::c_void,
-                (&raw mut (*entry).shades as *mut u8).add(24) as *const ::core::ffi::c_void,
-                160,
-            );
-            origin = 0;
-        } else {
-            origin = origin.wrapping_add(1);
-        }
-        lo = 20;
-    } else if n == 21
-        && (*entry).tag == tag
-        && memcmp(
-            &raw mut (*entry).words as *mut u16 as *const ::core::ffi::c_void,
-            words.add(1) as *const ::core::ffi::c_void,
-            40,
-        ) == 0
-    {
-        if origin == 0 {
-            memmove(
-                (&raw mut (*entry).shades as *mut u8).add(24) as *mut ::core::ffi::c_void,
-                &raw mut (*entry).shades as *mut u8 as *const ::core::ffi::c_void,
-                160,
-            );
-            origin = 2;
-        } else {
-            origin = origin.wrapping_sub(1);
-        }
-        hi = 1;
+        if n == 21
+            && (*entry).tag == tag
+            && shifted_match((&raw const (*entry).words).cast::<u16>().add(1), words)
+        {
+            if origin == 2 {
+                slide_pixels(&mut *entry, false);
+                origin = 0;
+            } else {
+                origin = origin.wrapping_add(1);
+            }
+            slide_tiles(&mut (*entry).words, false);
+            lo = 20;
+        } else if n == 21
+            && (*entry).tag == tag
+            && shifted_match((&raw const (*entry).words).cast::<u16>(), words.add(1))
+        {
+            if origin == 0 {
+                slide_pixels(&mut *entry, true);
+                origin = 2;
+            } else {
+                origin = origin.wrapping_sub(1);
+            }
+            slide_tiles(&mut (*entry).words, true);
+            hi = 1;
     } else if (*entry).tag == tag {
         (lo, hi) = trim_strip(entry, words, n);
     } else {
@@ -156,6 +137,7 @@ unsafe fn decode_strip(
     let mut i: u32 = lo;
     while i < hi {
         let bits: u32 = *words.offset(i as isize) as u32;
+        (*entry).words[i as usize] = bits as u16;
         let a: *const Quartet = table.offset((bits >> 4 & 15 | bits >> 8 & 240) as isize);
         let b: *const Quartet = table.offset((bits & 15 | bits >> 4 & 240) as isize);
         let q: *mut Word =

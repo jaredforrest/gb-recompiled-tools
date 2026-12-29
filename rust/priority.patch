@@ -1,0 +1,11 @@
+--- a/rust/firmware/board/startup.rs
++++ b/rust/firmware/board/startup.rs
+@@ -39,7 +39,7 @@
+             b"panel\0".as_ptr(),
+             6144,
+             null_mut(),
+-            20,
++            19,
+             null_mut(),
+             1
+         ),

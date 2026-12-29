@@ -14,43 +14,61 @@ struct Row {
     left: u8,
     right: u8,
     background: bool,
+    slot: u8,
 }
-static mut ROWS: [Row; 144] = [Row {
+// Slot zero refers to the saved line. Other slots hold private copies
+// for a live key or multiple disjoint spans on one line. Each extra
+// job consumes one slot, so the maximum queue length is 144 + EXTRA.
+const EXTRA: usize = 12;
+static mut SPANS: [super::LineKey; EXTRA] = unsafe { core::mem::zeroed() };
+static mut USED: usize = 0;
+static mut ROWS: [Row; 144 + EXTRA] = [Row {
     y: 0,
     scy: 0,
     left: 0,
     right: 0,
     background: false,
-}; 144];
+    slot: 0,
+}; 144 + EXTRA];
 static mut OUTPUT: *mut u8 = ptr::null_mut();
 static mut LEN: usize = 0;
 // IDLE -> OFFER -> BUSY -> IDLE. Only the producer can revoke OFFER.
 static STATE: AtomicU32 = AtomicU32::new(0);
 const OFFER: u32 = 1;
 const BUSY: u32 = 2;
-const BATCH: usize = 32;
+const BATCH: usize = 16;
 static mut END: usize = 0;
 static mut DONE: usize = 0;
 static mut REMOTE: u32 = 0;
 static mut LOCAL: u32 = 0;
 
-/// Reuse a dead line key for a long background run. The dot renderer
-/// advances strictly left to right. Only the last queued line can still
-/// be in progress. Never overwrite a key still used for partial reuse.
+/// Return exclusive storage for the next immutable background span.
+/// Never overwrite a queued key or a key needed for partial reuse.
+/// On exhaustion the caller joins the worker before using the strip.
 #[inline(always)]
-pub(super) unsafe fn span_key(y: u8) -> Option<*mut super::LineKey> {
-    if y >= 144 || (LEN != 0 && ROWS[LEN - 1].y == y) {
+pub(super) unsafe fn span_key(y: u8) -> Option<(*mut super::LineKey, u8)> {
+    if y >= 144 {
         return None;
     }
     let line = (&raw mut saved_lines).cast::<LineResult>().add(y as usize);
-    if (*line).dots != 0 || (*line).partial {
+    if (LEN == 0 || ROWS[LEN - 1].y != y) && (*line).dots == 0 && !(*line).partial {
+        return Some((&raw mut (*line).key, 0));
+    }
+    if USED == EXTRA {
         return None;
     }
-    Some(&raw mut (*line).key)
+    let key = (&raw mut SPANS).cast::<super::LineKey>().add(USED);
+    USED += 1;
+    Some((key, USED as u8))
 }
 
 #[inline(always)]
 pub(super) unsafe fn push(surface: Surface, left: u32, right: u32, background: bool) {
+    enqueue(surface, left, right, background, 0);
+}
+
+#[inline(always)]
+pub(super) unsafe fn enqueue(surface: Surface, left: u32, right: u32, background: bool, slot: u8) {
     let n = LEN;
     if n == 0 {
         OUTPUT = surface.pixels;
@@ -61,6 +79,7 @@ pub(super) unsafe fn push(surface: Surface, left: u32, right: u32, background: b
         left: left as u8,
         right: right as u8,
         background,
+        slot,
     };
     LEN = n + 1;
     #[cfg(raster_worker)]
@@ -77,7 +96,11 @@ unsafe fn draw(end: usize) {
         let row = ROWS[i];
         let y = row.y as usize;
         let line = (&raw const saved_lines).cast::<LineResult>().add(y);
-        let key = &raw const (*line).key;
+        let key = if row.slot == 0 {
+            &raw const (*line).key
+        } else {
+            (&raw const SPANS).cast::<super::LineKey>().add(usize::from(row.slot - 1))
+        };
         let surface = Surface {
             pixels: OUTPUT,
             ly: row.y,
@@ -113,8 +136,14 @@ pub(crate) unsafe fn consume() {
         .compare_exchange(OFFER, BUSY, Acquire, Relaxed)
         .is_ok()
     {
+        #[cfg(dual_probe)]
+        SENT.fetch_add((END - DONE) as u32, Relaxed);
         REMOTE += (END - DONE) as u32;
+        #[cfg(dual_probe)]
+        let start = board_cycles();
         draw(END);
+        #[cfg(dual_probe)]
+        WORK.fetch_add(board_cycles().wrapping_sub(start), Relaxed);
         STATE.store(0, Release);
     }
 }
@@ -125,15 +154,24 @@ pub(crate) unsafe fn finish() {
         return;
     }
     if STATE.load(Acquire) != 0 {
+        #[cfg(dual_probe)]
+        let start = board_cycles();
         let _ = STATE.compare_exchange(OFFER, 0, AcqRel, Acquire);
         while STATE.load(Acquire) != 0 {
             core::hint::spin_loop();
         }
+        #[cfg(dual_probe)]
+        { WAIT = WAIT.wrapping_add(board_cycles().wrapping_sub(start)); }
     }
     if LEN != DONE {
         LOCAL += (LEN - DONE) as u32;
+        #[cfg(dual_probe)]
+        let start = board_cycles();
         draw(LEN);
+        #[cfg(dual_probe)]
+        { DRAW = DRAW.wrapping_add(board_cycles().wrapping_sub(start)); }
     }
+    USED = 0;
     DONE = 0;
     LEN = 0;
 }
@@ -142,3 +180,8 @@ pub(crate) unsafe fn totals() -> (u32, u32) {
     finish();
     (REMOTE, LOCAL)
 }
+
+#[cfg(dual_probe)]
+include!("raster_metrics.rs");
+#[cfg(test)]
+include!("raster_tests.rs");

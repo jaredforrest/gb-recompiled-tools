@@ -26,14 +26,11 @@ unsafe extern "C" fn dmg_decode(p: *const GBPPU, lo: u32, hi: u32) -> *mut DmgTi
                 }
                 lut[idx as usize].palette = 256u32.wrapping_add((*p).bgp as u32);
             }
-            memcpy(
-                (&raw mut (*row).shades as *mut u8)
-                    .add(4)
-                    .offset(-(k as isize)) as *mut ::core::ffi::c_void,
-                &raw mut (*(&raw mut lut as *mut PaletteEntry).offset(idx as isize)).shades
-                    as *mut u8 as *const ::core::ffi::c_void,
-                4,
-            );
+            // Both repr(C) records start with a u32 and the shade
+            // arrays follow it at offset four. Copy four shades together.
+            let src = (&raw const lut[idx as usize].shades).cast::<u32>();
+            let dst = (&raw mut (*row).shades).cast::<u32>();
+            dst.add(1 - (k >> 2) as usize).write(src.read());
             k = k.wrapping_add(4);
         }
         (*row).key = key as u32;
@@ -158,4 +155,43 @@ unsafe fn same_strip(a: *const u16, b: *const u16, n: usize) -> bool {
         }
     }
     true
+}
+
+#[inline(never)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+unsafe fn shifted_match(a: *const u16, b: *const u16) -> bool {
+    (0..20).all(|i| *a.add(i) == *b.add(i))
+}
+
+// Load each group before storing it and walk away from the unread end.
+// The incoming edge is filled by source_words. Leave word 21 untouched.
+#[inline(never)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+fn slide_tiles(words: &mut [u16; 22], right: bool) {
+    for step in 0..5 {
+        let base = if right { 16 - 4 * step } else { 4 * step };
+        let src = base + usize::from(!right);
+        let dst = base + usize::from(right);
+        let group = [words[src], words[src + 1], words[src + 2], words[src + 3]];
+        for (offset, word) in group.into_iter().enumerate() {
+            words[dst + offset] = word;
+        }
+    }
+}
+
+// Recenter the 160 retained pixels by three tiles. Strip has u32
+// alignment and its shade array starts 48 bytes into the structure.
+#[inline(never)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+fn slide_pixels(strip: &mut Strip, right: bool) {
+    let p = strip.shades.as_mut_ptr().cast::<u32>();
+    debug_assert!(p.is_aligned());
+    for step in 0..10 {
+        let base = if right { 36 - 4 * step } else { 4 * step };
+        let src = base + if right { 0 } else { 6 };
+        let dst = base + if right { 6 } else { 0 };
+        // Four words at a time, with six words between source and
+        // destination. Both groups are inside the 46-word array.
+        unsafe { core::ptr::copy_nonoverlapping(p.add(src), p.add(dst), 4) }
+    }
 }

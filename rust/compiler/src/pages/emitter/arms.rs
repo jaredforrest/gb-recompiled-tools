@@ -54,7 +54,9 @@ impl Emitter<'_> {
         let mut n = 0;
         while n < ops.len() {
             let first = ops[n];
-            let eligible = self.mode == Mode::Resident && ops.len() >= 16 && self.hot(first.site);
+            let eligible = self.mode == Mode::Resident
+                && ops.len() >= if self.expanded() { 8 } else { 16 }
+                && self.hot(first.site);
             if !eligible || chain.len() == 4 {
                 stitch(src, &mut chain);
             }

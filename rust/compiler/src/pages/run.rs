@@ -1,3 +1,4 @@
+use super::run_tail::emit_tail;
 use super::fusion::memory_prefix;
 use super::*;
 #[derive(Default)]
@@ -109,20 +110,8 @@ impl Batch {
         if ram {
             guard.push_str("(*ctx).wram_bank==1 && ")
         }
-        // A hot conditional tail reserves the taken cost and refunds four dots when untaken.
         if let Some(branch) = tail {
-            let cost = total + if branch.op < 0x40 { 12 } else { 16 };
-            let cond = COND[usize::from(branch.op >> 3 & 3)];
-            let target = branch.target().unwrap();
-            let next = branch.next();
-            writeln!(
-                out,
-                "if {guard}!gb_stop_or_step(ctx) && reserve(ctx,{cost}){{{fast}
-                    pc=if {cond}{{{target}}}else{{(*ctx).safe_ticks+=4;{next}}};
-                    (*ctx).pc=pc;continue;
-                    }}else{{"
-            )
-            .unwrap();
+            emit_tail(out, branch, total, &guard, &fast);
         } else {
             writeln!(
                 out,
@@ -136,10 +125,13 @@ impl Batch {
 fn changes_sp(i: Instruction) -> bool {
     matches!(i.op, 0x31 | 0x33 | 0x3b | 0xe8 | 0xf9)
 }
-fn fallback(run: &[Instruction], mode: Mode, out: &mut String) {
+fn fallback(run: &[Instruction], mode: Mode, resident: bool, out: &mut String) {
     // Separate the rare event-boundary path from the hot frame.
     // A true result propagates the original instruction side exit.
-    let outline = mode == Mode::Outline && run.len() >= 2;
+    let outline = (mode == Mode::Outline && run.len() >= 2)
+        || (resident
+            && cfg!(feature = "outline-resident")
+            && (run.len() >= 2 || cfg!(feature = "outline-single")));
     if outline {
         out.push_str("#[cold] #[inline(never)] unsafe fn slow(ctx:*mut GBContext)->bool{");
     }
@@ -169,7 +161,11 @@ pub(super) fn emit_run(
     let mut index = 0;
     while index < run.len() {
         let start = index;
-        let (batch, len) = Batch::collect(&run[start..], mode, tail.is_some());
+        let (batch, len) = Batch::collect(
+            &run[start..],
+            mode,
+            tail.is_some_and(|i| !matches!(i.op, 0x18 | 0xc3)),
+        );
         index += len;
         let branch = tail.filter(|_| index == run.len());
         let single = len == 1
@@ -183,7 +179,10 @@ pub(super) fn emit_run(
             index = start + 1;
             continue;
         }
+        let resident = mode == Mode::Resident
+            && layout.is_some_and(|l| l.fusion.is_some())
+            && batch.address_guard.is_empty();
         batch.emit(&run[start..index], layout, out, branch);
-        fallback(&run[start..index], mode, out);
+        fallback(&run[start..index], mode, resident, out);
     }
 }

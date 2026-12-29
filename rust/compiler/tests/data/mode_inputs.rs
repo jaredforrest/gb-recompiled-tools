@@ -30,6 +30,10 @@ pub(super) fn mode_inputs() -> (Vec<u8>, String, String) {
     rom[512..515].copy_from_slice(&[0x04, 0x20, 5]);
     rom[528..532].copy_from_slice(&[0x04, 0xc2, 0x18, 2]);
     map.push_str("\nfn 00:0200 0200 0201\nfn 00:0210 0210 0211");
+    // INC B followed by unconditional JR and JP outside the map.
+    rom[544..547].copy_from_slice(&[0x04, 0x18, 5]);
+    rom[560..564].copy_from_slice(&[0x04, 0xc3, 0x38, 2]);
+    map.push_str("\nfn 00:0220 0220 0221\nfn 00:0230 0230 0231");
     // These banked entries intentionally collide in the resident target cache.
     rom[32768 + 0xc3..32768 + 0xc5].copy_from_slice(&[0x3e, 9]);
     map.push_str("\nfn 02:40c3 40c3\nfn 00:0300");

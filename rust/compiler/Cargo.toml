@@ -7,3 +7,7 @@ publish = false
 [features]
 # Opt in on the host generator. No firmware-side feature is needed.
 wram-fusion = []
+outline-resident = ["wram-fusion"]
+outline-single = ["outline-resident"]
+direct-tail = ["outline-single"]
+expanded-chain = ["direct-tail"]

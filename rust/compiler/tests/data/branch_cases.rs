@@ -1,6 +1,6 @@
 unsafe fn check_branches(ctx: *mut GBContext) {
-    for (pc, taken, next, cost) in [(512u16, 520, 515, 16u32), (528, 536, 532, 20)] {
-        for (initial, expected, refund) in [(0u8, taken, 0u32), (255, next, 4)] {
+    for (pc, taken, next, cost) in [(512u16, 520, 515, 16u32), (528, 536, 532, 20),(544,552,552,16),(560,568,568,20)] {
+        for (initial, expected, refund) in [(0u8, taken, 0u32), (255, next, if taken==next {0}else{4})] {
             (*ctx).pc = pc;
             (*ctx).safe_ticks = cost + 1;
             (*ctx).bc.bytes_mut().b = initial;

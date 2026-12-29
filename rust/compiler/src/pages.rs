@@ -102,6 +102,7 @@ mod scalar;
 use scalar::{plain, scalar};
 mod fusion;
 mod run;
+mod run_tail;
 use run::emit_run;
 mod native;
 use native::compile;

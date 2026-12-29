@@ -8,27 +8,14 @@ impl Emitter<'_> {
         src: &mut String,
         candidate: &mut usize,
     ) {
-        let Self {
-            layout,
-            rom,
-            mode,
-            weights,
-            ..
-        } = *self;
+        let layout = self.layout;
         let last = *ops.last().unwrap();
         if matches!(
             last.op,
             0x18 | 0xc3 | 0x20 | 0x28 | 0x30 | 0x38 | 0xc2 | 0xca | 0xd2 | 0xda
         ) {
             let conditional = !matches!(last.op, 0x18 | 0xc3);
-            let fuse = mode == Mode::Resident
-                && conditional
-                && weights
-                    .and_then(|w| w.get(&last.site))
-                    .copied()
-                    .unwrap_or(0)
-                    >= 1000
-                && !polls_memory(rom, last);
+            let fuse = self.fuse_tail(last, conditional);
             emit_run(
                 candidate,
                 &ops[..ops.len() - 1],
@@ -41,7 +28,7 @@ impl Emitter<'_> {
             if conditional {
                 write!(src, "if {}{{", COND[usize::from(last.op >> 3 & 3)]).unwrap()
             }
-            let poll = if polls_memory(rom, last) {
+            let poll = if polls_memory(self.rom, last) {
                 "try_fixed_point(ctx);"
             } else {
                 ""
@@ -57,6 +44,22 @@ impl Emitter<'_> {
         } else {
             emit_run(candidate, ops, src, layout, None);
         }
+    }
+    fn fuse_tail(&self, last: Instruction, conditional: bool) -> bool {
+        let threshold = if self.expanded() && !conditional {
+            100
+        } else {
+            1000
+        };
+        self.mode == Mode::Resident
+            && (conditional || (cfg!(feature = "direct-tail") && self.profiled()))
+            && self
+                .weights
+                .and_then(|w| w.get(&last.site))
+                .copied()
+                .unwrap_or(0)
+                >= threshold
+            && !polls_memory(self.rom, last)
     }
     fn jump(&self, key: u32, last: Instruction, target: u16, t: u8, poll: &str, src: &mut String) {
         let Self { layout, mode, .. } = *self;

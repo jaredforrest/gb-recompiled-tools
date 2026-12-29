@@ -16,6 +16,10 @@ enum Pass {
     Fixture { directory: PathBuf },
     /// Rebuild the dashboard and tables for the pinned geometry experiment.
     Geometry { root: PathBuf },
+    /// Compare severe frames, consecutive misses and accumulated execution delay.
+    Smoothness(smoothness::Options),
+    /// Decode selected ordinary slices from both Xtensa tick hooks.
+    DualSamples { baseline: PathBuf, capture: PathBuf, nm: PathBuf, symbols: PathBuf },
     /// Attribute sampled replay PCs to linked functions.
     PcSamples {
         baseline: PathBuf,
@@ -60,6 +64,7 @@ mod deadlines;
 mod differential;
 mod fixture;
 mod frames;
+mod smoothness;
 mod geometry;
 mod samples;
 mod stats;
@@ -71,6 +76,8 @@ fn main() -> Result<()> {
     match Cli::parse().pass {
         Pass::Fixture { directory } => fixture::write(&directory),
         Pass::Geometry { root } => geometry::run(&root),
+        Pass::Smoothness(options) => smoothness::run(options),
+        Pass::DualSamples { baseline, capture, nm, symbols } => samples::dual(baseline, capture, nm, symbols),
         Pass::PcSamples {
             baseline,
             capture,

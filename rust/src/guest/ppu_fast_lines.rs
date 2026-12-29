@@ -142,19 +142,7 @@ unsafe fn shift_background(
     delta: u32,
 ) {
     let edge: u32 = (if delta == 1 { 20 } else { 0 }) as u32;
-    if edge != 0 {
-        memmove(
-            &raw mut (*k).data as *mut u16 as *mut ::core::ffi::c_void,
-            (&raw mut (*k).data as *mut u16).add(1) as *const ::core::ffi::c_void,
-            40,
-        );
-    } else {
-        memmove(
-            (&raw mut (*k).data as *mut u16).add(1) as *mut ::core::ffi::c_void,
-            &raw mut (*k).data as *mut u16 as *const ::core::ffi::c_void,
-            40,
-        );
-    }
+    slide_tiles(&mut (*k).data, edge == 0);
     source_words(
         (&raw mut (*k).data as *mut u16).offset(edge as isize),
         (*ctx).vram,

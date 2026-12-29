@@ -86,7 +86,7 @@ unsafe fn blit_long_run(p: *mut GBPPU, ctx: *const GBContext, y: u32, count: u32
     let scroll = draw_scroll(&*p);
     let left = u32::from((*p).draw_x);
     #[cfg(raster)]
-    if let Some(key) = raster::span_key((*p).ly) {
+    if let Some((key, slot)) = raster::span_key((*p).ly) {
         (*key).bgp = (*p).bgp;
         (*key).scx = scroll;
         source_words(
@@ -99,7 +99,7 @@ unsafe fn blit_long_run(p: *mut GBPPU, ctx: *const GBContext, y: u32, count: u32
             160,
             u32::from((*p).ly),
         );
-        raster::push(Surface::live(p), left, left + count, true);
+        raster::enqueue(Surface::live(p), left, left + count, true, slot);
         return;
     }
     let mut words: [u16; 21] = [0; 21];

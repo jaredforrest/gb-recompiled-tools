@@ -64,11 +64,6 @@ extern "C" {
         _: usize,
     ) -> *mut ::core::ffi::c_void;
     fn memset(_: *mut ::core::ffi::c_void, _: i32, _: usize) -> *mut ::core::ffi::c_void;
-    fn memmove(
-        _: *mut ::core::ffi::c_void,
-        _: *const ::core::ffi::c_void,
-        _: usize,
-    ) -> *mut ::core::ffi::c_void;
     fn memcmp(_: *const ::core::ffi::c_void, _: *const ::core::ffi::c_void, _: usize) -> i32;
 }
 

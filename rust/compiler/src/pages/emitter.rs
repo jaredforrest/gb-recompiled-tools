@@ -109,12 +109,14 @@ assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
     }
 }
 impl Emitter<'_> {
+    fn profiled(&self)->bool {self.layout.is_some_and(|l|l.fusion.is_some())}
+    fn expanded(&self)->bool {cfg!(feature="expanded-chain") && self.profiled()}
     fn hot(&self, site: Site) -> bool {
         self.weights
             .and_then(|w| w.get(&site))
             .copied()
             .unwrap_or(0)
-            >= 1000
+            >= if self.expanded(){100}else{1000}
     }
     fn split(&self, ops: &[Instruction]) -> bool {
         self.mode == Mode::Split && ops.len() >= 48 && ops.iter().any(|i| self.hot(i.site))

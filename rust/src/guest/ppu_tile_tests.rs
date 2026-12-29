@@ -4,6 +4,42 @@ pub(crate) mod tile_tests {
     pub(crate) static VIDEO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
+    fn strip_keys_follow_changed_and_scrolled_pixels() {
+        let _lock = VIDEO.lock().unwrap();
+        let mut strip: Strip = unsafe { core::mem::zeroed() };
+        let mut pixels = [0u8; 160];
+        let mut words: [u16; 21] = core::array::from_fn(|i| (2417 * i) as u16);
+        unsafe {
+            let saved = strip_mem[0];
+            strip_mem[0] = (&raw mut strip).cast();
+            for step in 0..96 {
+                let bgp = if step < 48 { 0xe4 } else { 0x1b };
+                match step % 24 {
+                    0..=7 => words.rotate_left(1),
+                    8..=15 => words.rotate_right(1),
+                    16 => words[0] ^= 255,
+                    17 => words[20] ^= 0xff00,
+                    18 => words[10] ^= 0x55aa,
+                    19 => words.reverse(),
+                    _ => (),
+                }
+                let surface = Surface { pixels: pixels.as_mut_ptr(), ly: 0, scy: 0, bgp };
+                let skip = step % 8;
+                blit_tiles(surface, words.as_ptr(), 0, skip as u32, 160, 0, 160);
+                assert_eq!(strip.words[..21], words);
+                for (i, &shade) in pixels.iter().enumerate() {
+                    let x = i + skip;
+                    let [lo, hi] = words[x / 8].to_le_bytes();
+                    let raw = tile_pixel(lo, hi, 7 - (x % 8) as u8);
+                    assert_eq!(shade, apply_palette(raw, bgp));
+                }
+            }
+            strip_mem[0] = saved;
+        }
+    }
+
+
+    #[test]
     fn fragments_preserve_neighbors_at_all_alignments() {
         let tile = DmgTileRow {
             key: 0,
@@ -89,90 +125,5 @@ pub(crate) mod tile_tests {
         }
     }
 
-    #[test]
-    fn viewport_matches_every_scroll_and_alignment() {
-        let mut strip = [0u32; 46];
-        unsafe {
-            let src = strip.as_mut_ptr().cast::<u8>();
-            for i in 0..184 {
-                src.add(i).write((i * 151 + i / 7) as u8);
-            }
-            for offset in 0..24 {
-                for alignment in 0..4 {
-                    let mut output = [0xa5a5a5a5u32; 42];
-                    let dst = output.as_mut_ptr().cast::<u8>();
-                    copy_view(dst.add(4 + alignment), src, offset);
-                    for i in 0usize..168 {
-                        let x = i.wrapping_sub(4 + alignment);
-                        let expected = if x < 160 {
-                            src.add(offset + x).read()
-                        } else {
-                            0xa5
-                        };
-                        assert_eq!(dst.add(i).read(), expected);
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn strip_equality_checks_alignment_and_last_pixel_pair() {
-        let a = [0u32; 11];
-        let mut b = a;
-        unsafe {
-            let src = a.as_ptr().cast::<u16>();
-            for delta in [0, 1] {
-                let dst = b.as_mut_ptr().cast::<u16>().add(delta);
-                for size in 1..=21 {
-                    assert!(same_strip(src, dst, size));
-                    for i in 0..size {
-                        dst.add(i).write(0xa55a);
-                        assert!(!same_strip(src, dst, size));
-                        dst.add(i).write(0);
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn aligned_rows_match_unaligned_byte_path() {
-        let _guard = VIDEO.lock().unwrap();
-        // Use identical VRAM
-        // bytes at opposite alignments, including signed tiles and map wrap.
-        let mut storage = [0u16; 8193];
-        let base = storage.as_mut_ptr().cast::<u8>();
-        unsafe {
-            for offset in [0, 8193] {
-                for i in 0..8192 {
-                    base.add(offset + i).write((i * 137 + i / 17) as u8);
-                }
-            }
-            band_owner = base;
-            tile_band.vram = core::ptr::null();
-            for lcdc in [0, 16] {
-                for x in [0, 91, 248, 255] {
-                    for y in 0..256 {
-                        let mut a = [0u16; 21];
-                        let mut b = a;
-                        source_words(a.as_mut_ptr(), base, lcdc, 0x9800, x, y, 160, y % 144);
-                        source_words(
-                            b.as_mut_ptr(),
-                            base.add(8193),
-                            lcdc,
-                            0x9800,
-                            x,
-                            y,
-                            160,
-                            y % 144,
-                        );
-                        assert_eq!(a, b);
-                    }
-                }
-            }
-            band_owner = core::ptr::null();
-            tile_band.vram = core::ptr::null();
-        }
-    }
+    include!("ppu_view_tests.rs");
 }

@@ -150,3 +150,6 @@ pub fn run(
     let pcs = packets(&capture, run.len())?;
     count(&prior, &pcs, &symbols(&fs::read_to_string(nm)?)?, per_frame)
 }
+
+mod dual;
+pub use dual::dual;
