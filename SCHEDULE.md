@@ -2,6 +2,17 @@
 
 This Rust simulator replays measured work, including existing overlap across cores, audio computation, packing and submission. It leaves firmware and guest behavior untouched. It tests a timestamped presentation queue against a nominal display clock. It cannot establish physical panel speed, input responsiveness, APU correctness or I²S continuity.
 
+## Interactive dashboard
+
+Download [the standalone dashboard](benchmarks/schedule/index.html) and open it locally. It shows offline projections. The proposed scheduler has not been installed or benchmarked on the InkBoy. The original firmware was restored after the last hardware capture.
+
+To regenerate the dashboard from a repository checkout, run the following from the root with Cargo, Bash, GNU seq and Node installed.
+
+```bash
+bash benchmarks/schedule/run.sh
+(cd benchmarks/schedule && node check.js)
+```
+
 ## Reproduce without a cartridge
 
 Run from the repository root with Rust and Cargo. The CSV columns use microseconds unless stated otherwise. The default sweep includes zero, half, one and two DMG frames plus the minimum delays rounded up to whole microseconds.
