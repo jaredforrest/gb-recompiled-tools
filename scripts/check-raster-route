@@ -11,7 +11,8 @@ for mode in baseline threaded; do
  flags=()
  if [[ $mode == threaded ]]; then
    root=$(cd "$(dirname "$0")/..";pwd)
-   flags=(--cfg raster --cfg raster_worker --cfg audio_worker)
+   flags=(--cfg raster --cfg raster_worker)
+   if [[ ${AUDIO_WORKER:-1} == 1 ]]; then flags+=(--cfg audio_worker); fi
  fi
  mkdir "$tmp/$mode"
  src="$tmp/$mode/src"
@@ -38,11 +39,11 @@ RS
    echo 'static mut PCM:Vec<u8>=Vec::new();'
    sed -n '/^static mut MONO:/,/^unsafe fn execute(/{ /^unsafe fn execute(/!p; }' "$root/firmware/sim/platform.rs" | sed '/let mut hash = MONO;/a\    (*(&raw mut PCM)).extend_from_slice(core::slice::from_raw_parts(p.cast(),2*n));'
    sed '
-   /for (j, row)/i\    use std::io::Write; use super::audio::samples; use std::sync::atomic::{AtomicBool, Ordering}; static STOP: AtomicBool = AtomicBool::new(false); let mut digest=2166136261u32; let mut out=std::io::BufWriter::new(std::io::stdout());\n    #[cfg(raster_worker)] let task=std::thread::spawn(|| {while !STOP.load(Ordering::Acquire) {super::ppu::raster::consume();super::audio_job::consume(); std::hint::spin_loop();}});
+   /for (j, row)/i\    use std::io::Write; use super::audio::samples; use std::sync::atomic::{AtomicBool, Ordering}; static STOP: AtomicBool = AtomicBool::new(false); let mut digest=2166136261u32; let mut out=std::io::BufWriter::new(std::io::stdout());\n    #[cfg(raster_worker)] let task=std::thread::spawn(|| {while !STOP.load(Ordering::Acquire) {super::ppu::raster::consume();#[cfg(audio_worker)] super::audio_job::consume(); std::hint::spin_loop();}});
    /let mut total/i\        samples=0;
    /total += u64::from(play_slice/a\            out.write_all(core::slice::from_raw_parts((&raw const (*(*ctx).ppu.cast::<GBPPU>()).framebuffer).cast(),23040)).unwrap();\n            for mask in super::ppu::ink_changed {out.write_all(&mask.to_le_bytes()).unwrap();} super::ppu::ink_changed=[0;5];out.write_all(&*(&raw mut PCM)).unwrap();(*(&raw mut PCM)).clear();super::audio::check_tail(&mut out);
    /println!/c\        snapshot(\&*ctx,\&mut digest); writeln!(out,"R {} {} {} {:04x} state={:08x} mono={:08x}",j+1,total,{samples},(*ctx).pc,digest,{MONO}).unwrap();
-   /gb_context_destroy/i\    #[cfg(raster_worker)] {STOP.store(true,Ordering::Release);task.join().unwrap();let (r,l)=super::ppu::raster::totals();eprintln!("threaded rows {r} local {l}"); assert!(r>0);let (a,b,d)=super::audio_job::totals();eprintln!("worker audio {a} local {b} dots {d}");assert!(a>0);}
+   /gb_context_destroy/i\    #[cfg(raster_worker)] {STOP.store(true,Ordering::Release);task.join().unwrap();let (r,l)=super::ppu::raster::totals();eprintln!("threaded rows {r} local {l}"); assert!(r>0);#[cfg(audio_worker)] {let (a,b,d)=super::audio_job::totals();eprintln!("worker audio {a} local {b} dots {d}");assert!(a>0);}}
    ' "$root/compiler/src/runner.rs.in"
  } >> "$src/guest/gbrt.rs"
  grep -q 'extend_from_slice' "$src/guest/gbrt.rs"
