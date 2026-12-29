@@ -59,13 +59,13 @@ Only the listed source files are allowed by .gitignore. Keep cartridges, capture
 
 ## Fuse generated instructions
 
-`fuse.py` is an optional build-time pass for a **little-endian DMG runtime with a verified event window**. It recognizes the generated C format at the pinned revision. It has no cartridge addresses, symbols or object code. It leaves the original code and interior dispatch labels intact. Use two fresh copies of the same generated cart project.
+`gbtools fuse` is an optional build-time pass for a **little-endian DMG runtime with a verified event window**. It recognizes the generated C format at the pinned revision. It has no cartridge addresses, symbols or object code. It leaves the original code and interior dispatch labels intact. Use two fresh copies of the same generated cart project.
 
 ~~~sh
-python3 fuse.py training/generated --profile
+build/cargo/debug/gbtools fuse training/generated --profile
 # Compile and run your deterministic host replay from training/.
 # Normal process exit writes training/counts.bin.
-python3 fuse.py target/generated --counts training/counts.bin --limit 64 \
+build/cargo/debug/gbtools fuse target/generated --counts training/counts.bin --limit 64 \
   --report groups.csv --test-header groups.h
 ~~~
 
@@ -104,9 +104,9 @@ The differential dispatcher test compiles both C dispatch implementations agains
 With the same runtime requirements as the fusion section, an optional probe counts only visits that pass the group's register and address guards. It computes temporary register values, performs no writes to guest memory and leaves the original instructions in charge of all timing. A probe does not predict successful event-window reservation. Use a fresh host process with a fixed input replay and compare its guest state against the original.
 
 ~~~sh
-python3 fuse.py training/generated --profile-eligible
+build/cargo/debug/gbtools fuse training/generated --profile-eligible
 # Build and run the host replay in training/ to create counts.bin.
-python3 fuse.py target/generated --counts training/counts.bin --all --report groups.csv
+build/cargo/debug/gbtools fuse target/generated --counts training/counts.bin --all --report groups.csv
 build/cargo/debug/gbtools compact target/generated
 ~~~
 
@@ -117,7 +117,7 @@ build/cargo/debug/gbtools compact target/generated
 Run these passes on fresh pinned output in this order. Use a private copy of the generated runtime.
 
 ~~~sh
-python3 fuse.py generated --counts training/counts.bin --limit 1024
+build/cargo/debug/gbtools fuse generated --counts training/counts.bin --limit 1024
 build/cargo/debug/gbtools loops generated
 build/cargo/debug/gbtools compact generated
 build/cargo/debug/gbtools stops generated

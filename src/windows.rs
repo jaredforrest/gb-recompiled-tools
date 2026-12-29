@@ -17,7 +17,7 @@ static inline __attribute__((always_inline)) void step_jump(GBContext *c,unsigne
     else gbrt_timed_jump(c,pc,n);
 }
 ";
-fn location(addr: &str) -> Option<(&'static str, String)> {
+pub fn location(addr: &str) -> Option<(&'static str, String)> {
     let cap = re!(r"^GB_(WRAM0|WRAMX|HRAM)_BASE \+ (0x[0-9a-f]+)$").captures(addr)?;
     let off = hex(&cap[2]).ok()?;
     match &cap[1] {

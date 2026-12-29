@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp:
         run(tools,"compact",out)
         run(tools,"dispatch","original",out,cc)
         shutil.copytree("original","profile")
-        run(sys.executable,harness.with_name("fuse.py"),"profile","--profile-eligible")
+        run(tools,"fuse","profile","--profile-eligible")
         for path in Path("profile").glob("cart_funcs_*.c"):
             run(cc,"-std=gnu11","-fsyntax-only","-Iprofile","-Iprofile/runtime/include",path)
     sources = [out/"runtime/src"/(f+".c") for f in
@@ -99,7 +99,7 @@ with tempfile.TemporaryDirectory() as tmp:
     if not local:
         run("./compare",folder/"arms.csv","branches")
 
-        run(sys.executable,harness.with_name("fuse.py"),out,"--test-header","groups.h")
+        run(tools,"fuse",out,"--test-header","groups.h")
         run(cc,"-std=gnu11","-O2","-ffunction-sections","-fdata-sections","-Igenerated",
             "-Igenerated/runtime/include","-I.",harness.with_name("fusion_test.c"),
             out/"cart.c",out/"cart_rom.c",*out.glob("cart_funcs_*.c"),

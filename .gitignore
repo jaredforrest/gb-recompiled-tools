@@ -7,9 +7,7 @@
 !/test.py
 !/filter.patch
 !/LICENSE
-!/fuse.py
 !/fusion_test.c
-!/fusion.py
 !/discovery.cpp
 !/discovery.hpp
 !/Cargo.toml

@@ -13,6 +13,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Pass {
+    /// Fuse or profile eligible instruction groups.
+    Fuse(fuse::Options),
     /// Compact generated dispatch pages.
     Compact {
         root: PathBuf,
@@ -91,7 +93,10 @@ fn sites() -> &'static Regex {
 
 mod compact;
 mod dispatch;
+mod emit;
+mod fuse;
 mod loops;
+mod lower;
 mod page;
 #[cfg(test)]
 mod probes;
@@ -99,6 +104,7 @@ mod stops;
 mod windows;
 fn main() -> Result<()> {
     match Cli::parse().pass {
+        Pass::Fuse(options) => fuse::run(options),
         Pass::Compact {
             root,
             keep_wrappers,
