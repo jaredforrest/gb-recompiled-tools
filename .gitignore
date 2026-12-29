@@ -4,7 +4,6 @@
 !/CMakeLists.txt
 !/scan.cpp
 !/test.c
-!/test.py
 !/filter.patch
 !/LICENSE
 !/fusion_test.c

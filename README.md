@@ -8,7 +8,7 @@ Whole-cartridge analysis, bounded branch coverage expansion and host differentia
 
 ## Build and test
 
-Use Linux with Git, CMake 3.20+, Ninja, GNU patch, Python 3.9+, current stable Rust and Cargo, GCC and G++ with C++20 support. From this repository run
+Use Linux with Git, CMake 3.20+, Ninja, GNU patch, current stable Rust and Cargo, GCC and G++ with C++20 support. From this repository run
 
 ```sh
 git clone https://github.com/arcanite24/gb-recompiled.git ../gb-recompiled
@@ -46,7 +46,7 @@ arms.csv records candidates and selections. Shorter paths win first, then physic
 ## Check selected paths without playing through them
 
 ```sh
-python3 test.py "$PWD/build/gbscan" "$PWD/build/gbselect" cc "$PWD/build/cargo/debug/gbtools" /path/to/cart.gb /path/to/trace.map 64
+build/cargo/debug/gbtools differential "$PWD/build/gbscan" "$PWD/build/gbselect" cc /path/to/cart.gb /path/to/trace.map 64
 ```
 
 Use a budget that selects at least one path. This command regenerates in a temporary directory. It enters each selected arm directly with randomized registers, HL in WRAM, interrupts disabled and continuous device clocks. It checks step cycles, CPU registers and flags, bank, divider, I/O, DMG WRAM and VRAM, PPU and synchronized APU state. The harness uses an 8-bit bank setup and targets ordinary DMG mappings. Unsupported configurations, uncompiled entries and state mismatches should be investigated individually.

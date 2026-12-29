@@ -21,14 +21,13 @@ add_executable(gbselect "${GB_SOURCE}/recompiler/src/main.cpp" filtered.cpp)
 target_link_libraries(gbselect PRIVATE gbrecomp_core)
 target_compile_definitions(gbselect PRIVATE
     GBRECOMP_DEFAULT_RUNTIME_DIR="${GB_SOURCE}/runtime" GBRECOMP_VERSION="generic")
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_program(CARGO cargo REQUIRED)
 set(TOOLS "${CMAKE_CURRENT_BINARY_DIR}/cargo/debug/gbtools")
 add_custom_target(rust_tools ALL
     COMMAND "${CARGO}" build --locked --target-dir "${CMAKE_CURRENT_BINARY_DIR}/cargo"
     BYPRODUCTS "${TOOLS}" WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
-add_test(NAME differential COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test.py"
-         "$<TARGET_FILE:gbscan>" "$<TARGET_FILE:gbselect>" "${CMAKE_C_COMPILER}" "${TOOLS}")
+add_test(NAME differential COMMAND "${TOOLS}" differential
+         "$<TARGET_FILE:gbscan>" "$<TARGET_FILE:gbselect>" "${CMAKE_C_COMPILER}")
 add_test(NAME passes COMMAND "${CARGO}" test --locked --target-dir "${CMAKE_CURRENT_BINARY_DIR}/cargo"
          WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(passes PROPERTIES ENVIRONMENT "CC=${CMAKE_C_COMPILER}")

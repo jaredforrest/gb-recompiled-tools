@@ -13,6 +13,8 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Pass {
+    /// Check a synthetic or user-supplied cartridge against the interpreter.
+    Differential(differential::Options),
     /// Fuse or profile eligible instruction groups.
     Fuse(fuse::Options),
     /// Compact generated dispatch pages.
@@ -92,8 +94,10 @@ fn sites() -> &'static Regex {
 }
 
 mod compact;
+mod differential;
 mod dispatch;
 mod emit;
+mod fixture;
 mod fuse;
 mod loops;
 mod lower;
@@ -104,6 +108,7 @@ mod stops;
 mod windows;
 fn main() -> Result<()> {
     match Cli::parse().pass {
+        Pass::Differential(options) => differential::verify(options),
         Pass::Fuse(options) => fuse::run(options),
         Pass::Compact {
             root,
