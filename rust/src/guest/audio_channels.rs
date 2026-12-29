@@ -99,12 +99,24 @@ impl Channel3 {
         }
     }
     fn step(&mut self, cycles: u32) {
-        self.timer = self.timer.wrapping_add(cycles);
-        while self.timer as i32 >= self.period() as i32 {
-            self.timer -= self.period();
-            self.wave_pos = (self.wave_pos + 1) & 31;
-            self.freq = oscillator_period(self.nr33, self.nr34, 2) as u16;
+        let elapsed = self.timer.wrapping_add(cycles);
+        let first = self.period();
+        if (elapsed as i32) < first as i32 {
+            self.timer = elapsed;
+            return;
         }
+        // Consume the latched interval first, including any trigger delay.
+        // With no register write inside this step every reload then agrees.
+        let reload = oscillator_period(self.nr33, self.nr34, 2);
+        self.freq = reload as u16;
+        let remaining = elapsed - first;
+        let extra = if remaining < reload {
+            0
+        } else {
+            remaining / reload
+        };
+        self.timer = remaining - extra * reload;
+        self.wave_pos = (self.wave_pos + 1 + extra as i32) & 31;
     }
     fn wave_address(&self, addr: u16, dmg: bool) -> Option<usize> {
         if !self.enabled {
@@ -135,3 +147,36 @@ impl Channel3 {
     }
 }
 // A zero period reloads the timer without changing the volume.
+
+#[cfg(test)]
+mod wave_tests {
+    use super::*;
+
+    #[test]
+    fn reloads_match_individual_edges() {
+        for first in [0, 2, 10, 38, 4096, 4104] {
+            for freq in [0, 1, 2000, 2032, 2046, 2047] {
+                for cycles in [0, 1, 2, 3, 95, 96, 383, 384, 8192] {
+                    let mut wave: Channel3 = unsafe { core::mem::zeroed() };
+                    wave.freq = first;
+                    wave.nr33 = freq as u8;
+                    wave.nr34 = (freq >> 8) as u8;
+                    wave.wave_pos = 31;
+                    wave.timer = wave.period() - 1;
+                    let mut reference = wave;
+                    reference.timer += cycles;
+                    while reference.timer >= reference.period() {
+                        reference.timer -= reference.period();
+                        reference.wave_pos = (reference.wave_pos + 1) & 31;
+                        reference.freq = (2048 - freq) * 2;
+                    }
+                    wave.step(cycles);
+                    assert_eq!(
+                        (wave.freq, wave.timer, wave.wave_pos),
+                        (reference.freq, reference.timer, reference.wave_pos)
+                    );
+                }
+            }
+        }
+    }
+}

@@ -65,3 +65,61 @@ The stock display and audio drivers ran on the same InkBoy at 40 MHz with the re
 Both traces passed CRC and matched the scalar cycle and frame completion sequence for every slice. The Red times differ by less than a frame because the measurement ends at completion before the last pacing wait. Panel wake counts include unchanged images. A timely wake can still find no new frame ready. Both boots logged the same I2C initialization warning seen on the prior Red benchmark.
 
 A separate interpreter probe identified 236 Yellow slices executing the repeated channel 3 volume write loop. Those slices used 72.695 seconds of work on the board, with a median of 313.74 ms. The other slices still used 394.159 seconds, exceeding the entire 313.517 second guest budget. The association does not isolate the cost of the APU from CPU dispatch, synchronization or memory access. The lab and starter sequence alone took 105.76 seconds for 66.29 guest seconds without that loop. Preserve timed I/O and verify the output stream when optimizing both paths.
+
+## Training with the optimized runtime
+
+The new workflow derives code boundaries, counts guarded work-RAM accesses in a private Xtensa simulator image and checks both simulator runs against an interpreter replay. The final image contains no counters. The generated code keeps the normal checks on the active RAM bank, address range and available time before a device event. A fresh profile is important when the runtime changes because the number of times a reservation succeeds can change.
+
+In the same environment as above, set OUT to a new private directory and run from rust/. The log can be followed with `tail -f "$OUT/counts/run.log"` and then `tail -f "$OUT/verify/run.log"`.
+
+```bash
+set -euo pipefail
+umask 077
+export REPLAY_ROWS="$PWD/compiler/tests/data/yellow-jp-v10.inc"
+export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
+export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
+WRAM_LIMIT=40 bash scripts/train-resident "$ROM" --auto "$REPLAY_ROWS" "$OUT"
+RASTER=1 CLIP_JOBS=1 AUDIO_WORKER=0 PLAYOUT=1 bash scripts/firmware "$ROM" "$OUT/game" "$OUT/board" board
+```
+
+Use a matching symbol file in place of `--auto` when one is available. Automatic discovery still needs an appropriate training route. Input and generated files must stay private. The build neither connects to a board nor writes flash.
+
+To compare with a previously verified run, set BASE to its uninstrumented simulator log. Use the same QEMU build and flags for both images.
+
+```bash
+rustc --edition 2021 scripts/check.rs -o "$OUT/check"
+"$OUT/check" "$BASE" "$OUT/verify/run.log"
+"$OUT/check" "$BASE" "$OUT/verify/run.log" --ranges >"$OUT/windows.csv"
+```
+
+The checker rejects missing trace rows and mismatched checkpoints. Counters from the instrumented pass include measurement overhead and must be excluded. Simulator work is useful for ranking changes. Actual delivery deadlines, cache stalls, I²S drops and e-paper service intervals require a new InkBoy run.
+
+## Optimized paired results at 40 MHz
+
+The [four captures](../benchmarks/cartridges/) contain timing counters only. Compare each game with its own earlier replay. The optimized Red build reused its previous generated cartridge. Yellow used the symbol-free training command above, which selected 40 of 343 guarded WRAM sequences. These accounted for 667,684 of 751,756 observed hits. The two applications occupied 2,284,992 and 2,312,400 bytes respectively. Both application and bootloader configurations passed the 40 MHz audit. The board reported 39,983–39,992 kHz across the two runs. The original flash was verified and the home menu returned after testing.
+
+| Metric | Red before | Red after | Yellow before | Yellow after |
+|---|---:|---:|---:|---:|
+| Guest seconds | 442.335 | 442.335 | 313.517 | 313.517 |
+| Elapsed through last completion (s) | 442.330 | 442.329 | 473.400 | 313.510 |
+| Effective speed | 100% | 100% | 66.23% | 100% |
+| Work per frame (ms) | 9.256 | 8.659 | 25.014 | 14.274 |
+| Frames at or below 15 ms | 96.12% | 97.26% | 50.61% | 64.42% |
+| Ordinary frames over 20 ms | 48 | 27 | 4,837 | 1,650 |
+| Consecutive pairs over 20 ms | 0 | 0 | 3,071 | 567 |
+| Worst ordinary frame (ms) | 27.021 | 24.687 | 327.994 | 193.591 |
+| Missed buffered slice deadlines | 0 | 0 | 18,375 | 5,294 |
+| Peak lag (ms) | 16.671 | 11.458 | 160,102.112 | 2,951.573 |
+| Dropped audio blocks | 0 | 0 | 1,505 | 315 |
+| Skipped panel slots | 2,034 | 2,037 | 1,918 | 2,095 |
+| Total panel slots | 13,632 | 13,632 | 14,564 | 9,768 |
+
+Time spent catching up is included. The scheduler can finish on time despite perceptible pauses. All eight Yellow slices above 100 ms occurred in the opening at indices 364, 416 and 419–424. The lab and starter scene had 2,021 late slices even though the scene took 66.426 seconds for 66.294 seconds of gameplay. The [scene CSV](../benchmarks/cartridges/yellow-scenes.csv) reports slice costs. To reproduce the late counts, accumulate completion gaps and subtract cumulative guest dots converted to whole microseconds. Align the maximum with the measured PLAYOUT peak to account for the interval before the first timing sample (30 µs on Yellow). The count above 18,000 µs reproduces the board counter exactly.
+
+### Changes and checks
+
+* A masked interrupt no longer forces device updates on every CPU instruction. EI, RETI, HALT, pending DMA and timer events retain synchronization barriers.
+* Controller polling reads the current input latch in reserved CPU windows. Identical active NR32 writes can leave the audio interval pending. Changed writes keep their timed bus strobe. The wave channel accounts separately for its first latched period and subsequent reloads. Muted or constant waveforms can advance without emitting redundant mixer deltas.
+* Across the 236 Yellow slices identified by the reference volume loop, measured work fell from 72.695 to 5.441 seconds. The other 18,496 slices fell from 394.159 to 260.974 seconds. These are associations across the combined build. They do not isolate the cost of a single change.
+* The uninstrumented Xtensa runs matched 84 Yellow and 99 plus 18 Red checkpoints. Simulated total work fell 46.06%, 8.68% and 8.24% respectively. The alternate Red route's peak increased 2.28%, so its strict performance comparison reported a regression. That route was tested in simulation only.
+* All three host routes matched the previous revision's pixels, dirty masks and PCM. Both board traces passed CRC and matched the host cycle and frame completion sequence. There were 47 runtime and 32 compiler test passes, 79 passing DMG and Blargg ROM results and 1,048,576 randomized SameBoy comparison steps. Nine boot variants for other models still fail. The additional device suite recorded 13 audio, four memory timing and eight OAM passes. OAM timing-effect test 7 produced no result in both engines, leaving that suite incomplete. Both boots retained the prior I²C initialization warning.

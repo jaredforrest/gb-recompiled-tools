@@ -45,6 +45,11 @@ unsafe extern "C" fn gbrt_read8_impl(ctx: *mut GBContext, addr: u16, trigger_oam
     {
         return reserved_rom(ctx, addr);
     }
+    // JOYP is sampled from the input latch. Device ticks inside a
+    // reservation cannot change the pins or start a DMA transfer.
+    if addr == 0xff00 && reserved_io(ctx) {
+        return bus_read_joypad(ctx);
+    }
     sync_bus!(ctx, addr, address);
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {
         return bus_read_blocked(ctx, addr);
@@ -112,6 +117,20 @@ unsafe extern "C" fn gbrt_write8_impl(
         }
         return;
     }
+    if addr == 0xff00 && reserved_io(ctx) {
+        *(*ctx).io = value;
+        return;
+    }
+    // NR32 is a pure level latch. Identical writes leave the entire
+    // pending interval at one level. A change must still synchronize
+    // both clocks at the bus strobe, before the final instruction dot.
+    #[cfg(not(audio_worker))]
+    if addr == 0xff1c && reserved_io(ctx) && capture_audio(ctx) != 0 {
+        let apu = (*ctx).apu.cast::<super::audio::GBAudio>();
+        if !apu.is_null() && (*apu).nr52 & 0x80 != 0 && (*apu).ch3.nr32 == value {
+            return;
+        }
+    }
     sync_bus!(ctx, addr, i32::from(addr));
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {
         return;
@@ -144,3 +163,11 @@ include!("bus_read_io.rs");
 include!("bus_write.rs");
 include!("bus_write_io.rs");
 include!("bus_lcd.rs");
+
+#[inline(always)]
+unsafe fn reserved_io(ctx: *mut GBContext) -> bool {
+    s3_cpu.owner == ctx
+        && (*ctx).safe_ticks != 0
+        && (*ctx).dma.pending == 0
+        && (*ctx).dma.active == 0
+}

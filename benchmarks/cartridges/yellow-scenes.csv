@@ -1,0 +1,8 @@
+rows,scene,slices,guest_seconds,elapsed_seconds,work_seconds,over_20ms,peak_ms,wave_loop_slices
+1..12,Intro and naming,3418,57.1935,57.1883,44.3377,236,193.591,86
+13..26,House and Pallet Town,963,16.1106,16.1134,13.6754,48,28.249,0
+27..35,Encounter and walk to lab,2490,41.6666,41.6769,33.8821,145,33.198,38
+36..51,Lab and starter,3960,66.2935,66.4255,62.8846,457,32.474,0
+52..63,Rival battle,3930,65.784,65.6506,51.8452,275,32.51,38
+64..76,Lab exit and Route 1,2486,41.6167,41.8399,39.3953,386,36.771,36
+77..84,Wild Rattata,1485,24.8523,24.6156,20.3947,116,33.643,38

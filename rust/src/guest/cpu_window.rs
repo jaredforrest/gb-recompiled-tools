@@ -47,9 +47,10 @@ unsafe fn s3_window(c: *mut GBContext) -> u32 {
         return 0;
     }
     let io = (*c).io;
-    // STAT can fire mid-window. Other enabled sources block batching
-    // when requested. The programmable timer requires scalar updates.
-    if *io.add(7) & 4 != 0 || *io.add(0x80) & (2 | (*io.add(15) & 31)) != 0 {
+    // With IME clear a pending IRQ cannot interrupt the window. HALT
+    // leaves it, EI flushes through ime_pending and RETI commits before
+    // setting IME. Reads and writes of IE/IF still synchronize the bus.
+    if *io.add(7) & 4 != 0 || ((*c).ime != 0 && *io.add(0x80) & (2 | (*io.add(15) & 31)) != 0) {
         return 0;
     }
     let lcd = (*p).lcdc & 0x80 != 0;

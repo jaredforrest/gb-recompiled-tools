@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Private cartridge training and replay verification. No flash operations.
+set -euo pipefail
+umask 077
+(( $# == 4 )) || { echo 'usage: train-resident ROM CODE.sym|--auto ROWS NEW_DIR' >&2; exit 2; }
+root=$(cd "$(dirname "$0")/..";pwd)
+rom=$(realpath "$1")
+export REPLAY_ROWS=$(realpath "$3")
+mkdir -- "$4"
+dir=$(realpath "$4")
+export FUNCTION_MODE=resident OUTLINE_RESIDENT=jump WRAM_FUSION=1
+unset WRAM_PROFILE WRAM_SITES RASTER CLIP_JOBS AUDIO_WORKER PLAYOUT
+bash "$root/scripts/standalone" "$rom" "$2" "$dir/all" "$REPLAY_ROWS"
+bash "$root/scripts/scalar-replay" "$rom" "$REPLAY_ROWS" >"$dir/reference"
+grep '^R ' "$dir/reference" >"$dir/expected"
+check_run() {
+    grep -q '^COMPLETE' "$1/run.log"
+    tr -d '\r' <"$1/run.log" | grep '^R ' >"$1/checkpoints"
+    cmp "$dir/expected" "$1/checkpoints"
+}
+WRAM_SITES=1 bash "$root/scripts/sim-wram" "$rom" "$dir/all" "$dir/counts"
+check_run "$dir/counts"
+export WRAM_PROFILE="$dir/counts/sites.txt" WRAM_LIMIT=${WRAM_LIMIT:-40}
+test -s "$WRAM_PROFILE.sha256"
+bash "$root/scripts/functions" "$rom" "$dir/all" "$dir/game"
+bash "$root/scripts/run" "$rom" "$dir/game" "$dir/verify"
+check_run "$dir/verify"
+echo "Verified generated cartridge in $dir/game"

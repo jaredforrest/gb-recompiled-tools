@@ -115,6 +115,16 @@ unsafe fn block_wave(a: *mut GBAudio, cycles: u32, phase: u32, route: u32, mix: 
         };
         let shift: u32 = if level != 0 { level.wrapping_sub(1) } else { 0 };
         let period: i32 = (2048 - ((*a).ch3.nr33 as i32 | ((*a).ch3.nr34 as i32 & 7) << 8)) * 2;
+        // A muted or constant waveform contributes one initial delta.
+        // The oscillator still advances through every sample position.
+        let wave = &mut (*a).ch3;
+        let nibble = wave.wave_ram[0] & 15;
+        if gain == 0 || (period <= 32 && wave.wave_ram == [nibble * 17; 16]) {
+            let value = gain.wrapping_mul(((i32::from(nibble) >> shift) - 8) as u32);
+            mix[0] = mix[0].wrapping_add(value);
+            wave.step(cycles);
+            return;
+        }
         let mut edge = (*a).ch3.period() as i32 - (*a).ch3.timer as i32;
         if edge <= cycles as i32 {
             (*a).ch3.freq = period as u16;
@@ -145,3 +155,7 @@ unsafe fn block_wave(a: *mut GBAudio, cycles: u32, phase: u32, route: u32, mix: 
         (*a).ch3.wave_pos = pos as i32;
     }
 }
+
+#[cfg(test)]
+#[path = "audio_block_tests.rs"]
+mod wave_block_tests;
