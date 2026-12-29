@@ -1,4 +1,3 @@
-
 use super::*;
 #[test]
 fn deterministic_loop_and_protected_boundary() {
