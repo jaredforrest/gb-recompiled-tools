@@ -18,18 +18,22 @@ struct Row {
 }
 // Slot zero refers to the saved line. Other slots hold private copies
 // for a live key or multiple disjoint spans on one line. Each extra
-// job consumes one slot, so the maximum queue length is 144 + EXTRA.
+// job consumes one slot, so the maximum queue length is 144 + EXTRA + CLIPS.
 const EXTRA: usize = 12;
 static mut SPANS: [super::LineKey; EXTRA] = unsafe { core::mem::zeroed() };
 static mut USED: usize = 0;
-static mut ROWS: [Row; 144 + EXTRA] = [Row {
+#[cfg(clip_jobs)]
+include!("raster_clips.rs");
+#[cfg(not(clip_jobs))]
+const CLIPS: usize = 0;
+static mut ROWS: [Row; 144 + EXTRA + CLIPS] = [Row {
     y: 0,
     scy: 0,
     left: 0,
     right: 0,
     background: false,
     slot: 0,
-}; 144 + EXTRA];
+}; 144 + EXTRA + CLIPS];
 static mut OUTPUT: *mut u8 = ptr::null_mut();
 static mut LEN: usize = 0;
 // IDLE -> OFFER -> BUSY -> IDLE. Only the producer can revoke OFFER.
@@ -94,6 +98,11 @@ pub(super) unsafe fn enqueue(surface: Surface, left: u32, right: u32, background
 unsafe fn draw(end: usize) {
     for i in DONE..end {
         let row = ROWS[i];
+        #[cfg(clip_jobs)]
+        if usize::from(row.slot) > EXTRA {
+            paint_clip(row);
+            continue;
+        }
         let y = row.y as usize;
         let line = (&raw const saved_lines).cast::<LineResult>().add(y);
         let key = if row.slot == 0 {
@@ -171,6 +180,8 @@ pub(crate) unsafe fn finish() {
         #[cfg(dual_probe)]
         { DRAW = DRAW.wrapping_add(board_cycles().wrapping_sub(start)); }
     }
+    #[cfg(clip_jobs)]
+    { CLIP_LEN = 0; }
     USED = 0;
     DONE = 0;
     LEN = 0;

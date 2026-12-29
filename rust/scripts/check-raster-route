@@ -12,6 +12,7 @@ for mode in baseline threaded; do
  if [[ $mode == threaded ]]; then
    root=$(cd "$(dirname "$0")/..";pwd)
    flags=(--cfg raster --cfg raster_worker)
+   if [[ ${CLIP_JOBS:-0} == 1 ]]; then flags+=(--cfg clip_jobs); fi
    if [[ ${AUDIO_WORKER:-1} == 1 ]]; then flags+=(--cfg audio_worker); fi
  fi
  mkdir "$tmp/$mode"

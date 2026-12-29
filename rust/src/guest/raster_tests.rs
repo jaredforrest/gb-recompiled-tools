@@ -42,3 +42,71 @@ fn queued_spans_keep_live_keys_and_release_slots_at_join() {
         strip_mem[0] = old;
     }
 }
+
+#[cfg(clip_jobs)]
+#[test]
+fn clips_freeze_vram_and_palette_at_every_alignment() {
+    let _guard = super::tile_tests::VIDEO.lock().unwrap();
+    unsafe {
+        finish();
+        let mut p: super::GBPPU = core::mem::zeroed();
+        let mut mem = [0u8; 8193];
+        let v = &mut mem[1..];
+        let dst = (&raw mut p.framebuffer).cast::<[u8; 23040]>();
+        for skip in 0..8u32 {
+            for width in 16..48u32 {
+                let left = (width % 8) as usize;
+                (*dst).fill(255);
+                p.draw_x = left as u16;
+                p.lcdc = 1 | ((width as u8 & 1) << 4);
+                p.bgp = (skip * 31 + width) as u8;
+                for (i, byte) in v.iter_mut().enumerate() {
+                    *byte = (i * 73 + width as usize) as u8;
+                }
+                let mut expected = [255u8; 160];
+                for i in 0..width as usize {
+                    let x = 248 + skip as usize + i;
+                    let tile = v[0x1800 + ((x / 8) % 32)];
+                    let addr = super::get_tile_data_addr(p.lcdc, tile, false) as usize - 0x8000 + 14;
+                    let color = super::tile_pixel(v[addr], v[addr + 1], 7 - (x % 8) as u8);
+                    expected[left + i] = (p.bgp >> (2 * color)) & 3;
+                }
+                assert!(queue_clip(&raw mut p, v.as_ptr(), 0x1800, 248 + skip, 7, width));
+                v.fill(0);
+                p.bgp = 0;
+                finish();
+                assert_eq!(&(&*dst)[..160], &expected);
+                assert_eq!(CLIP_LEN as usize, 0);
+            }
+        }
+    }
+}
+
+#[cfg(clip_jobs)]
+#[test]
+fn clip_overflow_leaves_immediate_path_and_next_frame_available() {
+    let _guard = super::tile_tests::VIDEO.lock().unwrap();
+    unsafe {
+        finish();
+        let mut p: super::GBPPU = core::mem::zeroed();
+        let vram = [0u8; 8192];
+        let pixels = (&raw mut p.framebuffer).cast::<[u8; 23040]>();
+        p.lcdc = 0x11;
+        p.bgp = 0x1b;
+        for _ in 0..2 {
+            (*pixels).fill(255);
+            for y in 0..CLIPS {
+                p.ly = y as u8;
+                assert!(queue_clip(&raw mut p, vram.as_ptr(), 0x1800, 0, 0, 16));
+            }
+            p.ly = CLIPS as u8;
+            assert!(!queue_clip(&raw mut p, vram.as_ptr(), 0x1800, 0, 0, 16));
+            finish();
+            for row in (&*pixels).chunks_exact(160).take(CLIPS) {
+                assert_eq!(&row[..16], &[3; 16]);
+                assert_eq!(&row[16..], &[255; 144]);
+            }
+            assert_eq!((&*pixels)[CLIPS * 160], 255);
+        }
+    }
+}

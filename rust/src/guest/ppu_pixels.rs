@@ -49,6 +49,12 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
     ) {
         return;
     }
+    #[cfg(all(raster, clip_jobs))]
+    if (16..48).contains(&count) && (*p).lcdc & 1 != 0
+        && raster::queue_clip(p, (*ctx).vram, map, x, y, count)
+    {
+        return;
+    }
     if count >= 48 && !(*p).window_active_line && (*p).lcdc as i32 & 0x1 != 0 {
         return blit_long_run(p, ctx, y, count);
     }

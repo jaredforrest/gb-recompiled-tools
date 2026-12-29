@@ -29,6 +29,7 @@ awk 'BEGIN{print "const ROUTE:\x26[Row]=\x26["}
  END{print "];"; if(!n)exit 1}' "$rows" > "$src/route.rs"
 if [[ ${RASTER:-0} == 1 ]]; then
  export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS="${CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS:-} --cfg raster"
+ if [[ ${CLIP_JOBS:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg clip_jobs"; fi
  if [[ $platform == board ]]; then
   export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg raster_worker"
  fi
