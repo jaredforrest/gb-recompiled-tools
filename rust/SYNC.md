@@ -66,3 +66,12 @@ The original audio driver checks for an existing I²C bus and creates one if non
 187 prior misses recovered and 98 new misses appeared. Of 1,250 intervals over 15 ms in all six prior captures, 810 ran faster and 45 recovered. The worst ordinary frame remains 5748 in the lab. The maximum completed interval at frame 2 spans 13 slices.
 
 In the 5,354 frames with at least 32 calls to the partial renderer in the prior simulator probe, the median saving was 710 microseconds. Misses fell from 585 to 517 there and from 959 to 938 elsewhere. This descriptive grouping was chosen for analysis. The comparison measures the combined build and cannot isolate the effect of individual changes. The hardware reported 4,269 panel updates by the end of the script. Changes in asynchronous update count are possible even with identical host pixels.
+
+## Compare from the combined repository
+
+From the repository root, the Rust tools can read the two included captures directly. Use the archive instructions above only with the standalone results archive.
+
+```bash
+cd benchmarks/geometry
+cargo run --locked -- deadlines geom.trace pulse.trace --probe host.probe >paired-sync.csv
+```
