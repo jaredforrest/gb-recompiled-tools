@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+root=$(cd "$(dirname "$0")/.."; pwd)
+if (( $# < 2 || $# > 5 )) || { [[ ${3:-} == --profile ]] && (( $# < 4 )); } || { [[ ${3:-} != --profile ]] && (( $# > 3 )); }; then
+    echo 'usage: direct ROM NEW_DIR [ROOTS | --profile PROFILE_DIR [SITE_LIMIT]]' >&2
+    exit 2
+fi
+digest=$(sha256sum -- "$1" | cut -c1-64)
+if [[ ${3:-} == --profile ]]; then
+    test "$digest" = "$(cat "$4/rom.sha256")" || { echo 'Profile ROM mismatch' >&2; exit 1; }
+fi
+mkdir -- "$2"
+cp -r "$root"/{src,Cargo.toml,Cargo.lock} "$2/"
+if [[ ${3:-} == --profile ]]; then
+    args=()
+    if [[ ${NATIVE:-1} == 1 ]]; then
+        mkdir "$2/xtensa"
+        args+=("$2/xtensa/cart_funcs_native.S")
+        if [[ -f "$4/paths.txt" ]];then
+            test "$(cat "$4/limit")" = "${5:-16000}" || { echo 'Re-train with matching site limit' >&2; exit 1; }
+            args+=("$4/paths.txt")
+        fi
+    fi
+    bash "$root/scripts/tool" profile "$1" "$4/sites.txt" "${5:-16000}" "$2/src/guest/cartridge.rs" "${args[@]}"
+else
+    bash "$root/scripts/tool" compile "$1" "$2/src/guest/cartridge.rs" "${@:3}"
+fi
+printf '\n#[path="cartridge.rs"] mod cartridge;\n' >>"$2/src/guest/gbrt.rs"
+test "$digest" = "$(sha256sum -- "$1" | cut -c1-64)"
+echo "$digest" >"$2/rom.sha256"

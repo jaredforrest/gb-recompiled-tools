@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Compare every framebuffer byte, script checkpoints and dirty masks.
+# Keep intermediate binary frames in a private temporary directory.
+set -euo pipefail
+umask 077
+[[ $# == 3 ]] || { echo 'usage: check-raster-route BASELINE_SRC ROM ROUTE' >&2;exit 2; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for mode in baseline threaded; do
+ root=$(realpath "$1")
+ flags=()
+ if [[ $mode == threaded ]]; then
+   root=$(cd "$(dirname "$0")/..";pwd)
+   flags=(--cfg raster --cfg raster_worker)
+   if [[ ${AUDIO_WORKER:-1} == 1 ]]; then flags+=(--cfg audio_worker); fi
+ fi
+ mkdir "$tmp/$mode"
+ src="$tmp/$mode/src"
+ cp -r "$root/src" "$src"
+ sed -i 's/^mod gbrt;/pub mod gbrt;/' "$src/guest/mod.rs"
+ sed "s/ROM_BYTES/$(stat -c %s "$2")/" "$root/compiler/src/cartridge.rs.in" >"$src/guest/cartridge.rs"
+ echo '#[no_mangle] unsafe extern "C" fn extra_rom(_: *mut GBContext, _: u32, _: u32) -> i32 { 0 }' >>"$src/guest/cartridge.rs"
+ sed '/^extern "C" fn game_audio_submit/,+1d' "$root/compiler/src/profile.rs.in" >"$src/profile.rs"
+ echo 'mod profile; fn main(){profile::main()}' >>"$src/lib.rs"
+ # Test-only sink. Compare every submitted sample and the partially filled
+ # block after each slice, in addition to cumulative checkpoint hashes.
+ cat >>"$src/guest/audio.rs" <<'RS'
+
+pub(super) unsafe fn check_tail(out:&mut impl std::io::Write) {
+    for value in [ink_rate.phase, ink_rate.sum as u32, ink_rate.fill] {
+        out.write_all(&value.to_le_bytes()).unwrap();
+    }
+    out.write_all(core::slice::from_raw_parts((&raw const ink_block).cast(),2*ink_rate.fill as usize)).unwrap();
+}
+RS
+ {
+   echo '#[path="cartridge.rs"] mod cartridge;'
+   echo '#[cfg(raster_worker)] pub(crate) mod app { pub fn notify_raster(){ std::thread::yield_now(); } }'
+   echo 'static mut PCM:Vec<u8>=Vec::new();'
+   sed -n '/^static mut MONO:/,/^unsafe fn execute(/{ /^unsafe fn execute(/!p; }' "$root/firmware/sim/platform.rs" | sed '/let mut hash = MONO;/a\    (*(&raw mut PCM)).extend_from_slice(core::slice::from_raw_parts(p.cast(),2*n));'
+   sed '
+   /for (j, row)/i\    use std::io::Write; use super::audio::samples; use std::sync::atomic::{AtomicBool, Ordering}; static STOP: AtomicBool = AtomicBool::new(false); let mut digest=2166136261u32; let mut out=std::io::BufWriter::new(std::io::stdout());\n    #[cfg(raster_worker)] let task=std::thread::spawn(|| {while !STOP.load(Ordering::Acquire) {super::ppu::raster::consume();#[cfg(audio_worker)] super::audio_job::consume(); std::hint::spin_loop();}});
+   /let mut total/i\        samples=0;
+   /total += u64::from(play_slice/a\            out.write_all(core::slice::from_raw_parts((&raw const (*(*ctx).ppu.cast::<GBPPU>()).framebuffer).cast(),23040)).unwrap();\n            for mask in super::ppu::ink_changed {out.write_all(&mask.to_le_bytes()).unwrap();} super::ppu::ink_changed=[0;5];out.write_all(&*(&raw mut PCM)).unwrap();(*(&raw mut PCM)).clear();super::audio::check_tail(&mut out);
+   /println!/c\        snapshot(\&*ctx,\&mut digest); writeln!(out,"R {} {} {} {:04x} state={:08x} mono={:08x}",j+1,total,{samples},(*ctx).pc,digest,{MONO}).unwrap();
+   /gb_context_destroy/i\    #[cfg(raster_worker)] {STOP.store(true,Ordering::Release);task.join().unwrap();let (r,l)=super::ppu::raster::totals();eprintln!("threaded rows {r} local {l}"); assert!(r>0);#[cfg(audio_worker)] {let (a,b,d)=super::audio_job::totals();eprintln!("worker audio {a} local {b} dots {d}");assert!(a>0);}}
+   ' "$root/compiler/src/runner.rs.in"
+ } >> "$src/guest/gbrt.rs"
+ grep -q 'extend_from_slice' "$src/guest/gbrt.rs"
+ grep -q 'out.write_all' "$src/guest/gbrt.rs"
+ rustc --edition 2021 -Awarnings -O "${flags[@]}" "$src/lib.rs" -o "$tmp/$mode/test"
+ "$tmp/$mode/test" "$2" "$3" "$tmp/$mode/counts" >"$tmp/$mode/result"
+ test -s "$tmp/$mode/result"
+done
+cmp "$tmp/baseline/result" "$tmp/threaded/result"
+echo "PASS full pixel and dirty-mask and PCM stream with checkpoints $(wc -c <"$tmp/threaded/result") bytes"

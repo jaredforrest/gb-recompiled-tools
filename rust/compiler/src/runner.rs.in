@@ -1,0 +1,27 @@
+/// Single-owner host profiling. Timing measurements come from the target build.
+pub unsafe fn run(rom: &[u8], route: &[crate::replay::Row]) {
+    cartridge::rom_data = rom.as_ptr();
+    gbrt_rgb_framebuffer_enabled = false;
+    let ctx = gb_context_create(cartridge::cart_default_config());
+    assert!(!ctx.is_null());
+    cartridge::cart_init(ctx);
+    for i in 0..12 {
+        let memory = calloc(12, core::mem::size_of::<super::ppu::Strip>());
+        assert!(!memory.is_null());
+        super::ppu::strip_mem[i] = memory;
+    }
+    super::ppu::track_video(ctx.cast());
+    (*ctx).callbacks.on_audio_sample = Some(ink_sample);
+    for (j, row) in route.iter().enumerate() {
+        let mut total = 0u64;
+        for i in 0..row.count {
+            total += u64::from(play_slice(ctx, row.keys(i)));
+        }
+        assert_eq!((*ctx).has_unimplemented_interpreter_opcode, 0);
+        println!("{} {} {:04x}", j + 1, total, (*ctx).pc);
+    }
+    gb_context_destroy(ctx);
+    for i in 0..12 {
+        free(super::ppu::strip_mem[i]);
+    }
+}

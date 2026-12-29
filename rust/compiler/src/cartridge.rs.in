@@ -1,0 +1,334 @@
+// Included as a child of gbrt. The parent owns the ABI and all timed operations.
+use super::*;
+
+#[no_mangle]
+pub static mut rom_data: *const u8 = core::ptr::null();
+#[no_mangle]
+pub static rom_size: usize = ROM_BYTES;
+
+#[no_mangle]
+pub extern "C" fn cart_default_config() -> *const GBConfig {
+    // All-zero represents disabled optional features and an empty host policy.
+    static CONFIG: GBConfig = GBConfig {
+        model: GB_MODEL_DMG,
+        enable_audio: true,
+        enable_serial: true,
+        speed_percent: 100,
+        ..unsafe { core::mem::zeroed() }
+    };
+    &CONFIG
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn cart_init(ctx: *mut GBContext) {
+    gb_context_load_rom(ctx, rom_data, rom_size);
+    (*ctx).mbc_type = *rom_data.add(0x147);
+    gb_context_reset(ctx, true);
+}
+
+#[inline]
+unsafe fn gb_pack_flags(ctx: *mut GBContext) {
+    let c = &mut *ctx;
+    c.af.bytes_mut().f = (c.f_z << 7) | (c.f_n << 6) | (c.f_h << 5) | (c.f_c << 4);
+}
+
+#[inline]
+unsafe fn gb_stop_or_step(ctx: *mut GBContext) -> bool {
+    (*ctx).control.stop_or_step != 0
+}
+
+#[inline]
+unsafe fn gbrt_timed_bus_rmw_write8(ctx: *mut GBContext, addr: u16, value: u8) {
+    gb_write8(ctx, addr, value);
+    gb_tick(ctx, 4);
+}
+
+#[no_mangle]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
+pub unsafe extern "C" fn gb_dispatch(ctx: *mut GBContext, addr: u16) {
+    (*ctx).pc = addr;
+    while (*ctx).control.bytes.stopped == 0 && (*ctx).halted == 0 {
+        let pc = (*ctx).pc;
+        if pc < 0x8000 {
+            if s3_cpu.owner != ctx && s3_cpu.dispatch == ctx {
+                s3_enter(ctx)
+            }
+            if s3_cpu.owner == ctx
+                && (*ctx).dma.active == 0
+                && (*ctx).dma.pending == 0
+                && (*ctx).halt_bug == 0
+            {
+                // s3_enter establishes a 64-bank MBC3 mapping for this owner.
+                let bank = if pc < 16384 {
+                    0
+                } else {
+                    u32::from(((*ctx).rom_bank_low & 127).max(1) & 63)
+                };
+                if extra_rom(ctx, bank, pc.into()) != 0 {
+                    continue;
+                }
+            }
+        } else if gbrt_try_execute_hram_stub(ctx, pc) != 0
+            || (pc >= 0xff00 && gbrt_try_execute_highmem_stub(ctx, pc) != 0)
+            || (pc >= 0xc000 && gbrt_try_execute_ram_stub(ctx, pc) != 0)
+        {
+            if gb_stop_or_step(ctx) {
+                break;
+            }
+            continue;
+        }
+        let bank = gb_resolve_rom_bank(ctx, pc);
+        gbrt_execute_dispatch_fallback(ctx, bank, pc, GB_DISPATCH_FALLBACK_PAGE_NOT_COMPILED, 0);
+        if gb_stop_or_step(ctx) {
+            break;
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn gb_dispatch_call(ctx: *mut GBContext, addr: u16) {
+    gb_dispatch(ctx, addr);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn cart_run(ctx: *mut GBContext) {
+    gb_dispatch(ctx, (*ctx).pc);
+}
+
+// LD HL,nn / XOR A / OR (HL) / INC HL / OR (HL) / INC HL twice /
+// OR (HL) / JR NZ. The branch costs four fewer ticks on the last trip.
+// Keep exactly the registers of the final completed iteration.
+#[inline(always)]
+unsafe fn poll_bytes(ctx: *mut GBContext, offset: usize) -> bool {
+    if (*ctx).wram_bank != 1 || (*ctx).safe_ticks <= 72 || (*ctx).ime_pending != 0 {
+        return false;
+    }
+    let p = (*ctx).wram.add(offset);
+    let value = *p | *p.add(1) | *p.add(3);
+    let ticks = if value == 0 {
+        72
+    } else {
+        ((*ctx).safe_ticks - 1) / 76 * 76
+    };
+    if ticks == 0 {
+        return false;
+    }
+    (*ctx).safe_ticks -= ticks;
+    (*ctx).hl.word = 0xc003 + offset as u16;
+    (*ctx).af.bytes_mut().a = value;
+    (*ctx).f_z = u8::from(value == 0);
+    (*ctx).f_n = 0;
+    (*ctx).f_h = 0;
+    (*ctx).f_c = 0;
+    value == 0
+}
+
+#[inline(always)]
+unsafe fn advance(ctx: *mut GBContext, cycles: u32) {
+    if !reserve(ctx, cycles) {
+        slow_tick(ctx, cycles)
+    }
+}
+
+// A four-byte output record built from two ROM streams, HRAM offsets,
+// and a WRAM selector. Restrict the shortcut to disjoint memory and a
+// single bank. Always stop before a device boundary or pointer wrap.
+#[inline(never)]
+unsafe fn records(
+    ctx: *mut GBContext,
+    offsets: [usize; 3],
+    bias: [u8; 2],
+    selector: usize,
+    special: u8,
+    alternate: u8,
+) -> bool {
+    let sp = (*ctx).sp;
+    if (*ctx).wram_bank != 1 || !(0xc002..=0xe000).contains(&sp) {
+        return false;
+    }
+    let stack = usize::from(sp - 0xc002);
+    if (stack..stack + 2).contains(&selector) {
+        return false;
+    }
+    while (*ctx).safe_ticks > 296 {
+        let hl = (*ctx).hl.word;
+        let bc = (*ctx).bc.word;
+        let de = (*ctx).de.word;
+        if !(0x4000..=0x7ffd).contains(&hl)
+            || !(0x4000..0x8000).contains(&bc)
+            || !(0xc000..=0xdffc).contains(&de)
+            || de & 255 > 252
+        {
+            break;
+        }
+        let dst = usize::from(de - 0xc000);
+        if dst < stack + 2 && stack < dst + 4 || (dst..dst + 4).contains(&selector) {
+            break;
+        }
+        let bank = gb_resolve_rom_bank(ctx, hl);
+        let base = (*ctx).rom.add(usize::from(bank) * 16384);
+        let src = base.add(usize::from(hl - 0x4000));
+        let ram = (*ctx).wram;
+        let h = (*ctx).hram;
+        let tile = *ram.add(selector) >> 4;
+        let mut flags = *src.add(2);
+        let combine = flags & 2 != 0;
+        if combine {
+            flags |= *h.add(offsets[2])
+        }
+        let cost = 312 - 16 * u32::from(tile == special) + 16 * u32::from(combine)
+            - 4 * u32::from(flags & 1 != 0);
+        if !s3_take(ctx, cost) {
+            break;
+        }
+        for i in 0..2 {
+            *ram.add(dst + i) = (*h.add(offsets[i]))
+                .wrapping_add(bias[i])
+                .wrapping_add(*src.add(i));
+        }
+        let value = if tile == special {
+            alternate
+        } else {
+            12 * tile
+        };
+        let (sum, carry) = value.overflowing_add(*base.add(usize::from(bc - 0x4000)));
+        let next = bc + 1;
+        (*ctx).bc.word = next;
+        *ram.add(stack) = next as u8;
+        *ram.add(stack + 1) = (next >> 8) as u8;
+        *ram.add(dst + 2) = sum;
+        *ram.add(dst + 3) = flags;
+        (*ctx).af.bytes_mut().a = flags;
+        (*ctx).hl.word = hl + 3;
+        (*ctx).de.word = (de & 0xff00) | u16::from((de as u8).wrapping_add(4));
+        (*ctx).f_c = u8::from(!combine && carry);
+        gb_bit(ctx, 0, flags);
+        if flags & 1 != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+#[inline(always)]
+unsafe fn jump(ctx: *mut GBContext, target: u16, ticks: u8) {
+    if reserve(ctx, ticks.into()) {
+        (*ctx).pc = target
+    } else {
+        slow_jump(ctx, target, ticks)
+    }
+}
+#[inline(always)]
+unsafe fn load(ctx: *mut GBContext, addr: u16, ticks: u8) -> u8 {
+    if (0xc000..0xe000).contains(&addr) && (*ctx).wram_bank == 1 && reserve(ctx, ticks.into()) {
+        return *(*ctx).wram.add(usize::from(addr - 0xc000));
+    }
+    if addr < 0x8000 && reserve(ctx, ticks.into()) {
+        return reserved_rom(ctx, addr);
+    }
+    gbrt_timed_bus_read8(ctx, addr, ticks - 1)
+}
+#[inline(always)]
+unsafe fn store(ctx: *mut GBContext, addr: u16, value: u8, ticks: u8) {
+    if (0xc000..0xe000).contains(&addr) && (*ctx).wram_bank == 1 && reserve(ctx, ticks.into()) {
+        *(*ctx).wram.add(usize::from(addr - 0xc000)) = value;
+    } else {
+        gbrt_timed_bus_write8(ctx, addr, value, ticks - 1);
+    }
+}
+
+// Only entered from the single-owner trampoline. Losing ownership always
+// flushes deferred ticks and resets safe_ticks to zero. EI forces a barrier.
+#[inline(always)]
+unsafe fn reserve(ctx: *mut GBContext, ticks: u32) -> bool {
+    if (*ctx).safe_ticks <= ticks || (*ctx).ime_pending != 0 {
+        return false;
+    }
+    (*ctx).safe_ticks -= ticks;
+    true
+}
+#[inline(never)]
+unsafe fn slow_tick(ctx: *mut GBContext, ticks: u32) {
+    gb_tick(ctx, ticks)
+}
+#[inline(never)]
+unsafe fn slow_jump(ctx: *mut GBContext, pc: u16, ticks: u8) {
+    gbrt_timed_jump(ctx, pc, ticks)
+}
+#[inline(never)]
+unsafe fn empty_entries(ctx: *mut GBContext, table: u16, end: u8) {
+    if (*ctx).wram_bank != 1 {
+        return;
+    }
+    let mut index = (*ctx).bc.bytes().c;
+    let start = index;
+    while index < end.saturating_sub(1) && (*ctx).safe_ticks > 80 {
+        let addr = table.wrapping_add(u16::from(index));
+        if !(0xc000..0xe000).contains(&addr)
+            || *(*ctx).wram.add(usize::from(addr - 0xc000)) != 0
+            || !s3_take(ctx, 80)
+        {
+            break;
+        }
+        index += 1;
+    }
+    if index != start {
+        (*ctx).bc.word = u16::from(index);
+        (*ctx).hl.word = table + u16::from(index - 1);
+        (*ctx).af.bytes_mut().a = index - 1;
+        gb_cp8(ctx, end);
+    }
+}
+
+// Only used after a whole-span WRAM and timing check.
+#[inline(always)]
+unsafe fn stack_store(ctx: *mut GBContext, value: u16) {
+    (*ctx).sp -= 2;
+    let p = (*ctx).wram.add(usize::from((*ctx).sp - 0xc000));
+    *p.add(1) = (value >> 8) as u8;
+    *p = value as u8;
+}
+#[inline(always)]
+unsafe fn stack_load(ctx: *mut GBContext) -> u16 {
+    let p = (*ctx).wram.add(usize::from((*ctx).sp - 0xc000));
+    (*ctx).sp += 2;
+    u16::from_le_bytes([*p, *p.add(1)])
+}
+
+#[inline(never)]
+unsafe fn skip_empty(ctx: *mut GBContext, slot: usize, page: u8, step: u8, end: u8) {
+    if (*ctx).wram_bank != 1 {
+        return;
+    }
+    let mut index = (*ctx).af.bytes().a;
+    let base = (*ctx).wram.add(usize::from(page - 192) * 256);
+    while (*ctx).safe_ticks > 108 && *base.add(usize::from(index)) == 0 {
+        let next = index.wrapping_add(step);
+        if next == end || !reserve(ctx, 108) {
+            break;
+        }
+        *(*ctx).hram.add(slot) = index;
+        (*ctx).de.word = u16::from_be_bytes([page, index]);
+        (*ctx).af.bytes_mut().a = next;
+        gb_cp8(ctx, end);
+        index = next;
+    }
+}
+
+// These helpers are reachable only after the trace has checked the full
+// event window, the memory class and the stack range for this instruction.
+#[inline(always)]
+unsafe fn trace_read(ctx: *mut GBContext, addr: u16) -> u8 {
+    if addr < 0x8000 {
+        reserved_rom(ctx, addr)
+    } else if addr >= 0xff80 {
+        *(*ctx).hram.add(usize::from(addr - 0xff80))
+    } else {
+        *(*ctx).wram.add(usize::from(addr - 0xc000))
+    }
+}
+#[inline(always)]
+unsafe fn trace_top(ctx: *mut GBContext) -> u16 {
+    let p = (*ctx).wram.add(usize::from((*ctx).sp - 0xc000));
+    u16::from_le_bytes([*p, *p.add(1)])
+}

@@ -1,0 +1,17 @@
+diff --git a/components/esp_system/port/soc/esp32s3/Kconfig.cpu b/components/esp_system/port/soc/esp32s3/Kconfig.cpu
+index 05f76fd6..9bec3d71 100644
+--- a/components/esp_system/port/soc/esp32s3/Kconfig.cpu
++++ b/components/esp_system/port/soc/esp32s3/Kconfig.cpu
+@@ -9,3 +9,2 @@ choice ESP_DEFAULT_CPU_FREQ_MHZ
+         bool "40 MHz"
+-        depends on IDF_ENV_FPGA
+     config ESP_DEFAULT_CPU_FREQ_MHZ_80
+diff --git a/components/soc/esp32s3/include/soc/soc.h b/components/soc/esp32s3/include/soc/soc.h
+index 78a29ee2..29afbba4 100644
+--- a/components/soc/esp32s3/include/soc/soc.h
++++ b/components/soc/esp32s3/include/soc/soc.h
+@@ -154,3 +154,3 @@
+ #define  CPU_CLK_FREQ_ROM                            APB_CLK_FREQ_ROM
+-#define  CPU_CLK_FREQ_MHZ_BTLD                       (80)               // The cpu clock frequency (in MHz) to set at 2nd stage bootloader system clock configuration
++#define  CPU_CLK_FREQ_MHZ_BTLD                       (40)               // The cpu clock frequency (in MHz) to set at 2nd stage bootloader system clock configuration
+ #define  APB_CLK_FREQ                                (80*1000000)

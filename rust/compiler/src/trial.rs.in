@@ -1,0 +1,41 @@
+use std::collections::BTreeMap;
+thread_local! {
+    static TRIALS:std::cell::RefCell<BTreeMap<u32,[u64;3]>>=const{std::cell::RefCell::new(BTreeMap::new())};
+}
+pub struct Trial {
+    site: u32,
+    ticks: *const u32,
+    before: u32,
+}
+impl Trial {
+    pub unsafe fn begin(site: u32, ticks: *const u32) -> Self {
+        Self {
+            site,
+            ticks,
+            before: *ticks,
+        }
+    }
+}
+impl Drop for Trial {
+    fn drop(&mut self) {
+        // The guard is scoped to one compiled path within the single-owner
+        // host replay. No device synchronization occurs within this window.
+        let cost = self.before - unsafe { *self.ticks };
+        TRIALS.with_borrow_mut(|map| {
+            let counters = map.entry(self.site).or_default();
+            counters[0] += 1;
+            counters[1] += u64::from(cost != 0);
+            counters[2] += u64::from(cost);
+        })
+    }
+}
+pub fn report() {
+    let path = std::env::args().nth(4).unwrap();
+    let mut out = BufWriter::new(fs::File::create_new(path).unwrap());
+    TRIALS.with_borrow(|map| {
+        for (key, [attempts, done, ticks]) in map {
+            writeln!(out, "{key} {attempts} {done} {ticks}").unwrap()
+        }
+    });
+    out.flush().unwrap();
+}

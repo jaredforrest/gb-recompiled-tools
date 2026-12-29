@@ -1,0 +1,7 @@
+DMG CPU=40000000 ROM=1048576
+core_khz=39993
+core_khz=39991
+panel_history_internal=1
+core_khz=39994
+panel_spi_khz=20000
+raster_remote=127568 raster_local=167499

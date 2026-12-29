@@ -18,3 +18,7 @@
 !/Cargo.lock
 !/src/
 !/src/*.rs
+
+!/rust/
+!/rust/**
+!/RUST_HISTORY.md

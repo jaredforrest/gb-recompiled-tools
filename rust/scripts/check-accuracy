@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Rebuild the host tests in a fresh directory. External sources remain local.
+set -euo pipefail
+umask 077
+if (( $# != 2 ));then
+  echo 'usage: check-accuracy DEPENDENCY_DIR NEW_RESULTS_DIR' >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/..";pwd)
+deps=$(realpath "$1")
+out=$(realpath -m "$2")
+mkdir -- "$out"
+for repo in gb-test-roms mooneye-test-suite SameBoy wla-dx;do
+  printf '%s %s\n' "$repo" "$(git -C "$deps/$repo" rev-parse HEAD)"
+done >"$out/revisions.txt"
+bash "$root/scripts/sameboy" "$out/build" "$deps/SameBoy" 20261227 | grep "^PASS " >"$out/random.log"
+for seed in {20261228..20261234};do
+  "$out/build/differential" "$seed" | grep "^PASS " >>"$out/random.log"
+done
+cat "$out/random.log"
+python3 "$root/tests/accuracy/suite.py" "$out/build/runner" "$deps/gb-test-roms" "$deps/mooneye-test-suite" | tee "$out/roms.log"

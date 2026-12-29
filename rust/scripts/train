@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Two-pass host training using the same route, before Xtensa cross-compilation.
+set -euo pipefail
+umask 077
+if (( $# < 3 || $# > 4 ));then echo 'usage: train ROM ROWS NEW_PROFILE [LIMIT]' >&2;exit 2;fi
+root=$(cd "$(dirname "$0")/..";pwd)
+bash "$root/scripts/profile" "$1" "$2" "$3"
+src="$3/src"
+echo "${4:-16000}" >"$3/limit"
+bash "$root/scripts/tool" profile "$1" "$3/sites.txt" "${4:-16000}" "$src/guest/cartridge.rs" "$3/trial.S" --train
+cat "$root/compiler/src/trial.rs.in" >> "$src/profile.rs"
+sed -i 's/fn main(){profile::main()}/fn main(){profile::main();profile::report()}/' "$src/lib.rs"
+rustc --edition 2021 -O "$src/lib.rs" -o "$3/trial"
+"$3/trial" "$1" "$2" "$3/misses.txt" "$3/paths.txt" >"$3/trial.log"
+cmp "$3/host.log" "$3/trial.log"

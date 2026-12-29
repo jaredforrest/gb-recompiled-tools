@@ -1,0 +1,2 @@
+79f2e05f29bc1334c1a4dbbe6018a0708ac81a3fecc49295eacd7b1852bfbf4a  geom/board/out/inkgb_rust.bin
+f0a86c96ad5298aa1477846671179257e2b2e682b22a3f53f13b0cd8ff9eeee5  solo/board/out/inkgb_rust.bin

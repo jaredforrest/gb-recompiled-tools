@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+if (( $# != 2 )); then
+  echo 'usage: check-hardware DEPENDENCY_DIR NEW_RESULTS_DIR' >&2
+  exit 2
+fi
+root=$(cd "$(dirname "$0")/.."; pwd)
+deps=$(realpath "$1")
+out=$(realpath -m "$2")
+mkdir -- "$out"
+for repo in gb-test-roms SameBoy; do
+  revision=$(git -C "$deps/$repo" rev-parse HEAD)
+  printf '%s %s\n' "$repo" "$revision"
+done >"$out/revisions.txt"
+build="$out/build"
+bash "$root/scripts/sameboy" "$build" "$deps/SameBoy" >"$out/random.log"
+printf '\n' >>"$build/gbrt.rs"
+cat "$root/tests/accuracy/hardware.rs" >>"$build/gbrt.rs"
+sed 's/gbrt::accuracy()/gbrt::hardware()/' "$build/fixture.rs" >"$build/hardware-main.rs"
+rustc -Awarnings --edition 2021 -O "$build/hardware-main.rs" -L "$build" -l sameboy \
+  -C "link-arg=-Wl,-rpath,$build" -o "$build/hardware"
+python3 "$root/tests/accuracy/hardware.py" "$build" "$deps/gb-test-roms" | tee "$out/summary.txt"
