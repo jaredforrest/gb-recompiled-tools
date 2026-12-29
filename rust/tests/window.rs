@@ -96,7 +96,31 @@ unsafe fn replay(wx: u8, wy: u8, lcdc: u8, scx: u8, batched: bool) -> Vec<Vec<u8
             let before = p.framebuffer;
             #[cfg(raster)]
             let before = *p.framebuffer.get();
-            if cfg!(fetch_edges) {
+            let mut edges = Vec::<u8>::new();
+            if cfg!(sync_edges) {
+                for i in 0..n {
+                    // Vary CPU stops around early OAM, visible mode 3 and
+                    // startup, then alternate short transfers with palette writes.
+                    let oam = 1 + (i + pass) % 6;
+                    let startup = 80 + (i + u32::from(scx)) % 21;
+                    let width = 1 + (i + u32::from(wx)) % 17;
+                    let mut elapsed = 0;
+                    for end in [oam, startup, startup + width, startup + width + 5] {
+                        ppu_tick(&raw mut p, &mut c, end - elapsed);
+                        elapsed = end;
+                        edges.extend_from_slice(&[
+                            p.mode as u8, p.visible_mode, p.stat_irq_mode, p.stat,
+                            p.stat_irq_state as u8, io[15], io[0x41], io[0x44],
+                            p.draw_startup, p.draw_stall, p.draw_x as u8,
+                        ]);
+                        edges.extend_from_slice(&p.mode_cycles.to_le_bytes());
+                        if batched && (end == startup || end == startup + width) {
+                            p.bgp ^= 0x1b;
+                        }
+                    }
+                    ppu_tick(&raw mut p, &mut c, 456 - elapsed);
+                }
+            } else if cfg!(fetch_edges) {
                 for i in 0..n {
                     // Stop at the last background pixel, or just before it.
                     let first = 251 + u32::from(p.scx & 7) - i % 2;
@@ -168,6 +192,7 @@ unsafe fn replay(wx: u8, wy: u8, lcdc: u8, scx: u8, batched: bool) -> Vec<Vec<u8
                     assert_ne!(ink_changed[y/32] & (1 << (y%32)),0);
                 }
             }
+            state.extend_from_slice(&edges);
             results.push(state)
         }
     }
@@ -178,6 +203,7 @@ unsafe fn replay(wx: u8, wy: u8, lcdc: u8, scx: u8, batched: bool) -> Vec<Vec<u8
 }
 #[test]
 fn compare_window_timing() {
+    let _guard = gpu::tile_tests::VIDEO.lock().unwrap();
     for wx in [0, 1, 6, 7, 8, 39, 166, 167] {
         for wy in [0, 1, 32, 141, 144] {
             for (lcdc, scx) in [(0xe3, 0), (0xf7, 7), (0xb1, 3)] {
