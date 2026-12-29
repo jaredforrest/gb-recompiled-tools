@@ -112,6 +112,7 @@ pub fn scan(program: &Path, root: &Path) -> Result<()> {
         scan("badout", "bad", "1")?.code().is_some_and(|n| n != 0),
         "expected clean rejection of truncated map"
     );
+    check_reports(program, root)?;
     for limit in [0, 3, 100] {
         let folder = limit.to_string();
         ensure!(scan(&folder, "trace", &folder)?.success(), "scanner failed");
@@ -125,5 +126,41 @@ pub fn scan(program: &Path, root: &Path) -> Result<()> {
             "unexpected selection with limit {limit}"
         );
     }
+    Ok(())
+}
+
+// Anchor the analyzer boundary independently of trace expansion. A PC filter
+// belongs to generation and must never affect either scanner pass.
+fn check_reports(program: &Path, root: &Path) -> Result<()> {
+    let dir = root.join("untraced");
+    let result = Command::new(program)
+        .current_dir(root)
+        .env("S3_PC_MAP", root.join("bad"))
+        .args(["cart.gb", "untraced"])
+        .output()?;
+    ensure!(result.status.success(), "untraced scan failed");
+    ensure!(
+        !dir.join("pcs").exists() && !dir.join("entries.txt").exists(),
+        "unexpected trace artifacts"
+    );
+    let report = fs::read_to_string(dir.join("banks.csv"))?;
+    ensure!(
+        report
+            == "bank,candidates,observed,intersection,added,entry_driven\n\
+    0,289,0,0,0,271\n1,1,0,0,0,0\n2,14,0,0,0,4\n3,0,0,0,0,0\n",
+        "unexpected static coverage: {report}"
+    );
+    let sites = fs::read_to_string(dir.join("sites.csv"))?;
+    ensure!(
+        sites.lines().count() == 305 && sites.lines().any(|row| row == "0,404,1,16,0,return,0,1"),
+        "instruction metadata changed"
+    );
+    let issues = fs::read_to_string(dir.join("diagnostics.csv"))?;
+    ensure!(
+        issues
+            .lines()
+            .any(|row| row == "0,327,data_as_code_candidate,candidate"),
+        "missing analyzer diagnostic"
+    );
     Ok(())
 }

@@ -2,17 +2,17 @@
 !/.gitignore
 !/README.md
 !/CMakeLists.txt
-!/scan.cpp
 !/harness/
 !/filter.patch
+!/analysis.patch
 !/LICENSE
 !/harness/*.rs
-!/discovery.cpp
-!/discovery.hpp
 !/Cargo.toml
 !/Cargo.lock
 !/src/
 !/src/*.rs
+!/src/scan/
+!/src/scan/**
 
 !/rust/
 !/rust/**

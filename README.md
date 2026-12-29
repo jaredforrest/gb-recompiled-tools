@@ -8,7 +8,7 @@ For recorded traces, run `cargo run --locked -- geometry benchmarks/geometry` at
 
 ## Host tools
 
-Whole-cartridge analysis, bounded branch coverage expansion and host differential tests for [GB Recompiled](https://github.com/arcanite24/gb-recompiled). The scanner uses the upstream C++20 decoder and analyzer. The Rust differential harness links the upstream generated C and C11 runtime. It regenerates bindings for each build because the scheduler pass changes the context layout. It needs no SDL, board, game files or network access after checkout for the synthetic tests.
+Whole-cartridge analysis, bounded branch coverage expansion and host differential tests for [GB Recompiled](https://github.com/arcanite24/gb-recompiled). The Rust scanner handles trace validation, branch recovery, coverage budgets and reports. It reads ordered instruction and diagnostic records from the upstream C++20 analyzer through gbselect. The Rust differential harness links the upstream generated C and C11 runtime. It regenerates bindings for each build because the scheduler pass changes the context layout. It needs no SDL, board, game files or network access after checkout for the synthetic tests.
 
 ## Build and test
 
@@ -22,7 +22,10 @@ cmake --build build
 ctest --test-dir build -V
 ```
 
-CMake applies filter.patch to a build-directory copy of the pinned analyzer for gbselect. The source checkout stays untouched. gbscan links the original analyzer.
+CMake builds gbscan with Cargo and places it beside gbselect. Keep these binaries together. CMake applies two small patches to build-directory copies of the upstream sources. The source checkout stays untouched.
+
+- `filter.patch` restricts code generation to an optional S3_PC_MAP.
+- `analysis.patch` exposes the pinned analyzer’s instruction fields and diagnostics via `gbselect --analysis-records`. The Rust scanner clears S3_PC_MAP for both passes, checks the record stream and applies trace selection itself. The two passes read the same temporary snapshot as branch recovery. The snapshot is removed after analysis.
 
 The test synthesizes a four-bank cartridge, checks exact selections at three budgets, rejects a truncated trace and checks exclusion of overlapping operands, HALT, indirect control, a nonterminal store, long paths and window crossings. It then compiles real output and runs 1,024 seeded trials per selected arm, plus trials starting at the conditional branches. A generated step that falls back to interpretation fails the test.
 

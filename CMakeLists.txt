@@ -8,16 +8,17 @@ if(NOT EXISTS "${GB_SOURCE}/recompiler/CMakeLists.txt")
     message(FATAL_ERROR "Pass -DGB_SOURCE=/path/to/gb-recompiled")
 endif()
 add_subdirectory("${GB_SOURCE}/recompiler" compiler EXCLUDE_FROM_ALL)
-add_executable(gbscan scan.cpp discovery.cpp)
-target_link_libraries(gbscan PRIVATE gbrecomp_core)
-target_compile_options(gbscan PRIVATE -Wall -Wextra -Wpedantic)
 enable_testing()
 find_program(PATCH patch REQUIRED)
 add_custom_command(OUTPUT filtered.cpp
     COMMAND "${PATCH}" --batch -o "${CMAKE_CURRENT_BINARY_DIR}/filtered.cpp"
         "${GB_SOURCE}/recompiler/src/analyzer.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/filter.patch"
     DEPENDS filter.patch "${GB_SOURCE}/recompiler/src/analyzer.cpp" VERBATIM)
-add_executable(gbselect "${GB_SOURCE}/recompiler/src/main.cpp" filtered.cpp)
+add_custom_command(OUTPUT analysis_cli.cpp
+    COMMAND "${PATCH}" --batch -o "${CMAKE_CURRENT_BINARY_DIR}/analysis_cli.cpp"
+        "${GB_SOURCE}/recompiler/src/main.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/analysis.patch"
+    DEPENDS analysis.patch "${GB_SOURCE}/recompiler/src/main.cpp" VERBATIM)
+add_executable(gbselect analysis_cli.cpp filtered.cpp)
 target_link_libraries(gbselect PRIVATE gbrecomp_core)
 target_compile_definitions(gbselect PRIVATE
     GBRECOMP_DEFAULT_RUNTIME_DIR="${GB_SOURCE}/runtime" GBRECOMP_VERSION="generic")
@@ -25,9 +26,14 @@ find_program(CARGO cargo REQUIRED)
 set(TOOLS "${CMAKE_CURRENT_BINARY_DIR}/cargo/debug/gbtools")
 add_custom_target(rust_tools ALL
     COMMAND "${CARGO}" build --locked --target-dir "${CMAKE_CURRENT_BINARY_DIR}/cargo"
-    BYPRODUCTS "${TOOLS}" WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
+    BYPRODUCTS "${TOOLS}" "${CMAKE_CURRENT_BINARY_DIR}/cargo/debug/gbscan"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" VERBATIM)
+add_custom_target(gbscan ALL
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_CURRENT_BINARY_DIR}/cargo/debug/gbscan" "${CMAKE_CURRENT_BINARY_DIR}/gbscan"
+    DEPENDS rust_tools gbselect VERBATIM)
 add_test(NAME differential COMMAND "${TOOLS}" differential
-         "$<TARGET_FILE:gbscan>" "$<TARGET_FILE:gbselect>" "${CMAKE_C_COMPILER}")
+         "${CMAKE_CURRENT_BINARY_DIR}/gbscan" "$<TARGET_FILE:gbselect>" "${CMAKE_C_COMPILER}")
 add_test(NAME passes COMMAND "${CARGO}" test --locked --target-dir "${CMAKE_CURRENT_BINARY_DIR}/cargo"
          WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(passes PROPERTIES ENVIRONMENT "CC=${CMAKE_C_COMPILER}")
