@@ -7,6 +7,7 @@ The [compiled CPU and work RAM experiment](rust/DENSE_CPU.md) remains opt-in. It
 For recorded traces, run `cargo run --locked -- geometry benchmarks/geometry` at the repository root. The same binary provides `frames`, `deadlines`, `cache-windows` and `pc-samples`. Use `--help` on each command for its arguments. Historical experiment notes describe the tools in their original bundles.
 
 For slow frames and consecutive overruns, see [the smoothness comparison](SMOOTHNESS.md).
+See also [the Oak’s lab scroll and scheduling benchmark](rust/SCROLL.md).
 
 ## Host tools
 

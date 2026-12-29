@@ -64,11 +64,6 @@ extern "C" {
         _: usize,
     ) -> *mut ::core::ffi::c_void;
     fn memset(_: *mut ::core::ffi::c_void, _: i32, _: usize) -> *mut ::core::ffi::c_void;
-    fn memmove(
-        _: *mut ::core::ffi::c_void,
-        _: *const ::core::ffi::c_void,
-        _: usize,
-    ) -> *mut ::core::ffi::c_void;
     fn memcmp(_: *const ::core::ffi::c_void, _: *const ::core::ffi::c_void, _: usize) -> i32;
 }
 
@@ -1694,6 +1689,48 @@ unsafe fn copy_view(out: *mut u8, strip: *const u8, offset: usize) {
     }
 }
 
+// Scrolling by one tile retains 20 tile words. The two slices are
+// halfword aligned, but never both word aligned. Avoid a bytewise ROM
+// comparison on Xtensa and stop on the first different tile.
+#[inline(never)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+unsafe fn shifted_match(a: *const u16, b: *const u16) -> bool {
+    (0..20).all(|i| *a.add(i) == *b.add(i))
+}
+
+// Load each group before storing it and walk away from the unread end.
+// The incoming edge is filled by source_words. Leave word 21 untouched.
+#[inline(never)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+fn slide_tiles(words: &mut [u16; 22], right: bool) {
+    for step in 0..5 {
+        let base = if right { 16 - 4 * step } else { 4 * step };
+        let src = base + usize::from(!right);
+        let dst = base + usize::from(right);
+        let group = [words[src], words[src + 1], words[src + 2], words[src + 3]];
+        for (offset, word) in group.into_iter().enumerate() {
+            words[dst + offset] = word;
+        }
+    }
+}
+
+// Recenter the 160 retained pixels by three tiles. Strip has u32
+// alignment and its shade array starts 48 bytes into the structure.
+#[inline(never)]
+#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
+fn slide_pixels(strip: &mut Strip, right: bool) {
+    let p = strip.shades.as_mut_ptr().cast::<u32>();
+    debug_assert!(p.is_aligned());
+    for step in 0..10 {
+        let base = if right { 36 - 4 * step } else { 4 * step };
+        let src = base + if right { 0 } else { 6 };
+        let dst = base + if right { 6 } else { 0 };
+        // Four words at a time, with six words between source and
+        // destination. Both groups are inside the 46-word array.
+        unsafe { core::ptr::copy_nonoverlapping(p.add(src), p.add(dst), 4) }
+    }
+}
+
 // Compare a full strip exactly. The final halfword must be checked
 // separately, as the word after it belongs to the next field.
 #[inline(always)]
@@ -1752,18 +1789,10 @@ unsafe fn blit_tiles(
         let mut hi: u32 = n;
         if n == 21
             && (*entry).tag == tag
-            && memcmp(
-                (&raw mut (*entry).words as *mut u16).add(1) as *const ::core::ffi::c_void,
-                words as *const ::core::ffi::c_void,
-                40,
-            ) == 0
+            && shifted_match((&raw const (*entry).words).cast::<u16>().add(1), words)
         {
             if origin == 2 {
-                memmove(
-                    &raw mut (*entry).shades as *mut u8 as *mut ::core::ffi::c_void,
-                    (&raw mut (*entry).shades as *mut u8).add(24) as *const ::core::ffi::c_void,
-                    160,
-                );
+                slide_pixels(&mut *entry, false);
                 origin = 0;
             } else {
                 origin = origin.wrapping_add(1);
@@ -1771,18 +1800,10 @@ unsafe fn blit_tiles(
             lo = 20;
         } else if n == 21
             && (*entry).tag == tag
-            && memcmp(
-                &raw mut (*entry).words as *mut u16 as *const ::core::ffi::c_void,
-                words.add(1) as *const ::core::ffi::c_void,
-                40,
-            ) == 0
+            && shifted_match((&raw const (*entry).words).cast::<u16>(), words.add(1))
         {
             if origin == 0 {
-                memmove(
-                    (&raw mut (*entry).shades as *mut u8).add(24) as *mut ::core::ffi::c_void,
-                    &raw mut (*entry).shades as *mut u8 as *const ::core::ffi::c_void,
-                    160,
-                );
+                slide_pixels(&mut *entry, true);
                 origin = 2;
             } else {
                 origin = origin.wrapping_sub(1);
@@ -2428,19 +2449,7 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
         }
         if delta != 0 {
             let edge: u32 = (if delta == 1 { 20 } else { 0 }) as u32;
-            if edge != 0 {
-                memmove(
-                    &raw mut (*active).data as *mut u16 as *mut ::core::ffi::c_void,
-                    (&raw mut (*active).data as *mut u16).add(1) as *const ::core::ffi::c_void,
-                    40,
-                );
-            } else {
-                memmove(
-                    (&raw mut (*active).data as *mut u16).add(1) as *mut ::core::ffi::c_void,
-                    &raw mut (*active).data as *mut u16 as *const ::core::ffi::c_void,
-                    40,
-                );
-            }
+            slide_tiles(&mut (*active).data, edge == 0);
             source_words(
                 (&raw mut (*active).data as *mut u16).offset(edge as isize),
                 (*ctx).vram,
@@ -2672,23 +2681,7 @@ pub unsafe extern "C" fn ppu_tick(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycl
                                             (clean[(y >> 5) as usize] as u32 | bit) as u32;
                                     } else if delta != 0 {
                                         let edge: u32 = (if delta == 1 { 20 } else { 0 }) as u32;
-                                        if edge != 0 {
-                                            memmove(
-                                                &raw mut (*k).data as *mut u16
-                                                    as *mut ::core::ffi::c_void,
-                                                (&raw mut (*k).data as *mut u16).add(1)
-                                                    as *const ::core::ffi::c_void,
-                                                40,
-                                            );
-                                        } else {
-                                            memmove(
-                                                (&raw mut (*k).data as *mut u16).add(1)
-                                                    as *mut ::core::ffi::c_void,
-                                                &raw mut (*k).data as *mut u16
-                                                    as *const ::core::ffi::c_void,
-                                                40,
-                                            );
-                                        }
+                                        slide_tiles(&mut (*k).data, edge == 0);
                                         source_words(
                                             (&raw mut (*k).data as *mut u16).offset(edge as isize),
                                             (*ctx).vram,
@@ -3652,6 +3645,41 @@ pub(crate) mod tile_tests {
                         let x = i.wrapping_sub(4 + alignment);
                         let expected = if x < 160 { src.add(offset + x).read() } else { 0xa5 };
                         assert_eq!(dst.add(i).read(), expected);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn scroll_preserves_overlapping_rows_and_edges() {
+        for right in [false, true] {
+            let mut strip: Strip = unsafe { core::mem::zeroed() };
+            strip.words = core::array::from_fn(|i| (257 * i) as u16);
+            strip.shades = core::array::from_fn(|i| i as u8);
+            let mut expected = strip;
+            if right {
+                expected.words.copy_within(0..20, 1);
+                expected.shades.copy_within(0..160, 24);
+            } else {
+                expected.words.copy_within(1..21, 0);
+                expected.shades.copy_within(24..184, 0);
+            }
+            slide_tiles(&mut strip.words, right);
+            slide_pixels(&mut strip, right);
+            assert_eq!(strip.words, expected.words);
+            assert_eq!(strip.shades, expected.shades);
+            for offset in 0..=1 {
+                let a = &strip.words[offset..];
+                let mut b = [0u16; 21];
+                b[1-offset..21-offset].copy_from_slice(&a[..20]);
+                let b = &mut b[1-offset..];
+                unsafe {
+                    assert!(shifted_match(a.as_ptr(), b.as_ptr()));
+                    for j in 0..20 {
+                        b[j] ^= 0x8000;
+                        assert!(!shifted_match(a.as_ptr(), b.as_ptr()));
+                        b[j] ^= 0x8000;
                     }
                 }
             }
