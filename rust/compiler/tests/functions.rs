@@ -97,20 +97,31 @@ fn check_mode(mode: Mode) {
         write!(map, " {pc:04x}").unwrap();
         writeln!(visits, "1200 00:{pc:04x}").unwrap();
     }
+    // Read the last byte of work RAM, then add B. A second block
+    // modifies RAM in place and reads the resulting flags via ADC.
+    rom[0x600..0x602].copy_from_slice(&[0x2a, 0x80]);
+    rom[0x610..0x612].copy_from_slice(&[0x34, 0x88]);
+    map.push_str("\nfn 00:0600 0600 0601\nfn 00:0610 0610 0611");
+    for pc in [0x600, 0x601, 0x610, 0x611] {
+        writeln!(visits, "1200 00:{pc:04x}").unwrap();
+    }
     let (code,n,asm)=generate_with_mode(
         &rom,
         &map,
         &format!("{visits}1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010"),mode,
     )
     .unwrap();
-    assert_eq!(n, 84);
+    assert_eq!(n, 88);
+    let fused = cfg!(feature = "wram-fusion") && mode == Mode::Resident;
+    assert_eq!(code.contains("let cell="), fused);
     assert_eq!(code.contains("'step:{"), mode == Mode::Resident);
     assert_eq!(code.matches("safe_ticks+=4;").count(), if mode == Mode::Resident { 2 } else { 0 });
     assert_eq!(asm.contains(".global body_0040"), mode == Mode::Leaf);
     assert_eq!(code.contains("fn rare("), mode == Mode::Split);
     assert_eq!(code.contains("fn slow("), mode == Mode::Outline);
     let code = format!(
-        "pub const LINK:bool={};pub const LEAF:bool={};\n{code}",
+        "pub const FUSED:bool={};pub const LINK:bool={};pub const LEAF:bool={};\n{code}",
+        fused,
         mode == Mode::Link,
         mode == Mode::Leaf
     );
@@ -135,13 +146,13 @@ unsafe fn gb_tick(ctx:*mut GBContext,cost:u32){
         + r#"
 #[path="cartridge.rs"] mod cartridge;
 pub unsafe fn check(){
- let mut mem=[0u8;8192];
+ let mut mem=[0u8;12288];
  let mut c:GBContext=core::mem::zeroed();
  c.wram=mem.as_mut_ptr();c.wram_bank=1;c.sp=0xe000;c.safe_ticks=200;
  s3_cpu.owner=&raw mut c;
  assert_eq!(cartridge::extra_rom(&raw mut c,0,0),1);
  assert_eq!((c.pc,c.safe_ticks,c.sp,c.bc.bytes().b),(4,148,0xe000,42));
- assert_eq!(&mem[8190..],&[3,0]);
+ assert_eq!(&mem[8190..8192],&[3,0]);
  for (bank,a) in [(1,7),(2,12)]{
   c.pc=0x4000;c.rom_bank_low=bank;
   assert_eq!(cartridge::extra_rom(&raw mut c,bank.into(),0x4000),1);
@@ -198,6 +209,29 @@ pub unsafe fn check(){
    c.pc=pc;c.rom_bank_low=bank;c.safe_ticks=200;c.control.stop_or_step=0;
    assert_eq!(cartridge::extra_rom(&raw mut c,bank.into(),pc.into()),1);
    assert_eq!((c.pc,c.af.bytes().a),(pc+2,a));
+ }
+ let mut io=[0u8;128];c.io=io.as_mut_ptr();
+ for budget in [13,12,9] {
+   c.pc=0x600;c.hl.word=0xdfff;c.bc.word=0x0200;c.safe_ticks=budget;
+   mem[8191]=254;c.control.stop_or_step=0;cartridge::TIMED=0;
+   assert_eq!(cartridge::extra_rom(&raw mut c,0,0x600),1);
+   assert_eq!(c.hl.word,0xe000);
+   assert_eq!((c.pc,c.af.bytes().a,c.safe_ticks,cartridge::TIMED),match budget {
+     13=>(0x602,0,1,0),12=>(0x602,0,4,4),_=>(0x602,0,1,4)
+   });
+ }
+ // The fixture intercepts the scalar RMW write tick in other modes.
+ if cartridge::FUSED {
+   // A non-default bank must fall back to the mapped read.
+   c.pc=0x600;c.hl.word=0xd000;c.safe_ticks=13;c.wram_bank=2;
+   mem[4096]=20;mem[8192]=40;c.control.stop_or_step=0;cartridge::TIMED=0;
+   assert_eq!(cartridge::extra_rom(&raw mut c,0,0x600),1);
+   assert_eq!((c.pc,c.af.bytes().a,c.hl.word,c.safe_ticks),(0x602,42,0xd001,1));
+   c.wram_bank=1;
+   c.pc=0x610;c.hl.word=0xc000;c.safe_ticks=17;c.f_c=1;c.af.bytes_mut().a=1;
+   mem[0]=255;c.control.stop_or_step=0;cartridge::TIMED=0;
+   assert_eq!(cartridge::extra_rom(&raw mut c,0,0x610),1);
+   assert_eq!((c.pc,mem[0],c.af.bytes().a,c.safe_ticks,cartridge::TIMED),(0x612,0,4,1,0));
  }
  // Enter each hot block directly, then follow both exits.
  for pc in (768u16..800).step_by(2) {

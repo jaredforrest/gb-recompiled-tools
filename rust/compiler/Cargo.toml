@@ -3,3 +3,7 @@ name = "gb-static"
 version = "0.1.0"
 edition = "2021"
 publish = false
+
+[features]
+# Opt in on the host generator. No firmware-side feature is needed.
+wram-fusion = []
