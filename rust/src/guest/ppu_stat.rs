@@ -1,0 +1,87 @@
+unsafe extern "C" fn update_stat(ppu: *mut GBPPU, ctx: *mut GBContext) {
+    (*ppu).stat = ((*ppu).stat as i32 & !(0x3) | (*ppu).visible_mode as i32 & 0x3) as u8;
+    if (*ppu).ly as i32 == (*ppu).lyc as i32 {
+        (*ppu).stat = ((*ppu).stat as i32 | 0x4) as u8;
+    } else {
+        (*ppu).stat = ((*ppu).stat as i32 & !(0x4) as u8 as i32) as u8;
+    }
+    *(*ctx).io.add(0x41) = (*ppu).stat;
+    *(*ctx).io.add(0x44) = (*ppu).ly;
+}
+unsafe extern "C" fn update_stat_deferring_lyc_rise(ppu: *mut GBPPU, ctx: *mut GBContext) {
+    let previous_match: u8 = ((*ppu).stat as i32 & 0x4) as u8;
+    update_stat(ppu, ctx);
+    if previous_match == 0 && (*ppu).stat as i32 & 0x4 != 0 {
+        (*ppu).stat = ((*ppu).stat as i32 & !(0x4) as u8 as i32) as u8;
+        *(*ctx).io.add(0x41) = (*ppu).stat;
+    }
+}
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
+unsafe extern "C" fn check_stat_interrupt(
+    ppu: *mut GBPPU,
+    ctx: *mut GBContext,
+    reason: *const ::core::ffi::c_char,
+) {
+    if (*ppu).stat as i32 & 0x78 == 0 && (*ctx).ppu_trace_file.is_null() {
+        (*ppu).stat_irq_state = false;
+        return;
+    }
+    let source_state_mask = stat_sources(ppu);
+    let source_enable_mask = ((*ppu).stat >> 3) & 15;
+    let previous_state: bool = (*ppu).stat_irq_state;
+    let active_source_mask = source_state_mask & source_enable_mask;
+    let current_state = active_source_mask != 0;
+    if !(*ctx).ppu_trace_file.is_null() {
+        gbrt_log_stat_irq_check(
+            ctx,
+            reason,
+            (*ppu).ly,
+            (*ppu).mode as u8,
+            (*ppu).stat,
+            source_state_mask,
+            source_enable_mask,
+            active_source_mask,
+            previous_state,
+            current_state,
+        );
+    }
+    if current_state as i32 != 0 && !previous_state {
+        let if_before: u8 = *(*ctx).io.add(0xf);
+        let ref mut fresh1 = *(*ctx).io.add(0xf);
+        *fresh1 = (*fresh1 as i32 | 0x2) as u8;
+        if !(*ctx).ppu_trace_file.is_null() {
+            gbrt_log_stat_irq_request(
+                ctx,
+                reason,
+                (*ppu).ly,
+                (*ppu).mode as u8,
+                (*ppu).stat,
+                active_source_mask,
+                if_before,
+                *(*ctx).io.add(0xf),
+            );
+        }
+    }
+    (*ppu).stat_irq_state = current_state;
+}
+
+#[inline(always)]
+unsafe fn stat_sources(ppu: *const GBPPU) -> u8 {
+    let mut source_state_mask: u8 = 0;
+    if (*ppu).stat_irq_mode as i32 == PPU_MODE_HBLANK as i32 {
+        source_state_mask = (source_state_mask as i32 | 0x1) as u8;
+    }
+    if (*ppu).stat_irq_mode as i32 == PPU_MODE_VBLANK as i32 {
+        source_state_mask = (source_state_mask as i32 | 0x2) as u8;
+    }
+    if (*ppu).stat_irq_mode as i32 == PPU_MODE_OAM as i32 {
+        source_state_mask = (source_state_mask as i32 | 0x4) as u8;
+    }
+    if (*ppu).vblank_oam_irq_source {
+        source_state_mask = (source_state_mask as i32 | 0x4) as u8;
+    }
+    if (*ppu).stat as i32 & 0x4 != 0 {
+        source_state_mask = (source_state_mask as i32 | 0x8) as u8;
+    }
+    source_state_mask
+}

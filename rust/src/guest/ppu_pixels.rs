@@ -1,0 +1,127 @@
+/// Copy only the sampled pixels. A partial transfer can end at any
+/// byte, and a queued renderer may own either adjacent interval.
+/// The decoded tile is aligned, but the framebuffer need not be.
+#[inline(always)]
+unsafe fn copy_tile_fragment(mut out: *mut u8, mut src: *const u8, mut n: u32) {
+    if n >= 4 && (out.addr() | src.addr()) & 3 == 0 {
+        out.cast::<u32>().write(src.cast::<u32>().read());
+        if n == 8 {
+            out.add(4)
+                .cast::<u32>()
+                .write(src.add(4).cast::<u32>().read());
+            return;
+        }
+        src = src.add(4);
+        out = out.add(4);
+        n -= 4;
+    }
+    for i in 0..n as usize {
+        out.add(i).write(src.add(i).read());
+    }
+}
+
+#[inline]
+#[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
+unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count: u32) {
+    let mut x: u32 = (if (*p).window_active_line as i32 != 0 {
+        (*p).window_pixel_x as i32
+    } else {
+        (*p).draw_x as i32 + draw_scroll(&*p) as i32
+    }) as u32;
+    let y: u32 = (if (*p).window_active_line as i32 != 0 {
+        (*p).window_line as i32
+    } else {
+        (*p).ly as i32 + (*p).scy as i32
+    }) as u32;
+    let map: u32 = (((if (*p).window_active_line as i32 != 0 {
+        get_window_tilemap_addr((*p).lcdc) as i32
+    } else {
+        get_bg_tilemap_addr((*p).lcdc) as i32
+    }) - 0x8000) as u32)
+        .wrapping_add((y & 248) << 2);
+    let mut dest: u32 = ((*p).ly as u32)
+        .wrapping_mul(160)
+        .wrapping_add((*p).draw_x as u32);
+    if flat_pixels(
+        (&raw mut (*p).framebuffer).cast::<u8>().add(dest as usize),
+        (*p).bgp,
+        count,
+    ) {
+        return;
+    }
+    if count >= 48 && !(*p).window_active_line && (*p).lcdc as i32 & 0x1 != 0 {
+        return blit_long_run(p, ctx, y, count);
+    }
+    while count != 0 {
+        let mut lo: u32 = 0;
+        let mut hi: u32 = 0;
+        if (*p).lcdc as i32 & 0x1 != 0 {
+            let tile: u8 = *(*ctx).vram.offset(map.wrapping_add(x >> 3 & 31) as isize);
+            let addr: u32 = ((get_tile_data_addr((*p).lcdc, tile, false) as i32 - 0x8000) as u32)
+                .wrapping_add(2u32.wrapping_mul(y & 7));
+            lo = *(*ctx).vram.offset(addr as isize) as u32;
+            hi = *(*ctx).vram.offset(addr.wrapping_add(1) as isize) as u32;
+        }
+        let row: *mut DmgTileRow = dmg_decode(p, lo, hi);
+        let first: u32 = x & 7;
+        let mut n: u32 = 8u32.wrapping_sub(first);
+        if n > count {
+            n = count;
+        }
+        let out = (&raw mut (*p).framebuffer).cast::<u8>().add(dest as usize);
+        let src = (&raw const (*row).shades).cast::<u8>().add(first as usize);
+        copy_tile_fragment(out, src, n);
+        dest = dest.wrapping_add(n);
+        x = x.wrapping_add(n);
+        count = count.wrapping_sub(n);
+    }
+}
+
+#[inline(always)]
+unsafe fn blit_long_run(p: *mut GBPPU, ctx: *const GBContext, y: u32, count: u32) {
+    // The caller clips at each window or sprite edge. An overlapping
+    // object is at most eight pixels wide. A run this long has no
+    // object overlay and no flat palette (handled above). Capture
+    // tile bytes now, and only paint the exact half-open interval.
+    let scroll = draw_scroll(&*p);
+    let left = u32::from((*p).draw_x);
+    #[cfg(raster)]
+    if let Some(key) = raster::span_key((*p).ly) {
+        (*key).bgp = (*p).bgp;
+        (*key).scx = scroll;
+        source_words(
+            (&raw mut (*key).data).cast(),
+            (*ctx).vram,
+            (*p).lcdc,
+            get_bg_tilemap_addr((*p).lcdc) as u32,
+            u32::from(scroll),
+            y,
+            160,
+            u32::from((*p).ly),
+        );
+        raster::push(Surface::live(p), left, left + count, true);
+        return;
+    }
+    let mut words: [u16; 21] = [0; 21];
+    source_words(
+        &raw mut words as *mut u16,
+        (*ctx).vram,
+        (*p).lcdc,
+        get_bg_tilemap_addr((*p).lcdc) as u32,
+        u32::from(scroll),
+        y,
+        160,
+        (*p).ly as u32,
+    );
+    #[cfg(raster)]
+    raster::finish();
+    blit_tiles(
+        Surface::live(p),
+        &raw mut words as *mut u16,
+        ((*p).ly as i32 * 160) as u32,
+        u32::from(scroll & 7),
+        160,
+        left,
+        left + count,
+    );
+}
