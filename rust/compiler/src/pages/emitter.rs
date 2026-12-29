@@ -1,0 +1,129 @@
+use super::*;
+
+mod arms;
+mod jump;
+mod routing;
+use routing::{pair, partition, table};
+type Pages = BTreeMap<u32, Vec<Instruction>>;
+type Targets = BTreeSet<(u16, u16)>;
+type Aliases = BTreeMap<u32, u32>;
+struct Emitter<'a> {
+    rom: &'a [u8],
+    hooks: &'a BTreeMap<Site, String>,
+    weights: Option<&'a BTreeMap<Site, u64>>,
+    layout: Option<&'a Layout>,
+    mode: Mode,
+    targets: Targets,
+    aliases: Aliases,
+    compiled: BTreeSet<u32>,
+}
+pub(super) fn emit_pages(
+    rom: &[u8],
+    graph: &Graph,
+    hooks: &BTreeMap<Site, String>,
+    weights: Option<&BTreeMap<Site, u64>>,
+    layout: Option<&Layout>,
+    asm: &mut String,
+) -> Result<(String, usize), String> {
+    let mut candidate = 0;
+    let (mut pages, count, targets) = partition(graph, layout);
+    let mut aliases = Aliases::new();
+    let mut dispatch = if layout.is_some() {
+        String::new()
+    } else {
+        pair(graph, &mut pages, &mut aliases);
+        table(rom, &pages, &aliases)
+    };
+    let compiled: BTreeSet<_> = pages.keys().copied().collect();
+    let mut src = String::new();
+    let mode = layout.map_or(Mode::Standard, |l| l.mode);
+    let mut entries = BTreeMap::<u32, Vec<Instruction>>::new();
+    let emitter = Emitter {
+        rom,
+        hooks,
+        weights,
+        layout,
+        mode,
+        targets,
+        aliases,
+        compiled,
+    };
+    for (key, ops) in pages {
+        let fun = emitter.name(key);
+        emitter.leaf(&ops, &fun, asm, &mut src);
+        if layout.is_some() && ops.len() == 1 && ops[0].op == 0xc9 {
+            entries.insert(key, ops);
+            writeln!(src,r#"#[no_mangle] #[inline(never)] unsafe extern "C" fn {fun}(ctx:*mut GBContext){{gbrt_timed_ret(ctx);}}"#).unwrap();
+            continue;
+        }
+        emitter.header(&fun, &mut src);
+        emitter.arms(key, &ops, &mut src, &mut entries, &mut candidate);
+    }
+    if let Some(plan) = layout {
+        dispatch = plan.dispatch(&entries, rom);
+        // Page templates return a progress flag for unknown entries. Body
+        // lookups already checked the entry, so the optimized ABI is void.
+        src = src.replace("return 1;", "return;").replace("hit=1;", "");
+    }
+    if let Some(mask) = layout.and_then(|l| l.fusion.as_ref()) {
+        if mask.len() != candidate {
+            return Err(format!(
+                "expected {candidate} WRAM counts, got {}",
+                mask.len()
+            ));
+        }
+    }
+    Ok((dispatch + &src, count))
+}
+impl Emitter<'_> {
+    fn name(&self, key: u32) -> String {
+        let layout = self.layout;
+        if layout.is_some() {
+            functions::symbol(Site::from_key(key))
+        } else {
+            format!("page_{key}")
+        }
+    }
+    fn leaf(&self, ops: &[Instruction], fun: &str, asm: &mut String, src: &mut String) {
+        let Self {
+            mode, rom, hooks, ..
+        } = *self;
+        if mode == Mode::Leaf
+            && ops.len() == 2
+            && ops.iter().all(|i| {
+                !hooks.contains_key(&i.site)
+                    && accelerator(window(rom, i.site), i.site.pc).is_empty()
+            })
+            && leaf::emit(ops, fun, asm)
+        {
+            writeln!(
+                src,
+                r#"#[cfg(target_arch="xtensa")] extern "C" {{fn {fun}(ctx:*mut GBContext);}}
+#[cfg(target_arch="xtensa")] const _:()={{
+assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
+}};
+#[cfg(not(target_arch="xtensa"))]"#
+            )
+            .unwrap();
+        }
+    }
+}
+impl Emitter<'_> {
+    fn hot(&self, site: Site) -> bool {
+        self.weights
+            .and_then(|w| w.get(&site))
+            .copied()
+            .unwrap_or(0)
+            >= 1000
+    }
+    fn split(&self, ops: &[Instruction]) -> bool {
+        self.mode == Mode::Split && ops.len() >= 48 && ops.iter().any(|i| self.hot(i.site))
+    }
+    fn header(&self, fun: &str, src: &mut String) {
+        if self.layout.is_some() {
+            writeln!(src,r#"#[no_mangle] #[inline(never)] unsafe extern "C" fn {fun}(ctx:*mut GBContext){{let mut pc=(*ctx).pc;'page:loop{{match pc{{"#).unwrap();
+        } else {
+            writeln!(src,"#[inline(never)] unsafe fn {fun}(ctx:*mut GBContext,mut pc:u16,depth:u8)->i32 {{let mut hit=0;'page:loop{{match pc{{").unwrap();
+        }
+    }
+}

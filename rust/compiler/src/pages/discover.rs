@@ -12,6 +12,34 @@ pub fn trained(rom: &[u8], symbols: &str, counts: Option<&str>) -> Result<String
     {
         return Err("expected complete DMG ROM".into());
     }
+    let (mut roots, dma) = symbols_from(rom, symbols)?;
+    let (mut owners, seen) = follow(rom, &roots)?;
+    if let Some(rows) = counts {
+        augment(rom, rows, &mut roots, &seen, &mut owners)?;
+    }
+    let mut map = String::new();
+    for (s, pcs) in owners {
+        write!(map, "fn {:02x}:{:04x}", s.bank, s.pc).unwrap();
+        for pc in pcs {
+            write!(map, " {pc:04x}").unwrap()
+        }
+        map.push('\n');
+    }
+    if let Some(pc) = dma {
+        let mut matches = rom.windows(10).enumerate().filter(|(_, b)| {
+            matches!(b, [0x3e, _, 0xe0, 0x46, 0x3e, 0x28, 0x3d, 0x20, 0xfd, 0xc9])
+        });
+        let (Some((offset, _)), None) = (matches.next(), matches.next()) else {
+            return Err("missing or ambiguous DMA source".into());
+        };
+        writeln!(map, "dma {pc:04x} {offset}").unwrap();
+    }
+    functions::validate(rom, &map)?;
+    Ok(map)
+}
+type Roots = BTreeSet<Site>;
+type Owners = BTreeMap<Site, BTreeSet<u16>>;
+fn symbols_from(rom: &[u8], symbols: &str) -> Result<(Roots, Option<u16>), String> {
     let mut roots = BTreeSet::new();
     let mut dma = None;
     for (n, line) in symbols.lines().enumerate() {
@@ -37,6 +65,9 @@ pub fn trained(rom: &[u8], symbols: &str, counts: Option<&str>) -> Result<String
     if roots.is_empty() {
         return Err("missing code symbols".into());
     }
+    Ok((roots, dma))
+}
+fn follow(rom: &[u8], roots: &Roots) -> Result<(Owners, Roots), String> {
     let mut owners = BTreeMap::<Site, BTreeSet<u16>>::new();
     let mut seen = roots.clone();
     let mut todo: VecDeque<_> = roots.iter().map(|&s| (s, s)).collect();
@@ -67,62 +98,51 @@ pub fn trained(rom: &[u8], symbols: &str, counts: Option<&str>) -> Result<String
             }
         }
     }
-    if let Some(rows) = counts {
-        // Execution supplies additional entry points for indirect control flow.
-        // Only physical ROM addresses are imported. Decode their bytes afresh.
-        const SITE_BUDGET: usize = 22_000;
-        let sampled = select(rom, rows, SITE_BUDGET.saturating_sub(roots.len()))?;
-        for (&site, &i) in &sampled {
-            if !seen.contains(&site) && profile_lower(i).is_some() {
-                let head = roots
-                    .range(..=site)
-                    .next_back()
-                    .filter(|h| h.bank == site.bank)
-                    .copied()
-                    .unwrap_or_else(|| {
-                        roots
-                            .range(site..)
-                            .next()
-                            .copied()
-                            .filter(|h| h.bank == site.bank)
-                            .unwrap_or(site)
-                    });
-                roots.insert(head);
-                owners.entry(head).or_default().insert(site.pc);
+    Ok((owners, seen))
+}
+fn augment(
+    rom: &[u8],
+    rows: &str,
+    roots: &mut Roots,
+    seen: &Roots,
+    owners: &mut Owners,
+) -> Result<(), String> {
+    // Execution supplies additional entry points for indirect control flow.
+    // Only physical ROM addresses are imported. Decode their bytes afresh.
+    const SITE_BUDGET: usize = 22_000;
+    let sampled = select(rom, rows, SITE_BUDGET.saturating_sub(roots.len()))?;
+    for (&site, &i) in &sampled {
+        if !seen.contains(&site) && profile_lower(i).is_some() {
+            let head = roots
+                .range(..=site)
+                .next_back()
+                .filter(|h| h.bank == site.bank)
+                .copied()
+                .unwrap_or_else(|| {
+                    roots
+                        .range(site..)
+                        .next()
+                        .copied()
+                        .filter(|h| h.bank == site.bank)
+                        .unwrap_or(site)
+                });
+            roots.insert(head);
+            owners.entry(head).or_default().insert(site.pc);
+        }
+    }
+    // Prefer sampled sites and explicit entries under flash pressure.
+    let mut spare = SITE_BUDGET.saturating_sub(sampled.len() + roots.len());
+    for (head, pcs) in owners {
+        pcs.retain(|&pc| {
+            if pc == head.pc || sampled.contains_key(&Site { pc, ..*head }) {
+                true
+            } else if spare > 0 {
+                spare -= 1;
+                true
+            } else {
+                false
             }
-        }
-        // Prefer sampled sites and explicit entries under flash pressure.
-        let mut spare = SITE_BUDGET.saturating_sub(sampled.len() + roots.len());
-        for (head, pcs) in &mut owners {
-            pcs.retain(|&pc| {
-                if pc == head.pc || sampled.contains_key(&Site { pc, ..*head }) {
-                    true
-                } else if spare > 0 {
-                    spare -= 1;
-                    true
-                } else {
-                    false
-                }
-            });
-        }
-    }
-    let mut map = String::new();
-    for (s, pcs) in owners {
-        write!(map, "fn {:02x}:{:04x}", s.bank, s.pc).unwrap();
-        for pc in pcs {
-            write!(map, " {pc:04x}").unwrap()
-        }
-        map.push('\n');
-    }
-    if let Some(pc) = dma {
-        let mut matches = rom.windows(10).enumerate().filter(|(_, b)| {
-            matches!(b, [0x3e, _, 0xe0, 0x46, 0x3e, 0x28, 0x3d, 0x20, 0xfd, 0xc9])
         });
-        let (Some((offset, _)), None) = (matches.next(), matches.next()) else {
-            return Err("missing or ambiguous DMA source".into());
-        };
-        writeln!(map, "dma {pc:04x} {offset}").unwrap();
     }
-    functions::validate(rom, &map)?;
-    Ok(map)
+    Ok(())
 }
