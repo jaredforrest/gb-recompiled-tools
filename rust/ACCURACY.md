@@ -6,7 +6,7 @@ The execution-loop snapshot preserved the old program exactly. This revision int
 
 ## Reproduce the external tests
 
-Use Linux on a little-endian host with the Rust setup in README.md, Git, GCC, CMake, Ninja, GNU Make and Python 3. The dependency directory must be outside the source archive. Run from the project root. Use a new result directory each time.
+Use Linux on a little-endian host with the Rust setup in README.md, Git, GCC, CMake, Ninja, GNU Make and GNU coreutils (including `timeout`). The dependency directory must be outside the source archive. Run from the project root. Use a new result directory each time.
 
 ```bash
 set -euo pipefail
