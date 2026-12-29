@@ -1,0 +1,12 @@
+DMG CPU=40000000 ROM=1048576
+core_khz=39989
+core_khz=39990
+core_khz=39991
+panel_history_internal=1
+panel_spi_khz=20000
+raster_remote=202744 raster_local=152242
+DRIVER submitted=27730 written=27730 dropped=0
+TARGET late=0 merged=13475
+PLAYOUT video_us=18000 audio_us=45000 peak_us=16673 late_slices=0 full=868 depth=3
+SOUND blocks=27730 first_us=44012 late_submit=0
+SLOTS count=11602 skipped=2030 selected=11593 peak_wake_us=377277 age_ms=628591

@@ -1,16 +1,20 @@
 // Single producer and single consumer. The consumer copies into stable
 // panel history before releasing slots. No display pointer into the queue
 // survives a release, including when a grayscale update spans several scans.
-const N: usize = 5;
-const CYCLE: u32 = 2 * N as u32;
+const N: usize = 3;
 const PERIOD: i64 = 33334;
 #[repr(align(4))]
 struct Packed([[u8; BYTES]; N]);
 static mut IMAGES: Packed = Packed([[0; BYTES]; N]);
 static mut TIMES: [(i64, i64); N] = [(0, 0); N];
 static mut STALE: [[u32; 5]; N] = [[0; 5]; N];
-static WRITE: AtomicU32 = AtomicU32::new(0);
-static READ: AtomicU32 = AtomicU32::new(0);
+// 0 means free, LOCK means exclusively held by the consumer or producer.
+// A positive timestamp identifies the first eligible display slot.
+const LOCK: u32 = u32::MAX;
+static TAG: [AtomicU32; N] = [const { AtomicU32::new(0) }; N];
+static mut LAST_SLOT: u32 = 0;
+static mut MERGED: u32 = 0;
+
 static SLOTS: AtomicU32 = AtomicU32::new(0);
 static SKIPPED: AtomicU32 = AtomicU32::new(0);
 static SELECTED: AtomicU32 = AtomicU32::new(0);
@@ -37,16 +41,8 @@ static mut DEPTH: u32 = 0;
 #[no_mangle]
 unsafe extern "C" fn board_present(src: *const u8) {
     use super::super::ppu::ink_changed;
-    let write = WRITE.load(Relaxed);
-    let depth = (write + CYCLE - READ.load(Acquire)) % CYCLE;
-    if depth >= N as u32 {
-        // Keep the dirty mask for the next frame. Never block guest time
-        // or overwrite an image currently being read by the panel.
-        FULL += 1;
-        return;
-    }
-    let i = write as usize % N;
-    DEPTH = DEPTH.max(depth + 1);
+    let slot = ((DUE - EPOCH + PERIOD - 1) / PERIOD) as u32;
+    let i = reserve(slot);
     for g in 0..5 {
         for j in 0..N {
             STALE[j][g] |= ink_changed[g];
@@ -57,21 +53,74 @@ unsafe extern "C" fn board_present(src: *const u8) {
     pack(src.cast(), addr_of_mut!(IMAGES.0[i]).cast(), &STALE[i]);
     STALE[i] = [0; 5];
     TIMES[i] = (DUE + VIDEO_US, POLL);
-    WRITE.store((write + 1) % CYCLE, Release);
+    TAG[i].store(slot, Release);
     record_image();
 }
 
+// Coalesce frames aimed at the same display deadline. If the physical
+// panel falls behind, replace the oldest unclaimed slot. Never queue a
+// stale screenshot in front of a more recent eligible image.
+unsafe fn reserve(slot: u32) -> usize {
+    loop {
+        let mut oldest = LOCK;
+        let mut index = 0;
+        let mut depth = 0;
+        for (i, t) in TAG.iter().enumerate() {
+            let stamp = t.load(Acquire);
+            depth += u32::from(stamp != 0);
+            if stamp == slot || (oldest != slot && stamp < oldest) {
+                oldest = stamp;
+                index = i;
+            }
+        }
+        if oldest == LOCK
+            || TAG[index]
+                .compare_exchange(oldest, LOCK, AcqRel, Acquire)
+                .is_err()
+        {
+            continue;
+        }
+        DEPTH = DEPTH.max(depth + u32::from(oldest == 0));
+        MERGED += u32::from(oldest == slot);
+        if oldest != 0 && oldest != slot {
+            FULL += 1;
+        }
+        return index;
+    }
+}
+
+unsafe fn claim(target: u32) -> Option<usize> {
+    let mut best = LAST_SLOT;
+    let mut index = 0;
+    for (i, t) in TAG.iter().enumerate() {
+        let stamp = t.load(Acquire);
+        if stamp > best && stamp <= target {
+            best = stamp;
+            index = i;
+        }
+    }
+    if best == LAST_SLOT
+        || TAG[index]
+            .compare_exchange(best, LOCK, AcqRel, Acquire)
+            .is_err()
+    {
+        return None;
+    }
+    LAST_SLOT = best;
+    for t in &TAG {
+        let old = t.load(Acquire);
+        if old > 0 && old < best {
+            let _ = t.compare_exchange(old, 0, AcqRel, Acquire);
+        }
+    }
+    Some(index)
+}
+
 unsafe fn next_image(target: i64, previous: *mut u8) -> bool {
-    let start = READ.load(Relaxed);
-    let end = WRITE.load(Acquire);
-    let mut cursor = start;
-    while cursor != end && TIMES[cursor as usize % N].0 <= target {
-        cursor = (cursor + 1) % CYCLE;
-    }
-    if cursor == start {
+    let slot = ((target - EPOCH - VIDEO_US) / PERIOD) as u32;
+    let Some(index) = claim(slot) else {
         return false;
-    }
-    let index = (cursor as usize + N - 1) % N;
+    };
     let age = esp_timer_get_time() - TIMES[index].1;
     SELECTED.fetch_add(1, Relaxed);
     AGE_MS.fetch_add((age / 1000) as u32, Relaxed);
@@ -83,7 +132,7 @@ unsafe fn next_image(target: i64, previous: *mut u8) -> bool {
         core::ptr::copy_nonoverlapping(image, previous, BYTES);
         UPDATES.fetch_add(1, Relaxed);
     }
-    READ.store(cursor, Release);
+    TAG[index].store(0, Release);
     changed
 }
 

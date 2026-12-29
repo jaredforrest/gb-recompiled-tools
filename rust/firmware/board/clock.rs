@@ -100,8 +100,9 @@ unsafe fn playout_report() {
         );
     }
     printf(
-        b"TARGET late=%u\n\0".as_ptr().cast(),
+        b"TARGET late=%u merged=%u\n\0".as_ptr().cast(),
         MISSED + u32::from(LATE_IMAGE),
+        MERGED,
     );
     printf(
         b"PLAYOUT video_us=%lld audio_us=%lld peak_us=%lld late_slices=%u full=%u depth=%u\n\0"

@@ -13,7 +13,8 @@ static READY: AtomicU32 = AtomicU32::new(0);
 static UPDATES: AtomicU32 = AtomicU32::new(0);
 unsafe extern "C" fn display(_: Handle) {
     assert_eq!(esp_clk_cpu_freq(), 40_000_000);
-    assert!(gray_plan_parallel_configure([4096, 5, 1, 19, 1].as_ptr()));
+    let completion_core = if cfg!(playout) { 0 } else { 1 };
+    assert!(gray_plan_parallel_configure([4096, 5, 1, 19, completion_core].as_ptr()));
     let mut dev = null_mut();
     let panel = addr_of_mut!(PANEL.0).cast();
     assert_eq!(ssd1681_create(null(), &mut dev), 0);

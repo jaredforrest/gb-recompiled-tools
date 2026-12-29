@@ -1,5 +1,5 @@
 //! Exercise the board's actual queue with a deterministic host clock.
-#![allow(dead_code, non_snake_case)]
+#![allow(dead_code, non_snake_case, non_upper_case_globals)]
 use inkboy::{replay, video};
 mod ppu {
     pub static mut ink_changed: [u32; 5] = [0; 5];
@@ -41,30 +41,43 @@ mod driver {
         include!("../firmware/board/queue.rs");
 
         #[test]
-        fn newest_due_with_dropped_publication_and_wraparound() {
+        fn newest_due_with_coalescing_and_panel_stalls() {
             let _guard = crate::SERIAL.lock().unwrap();
             unsafe {
                 let mut pixels = [0u32; 5760];
                 let mut panel = [0u8; BYTES];
                 let mut oracle = [0u8; BYTES];
-                NOW = 1_000_000;
+                NOW = 50_000_000;
                 for round in 0..80 {
-                    for j in 0..=N {
-                        let y = (round * 6 + j) % 144;
+                    // Eight guest images, four panel slots, three buffers.
+                    for j in 0..8 {
+                        let y = (round * 8 + j) % 144;
                         pixels[y * 40..y * 40 + 40].fill(0x01010101 * ((round + j + 1) % 4) as u32);
                         super::super::ppu::ink_changed[y / 32] |= 1 << (y % 32);
-                        DUE = (round * 6 + j + 1) as i64 * 100;
+                        DUE = (round * 8 + j + 1) as i64 * PERIOD / 2;
                         board_present(pixels.as_ptr().cast());
-                        if j == N - 1 {
+                        if j == 5 {
                             pack(pixels.as_ptr(), oracle.as_mut_ptr(), &[u32::MAX; 5]);
                         }
                     }
-                    assert!(!next_image(DUE + VIDEO_US - 501, panel.as_mut_ptr()));
-                    next_image(DUE + VIDEO_US - 100, panel.as_mut_ptr());
+                    assert!(!next_image(DUE + VIDEO_US - 3 * PERIOD, panel.as_mut_ptr()));
+                    next_image(DUE + VIDEO_US - PERIOD, panel.as_mut_ptr());
+                    assert_eq!(panel, oracle);
+                    pack(pixels.as_ptr(), oracle.as_mut_ptr(), &[u32::MAX; 5]);
+                    next_image(DUE + VIDEO_US, panel.as_mut_ptr());
                     assert_eq!(panel, oracle);
                     assert_eq!({ FULL }, round as u32 + 1);
+                    assert_eq!({ MERGED }, 4 * (round as u32 + 1));
                     assert!(!next_image(DUE + VIDEO_US, panel.as_mut_ptr()));
                 }
+                // The producer cannot reuse an image held by the consumer.
+                TAG[1].store(LOCK, Release);
+                for stamp in 401..500 {
+                    let i = reserve(stamp);
+                    assert_ne!(i, 1);
+                    TAG[i].store(stamp, Release);
+                }
+                assert_eq!(TAG[1].load(Acquire), LOCK);
             }
         }
         #[test]
