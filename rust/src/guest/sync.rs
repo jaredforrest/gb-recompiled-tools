@@ -18,15 +18,7 @@ unsafe extern "C" fn gb_sync(ctx: *mut GBContext) {
                     && (*p).lcd_startup_phase == 0
                     && (*ctx).ppu_trace_file.is_null()
                     && u32::from((*p).visible_mode) == (*p).mode
-                    && ((*p).mode == PPU_MODE_VBLANK
-                        && (*p).scanline != 153
-                        && (*p).mode_cycles.wrapping_add(delta) < 456
-                        || (*p).mode == PPU_MODE_HBLANK
-                            && (*p).mode_cycles.wrapping_add(delta).wrapping_add(1)
-                                < u32::from((*p).hblank_length)
-                        || (*p).mode == PPU_MODE_OAM
-                            && (*p).mode_cycles >= 4
-                            && (*p).mode_cycles.wrapping_add(delta) < 80)
+                    && within_display_mode(p, delta)
                 {
                     (*p).mode_cycles = (*p).mode_cycles.wrapping_add(delta);
                 } else {
@@ -58,4 +50,16 @@ pub unsafe extern "C" fn gb_add_cycles(ctx: *mut GBContext, cycles: u32) {
         (*ctx).frame_lcd_off_cycles = (*ctx).frame_lcd_off_cycles.wrapping_add(cycles);
         (*ctx).total_lcd_off_cycles = (*ctx).total_lcd_off_cycles.wrapping_add(u64::from(cycles));
     }
+}
+
+#[inline]
+unsafe fn within_display_mode(p: *mut GBPPU, delta: u32) -> bool {
+    ((*p).mode == PPU_MODE_VBLANK
+        && (*p).scanline != 153
+        && (*p).mode_cycles.wrapping_add(delta) < 456
+        || (*p).mode == PPU_MODE_HBLANK
+            && (*p).mode_cycles.wrapping_add(delta).wrapping_add(1) < u32::from((*p).hblank_length)
+        || (*p).mode == PPU_MODE_OAM
+            && (*p).mode_cycles >= 4
+            && (*p).mode_cycles.wrapping_add(delta) < 80)
 }

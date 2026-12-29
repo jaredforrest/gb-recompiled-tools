@@ -1,8 +1,8 @@
 //! Single board task. The callbacks here are synchronous IDF and InkBoy bindings.
 use super::{
     audio::samples,
-    state::{GBContext, GBPPU},
     gbrt::{play_slice, s3_halt_cycles, s3_step_cycles},
+    state::{GBContext, GBPPU},
 };
 use crate::replay::{Pacer, Row, Slice, Stats};
 
@@ -61,22 +61,7 @@ unsafe extern "C" fn ink_replay(
         let start = now();
         let mut last = start;
         for i in 0..row.count {
-            #[cfg(pc_sample)]
-            super::gbrt::app::sample::begin();
-            let begin = now();
-            s3_step_cycles = 0;
-            s3_halt_cycles = 0;
-            let delta = play_slice(ctx, board_script(row.keys(i)));
-            let before = board_cycles();
-            let frame = (*ctx).frame_done != 0;
-            if frame && mode == 0 {
-                present(ctx)
-            }
-            let pack = board_cycles().wrapping_sub(before);
-            let complete = now();
-            #[cfg(pc_sample)]
-            super::gbrt::app::sample::end(cursor);
-            let cost = (complete - begin) as u32;
+            let (delta, frame, pack, complete, cost) = measure_slice(ctx, mode, row, i, cursor);
             assert!(delta < 1 << 31);
             let gap = if previous == 0 {
                 cost
@@ -94,19 +79,7 @@ unsafe extern "C" fn ink_replay(
             stats.record(delta, cost, frame);
             stats.step += u64::from(s3_step_cycles);
             stats.halt += u64::from(s3_halt_cycles);
-            let delay = pacer.advance(delta) - now();
-            if delay > 1000 {
-                vTaskDelay((delay / 1000) as u32)
-            }
-            if delay < -25000 {
-                pacer.rebase(now())
-            }
-            let stamp = now();
-            if stamp - last >= 250000 {
-                vTaskDelay(1);
-                last = now();
-                stats.paused += last - stamp;
-            }
+            pace_slice(&mut pacer, delta, &mut last, &mut stats);
         }
         stats.elapsed = now() - start - stats.paused;
         let ticks = board_cycles().wrapping_sub(start_ticks);
@@ -115,6 +88,11 @@ unsafe extern "C" fn ink_replay(
         assert_eq!((*ctx).has_unimplemented_interpreter_opcode, 0);
     }
     *length = cursor as u32;
+    play_live(ctx)
+}
+
+#[inline]
+unsafe fn play_live(ctx: *mut GBContext) -> u32 {
     board_live();
     let start = now();
     let mut deadline = start;
@@ -130,4 +108,48 @@ unsafe extern "C" fn ink_replay(
         vTaskDelay(((deadline - now()) / 1000).max(1) as u32);
     }
     u32::from(seen)
+}
+
+#[inline]
+unsafe fn pace_slice(pacer: &mut Pacer, delta: u32, last: &mut i64, stats: &mut Stats) {
+    let delay = pacer.advance(delta) - now();
+    if delay > 1000 {
+        vTaskDelay((delay / 1000) as u32)
+    }
+    if delay < -25000 {
+        pacer.rebase(now())
+    }
+    let stamp = now();
+    if stamp - *last >= 250000 {
+        vTaskDelay(1);
+        *last = now();
+        stats.paused += *last - stamp;
+    }
+}
+
+#[inline]
+unsafe fn measure_slice(
+    ctx: *mut GBContext,
+    mode: u32,
+    row: &Row,
+    i: u16,
+    cursor: usize,
+) -> (u32, bool, u32, i64, u32) {
+    #[cfg(pc_sample)]
+    super::gbrt::app::sample::begin();
+    let begin = now();
+    s3_step_cycles = 0;
+    s3_halt_cycles = 0;
+    let delta = play_slice(ctx, board_script(row.keys(i)));
+    let before = board_cycles();
+    let frame = (*ctx).frame_done != 0;
+    if frame && mode == 0 {
+        present(ctx)
+    }
+    let pack = board_cycles().wrapping_sub(before);
+    let complete = now();
+    #[cfg(pc_sample)]
+    super::gbrt::app::sample::end(cursor);
+    let cost = (complete - begin) as u32;
+    (delta, frame, pack, complete, cost)
 }

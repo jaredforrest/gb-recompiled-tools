@@ -108,23 +108,7 @@ pub unsafe extern "C" fn gbrt_note_lcd_transition(
     (*ctx).frame_lcd_transition_count = (*ctx).frame_lcd_transition_count.wrapping_add(1);
     (*ctx).total_lcd_transition_count = (*ctx).total_lcd_transition_count.wrapping_add(1);
     if !lcd_enabled {
-        (*ctx).lcd_off_active = 1;
-        (*ctx).lcd_off_start_cycles = (*ctx).cycles;
-        (*ctx).lcd_off_start_frame_cycles = (*ctx).frame_cycles;
-        if gbrt_log_lcd_transitions {
-            fprintf(
-                stderr,
-                b"[LCD] OFF cyc=%u frame_cycles=%u ly=%u mode=%s old=%02X new=%02X transition=%llu\n\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                (*ctx).cycles,
-                (*ctx).frame_cycles,
-                ly as u32,
-                ppu_mode_name(mode as i32),
-                old_lcdc as u32,
-                new_lcdc as u32,
-                (*ctx).total_lcd_transition_count as ::core::ffi::c_ulonglong,
-            );
-        }
+        begin_lcd_off(ctx, old_lcdc, new_lcdc, ly, mode);
         return;
     }
     if (*ctx).lcd_off_active != 0 {
@@ -166,6 +150,27 @@ pub unsafe extern "C" fn gbrt_note_lcd_transition(
             new_lcdc as u32,
             (*ctx).frame_lcd_off_cycles,
             (*ctx).total_lcd_off_span_count as ::core::ffi::c_ulonglong,
+        );
+    }
+}
+
+#[inline]
+unsafe fn begin_lcd_off(ctx: *mut GBContext, old_lcdc: u8, new_lcdc: u8, ly: u8, mode: u8) {
+    (*ctx).lcd_off_active = 1;
+    (*ctx).lcd_off_start_cycles = (*ctx).cycles;
+    (*ctx).lcd_off_start_frame_cycles = (*ctx).frame_cycles;
+    if gbrt_log_lcd_transitions {
+        fprintf(
+            stderr,
+            b"[LCD] OFF cyc=%u frame_cycles=%u ly=%u mode=%s old=%02X new=%02X transition=%llu\n\0"
+                as *const u8 as *const ::core::ffi::c_char,
+            (*ctx).cycles,
+            (*ctx).frame_cycles,
+            ly as u32,
+            ppu_mode_name(mode as i32),
+            old_lcdc as u32,
+            new_lcdc as u32,
+            (*ctx).total_lcd_transition_count as ::core::ffi::c_ulonglong,
         );
     }
 }

@@ -37,18 +37,13 @@ pub unsafe extern "C" fn gb_handle_interrupts(ctx: *mut GBContext) {
         };
     gb_tick(ctx, 1);
 
-    let (vector, bit, name) = if pending & 1 != 0 {
-        (0x40, 1, c"VBLANK")
-    } else if pending & 2 != 0 {
-        (0x48, 2, c"STAT")
-    } else if pending & 4 != 0 {
-        (0x50, 4, c"TIMER")
-    } else if pending & 8 != 0 {
-        (0x58, 8, c"SERIAL")
-    } else if pending & 16 != 0 {
-        (0x60, 16, c"JOYPAD")
-    } else {
-        (0, 0, c"CANCELLED")
+    let (vector, bit, name) = match pending.trailing_zeros() {
+        0 => (0x40, 1, c"VBLANK"),
+        1 => (0x48, 2, c"STAT"),
+        2 => (0x50, 4, c"TIMER"),
+        3 => (0x58, 8, c"SERIAL"),
+        4 => (0x60, 16, c"JOYPAD"),
+        _ => (0, 0, c"CANCELLED"),
     };
     gbrt_log_interrupt_service(
         ctx,

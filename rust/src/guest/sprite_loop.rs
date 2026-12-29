@@ -1,14 +1,7 @@
 // Legacy bank-one record path. The generic compiler emits records for matching instruction sequences.
 #[no_mangle]
 pub unsafe extern "C" fn s3_sprite_list(c: *mut GBContext) -> i32 {
-    if s3_cpu.owner != c
-        || (*c).safe_ticks == 0
-        || i32::from((*c).wram_bank) != 1
-        || i32::from((*c).rom_bank) != 1
-        || i32::from((*c).rom_bank_low) != 1
-        || (i32::from((*c).sp)) < 0xdf02
-        || i32::from((*c).sp) > 0xe000
-    {
+    if sprite_bank_unavailable(c) {
         return 0;
     }
     while ((*c).hl.word as u32).wrapping_sub(0x4000) < 0x3ffe
@@ -54,4 +47,15 @@ pub unsafe extern "C" fn s3_sprite_list(c: *mut GBContext) -> i32 {
         }
     }
     0
+}
+
+#[inline]
+unsafe fn sprite_bank_unavailable(c: *mut GBContext) -> bool {
+    s3_cpu.owner != c
+        || (*c).safe_ticks == 0
+        || i32::from((*c).wram_bank) != 1
+        || i32::from((*c).rom_bank) != 1
+        || i32::from((*c).rom_bank_low) != 1
+        || (i32::from((*c).sp)) < 0xdf02
+        || i32::from((*c).sp) > 0xe000
 }
