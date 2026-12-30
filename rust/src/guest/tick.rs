@@ -4,6 +4,13 @@
 
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe extern "C" fn s3_tick_devices(ctx: *mut GBContext, cycles: u32) {
+    #[cfg(stream_clock)]
+    if clock_tick(ctx, cycles) { return; }
+    tick_general(ctx, cycles);
+}
+
+#[inline(always)]
+unsafe fn tick_general(ctx: *mut GBContext, cycles: u32) {
     let cpu_cycles = cycles;
     let mut system_cycles = cycles;
     let previous_system_cycle_remainder = (*ctx).cgb_system_cycle_remainder & 1;
@@ -141,3 +148,6 @@ unsafe fn stop_on_frame_or_interrupt(ctx: *mut GBContext) {
         (*ctx).control.bytes.stopped = 1;
     }
 }
+
+#[cfg(stream_clock)]
+include!("tick/stable.rs");

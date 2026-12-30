@@ -12,6 +12,28 @@ pub(super) unsafe fn advance(
 ) -> Vec<u8> {
     let p = (*c).ppu.cast::<GBPPU>();
 
+    #[cfg(halt_check)]
+    {
+        let mut edges = Vec::new();
+        for index in 0..n {
+            let transfer = 252 + u32::from(scx & 7);
+            let tail = (index + pass + u32::from(wx)) & 3;
+            if (*p).mode == PPU_MODE_HBLANK {
+                let skip = u32::from((*p).hblank_length) - (*p).mode_cycles;
+                if batched { *(*c).io.add(15) &= !2; }
+                ppu_tick(p, c, skip + transfer + tail);
+            } else {
+                ppu_tick(p, c, transfer + tail);
+            }
+            edges.extend_from_slice(&[(*p).stat, (*p).stat_irq_state as u8,
+                (*p).stat_irq_mode, (*p).visible_mode, *(*c).io.add(15)]);
+            // Objects can delay the edge. Finish that line normally.
+            if (*p).mode == PPU_MODE_DRAW {
+                ppu_tick(p, c, 456 - transfer - tail);
+            }
+        }
+        return edges;
+    }
     if cfg!(sync_edges) {
         let mut edges = Vec::new();
         sync_edges(c, n, pass, scx, wx, batched, &mut edges);

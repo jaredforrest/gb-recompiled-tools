@@ -15,6 +15,11 @@ for mode in baseline threaded; do
    if [[ ${CLIP_JOBS:-0} == 1 ]]; then flags+=(--cfg clip_jobs); fi
    if [[ ${PARALLEL_ROWS:-0} == 1 ]]; then flags+=(--cfg parallel_rows); fi
    if [[ ${LINE_EVENTS:-0} == 1 ]]; then flags+=(--cfg line_events); fi
+   if [[ ${ROW_STREAM:-0} == 1 ]]; then flags+=(--cfg row_stream); fi
+   if [[ ${LATCHED_STAT:-0} == 1 ]]; then flags+=(--cfg latched_stat); fi
+   if [[ ${STREAM_CLOCK:-0} == 1 ]]; then flags+=(--cfg stream_clock); fi
+ if [[ ${FUSED_LINES:-0} == 1 && ${LINE_EVENTS:-0} != 1 ]]; then exit 2; fi
+   if [[ ${FUSED_LINES:-0} == 1 ]]; then flags+=(--cfg fused_lines); fi
    if [[ ${AUDIO_WORKER:-1} == 1 ]]; then flags+=(--cfg audio_worker); fi
    if [[ ${AUDIO_STREAM:-0} == 1 ]]; then flags+=(--cfg audio_stream); fi
    if [[ ${AUDIO_LATCH:-0} == 1 ]]; then flags+=(--cfg audio_latch); fi
@@ -62,6 +67,7 @@ static mut REMOTE_FETCHES: u32 = 0;
 RS
    sed -i '/FETCH_LEN += 1;/a\    crate::FETCH_COUNTS[0] += 1; crate::FETCH_COUNTS[1] += count;
     /ptr::copy_nonoverlapping(vram/a\        crate::FETCH_COUNTS[2] += 1;' "$src/guest/raster_fetch.rs"
+   sed -i '/^        draw(end);/i\        for i in DONE..end { crate::REMOTE_FETCHES += u32::from(usize::from(ROWS[i].slot) > EXTRA + CLIPS); }' "$src/guest/raster_stream.rs"
    sed -i '/^        draw(END);/i\        for i in DONE..END { crate::REMOTE_FETCHES += u32::from(usize::from(ROWS[i].slot) > EXTRA + CLIPS); }' "$src/guest/raster.rs"
    sed -i '/snapshot(.*ctx,.*digest); writeln/i\        eprintln!("fetch row={} spans={} pixels={} pages={}",j+1,{crate::FETCH_COUNTS[0]},{crate::FETCH_COUNTS[1]},{crate::FETCH_COUNTS[2]});crate::FETCH_COUNTS=[0;3];
     /task.join().unwrap()/a\    eprintln!("remote fetches {}",{crate::REMOTE_FETCHES});' "$src/guest/gbrt.rs"

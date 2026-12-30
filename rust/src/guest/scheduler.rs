@@ -31,6 +31,8 @@ unsafe fn irq_pending(c: *const GBContext) -> bool {
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 pub unsafe extern "C" fn gb_run_cycles(ctx: *mut GBContext, max_cycles: u32) -> u32 {
     let start = (*ctx).cycles;
+    #[cfg(stream_clock)]
+    let owner = begin_clock(ctx);
     // Host calls can nest. A bounded run restores the previous deadline.
     let previous = ((*ctx).run_cycle_budget, (*ctx).run_cycle_budget_start);
     let bounded = !matches!(max_cycles, 0 | u32::MAX);
@@ -73,6 +75,8 @@ pub unsafe extern "C" fn gb_run_cycles(ctx: *mut GBContext, max_cycles: u32) -> 
     if bounded {
         ((*ctx).run_cycle_budget, (*ctx).run_cycle_budget_start) = previous;
     }
+    #[cfg(stream_clock)]
+    { CLOCK_OWNER = owner; }
     (*ctx).cycles.wrapping_sub(start)
 }
 #[no_mangle]

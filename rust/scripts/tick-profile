@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Count synchronization intervals on the compiled target. The simulated
+# clock isn't a performance measurement. Row boundaries match board traces.
+set -euo pipefail
+umask 077
+(( $# == 4 )) || { echo 'usage: tick-profile ROM CRATE ROWS NEW_DIR' >&2; exit 2; }
+root=$(cd "$(dirname "$0")/..";pwd)
+export REPLAY_ROWS=$(realpath "$3")
+unset PC_SAMPLE DUAL_SLICES FLOOR_STAGE PLAYOUT AUDIO_WORKER
+export RASTER=1 CLIP_JOBS=1
+mkdir "$4"
+dir=$(realpath "$4")
+cp -r "$2" "$dir/cart"
+src="$dir/cart/src/guest"
+echo 'pub static mut PROFILE: [[u32; 8]; 4] = [[0; 8]; 4];' >> "$dir/cart/src/lib.rs"
+cp "$root/scripts/profile_tick.rs" "$src/"
+echo 'include!("profile_tick.rs");' >> "$src/tick.rs"
+sed -i '/fn s3_tick_devices.*{/a\    profile_tick(ctx, cycles);' "$src/tick.rs"
+sed -i '/fn play_slice(.*{/a\    crate::PROFILE=[[0;8];4];' "$src/gbrt.rs"
+export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS="${CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS:-} --cfg tick_profile --cfg early_audio"
+bash "$root/scripts/run" "$1" "$dir/cart" "$dir/run"
+log="$dir/run/run.log"
+test "$(grep -c '^TICKS ' "$log")" = "$((4 * $(grep -c '^T ' "$log")))"

@@ -66,6 +66,11 @@ unsafe fn execute(ctx: *mut GBContext) {
         let mut total = 0u64;
         for i in 0..row.count {
             let pair = measure(ctx, row.keys(i));
+            #[cfg(tick_profile)]
+            for row in crate::PROFILE {
+                let [a,b,c,d,e,f,g,h] = row;
+                printf(b"TICKS %u %u %u %u %u %u %u %u\n\0".as_ptr().cast(),a,b,c,d,e,f,g,h);
+            }
             #[cfg(event_count)]
             {
                 let [a,b,c,d,e,f,g,h] = crate::EVENTS;

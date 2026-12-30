@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Compare each configuration with the unmodified edge-by-edge DMG path.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for suite in normal halt_check; do
+    for mode in reference candidate; do
+        flags=(--cfg raster_check --cfg stat_check --cfg "$suite" --cfg line_events)
+        if [[ $mode == candidate ]]; then
+            flags+=(--cfg raster --cfg raster_worker --cfg clip_jobs --cfg parallel_rows
+                    --cfg row_stream --cfg latched_stat --cfg fused_lines)
+        fi
+        rustc --edition 2021 -O "${flags[@]}" tests/window.rs -o "$tmp/test"
+        "$tmp/test" >"$tmp/$mode"
+    done
+    cmp "$tmp/reference" "$tmp/candidate"
+    echo "PASS $suite STAT edges and 9600 snapshots"
+done

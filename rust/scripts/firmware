@@ -32,6 +32,11 @@ if [[ ${RASTER:-0} == 1 ]]; then
  if [[ ${CLIP_JOBS:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg clip_jobs"; fi
  if [[ ${PARALLEL_ROWS:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg parallel_rows"; fi
  if [[ ${LINE_EVENTS:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg line_events"; fi
+ if [[ ${ROW_STREAM:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg row_stream"; fi
+ if [[ ${LATCHED_STAT:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg latched_stat"; fi
+ if [[ ${STREAM_CLOCK:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg stream_clock"; fi
+ if [[ ${FUSED_LINES:-0} == 1 && ${LINE_EVENTS:-0} != 1 ]]; then exit 2; fi
+ if [[ ${FUSED_LINES:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg fused_lines"; fi
  if [[ ${AUDIO_LATCH:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg audio_latch"; fi
  if [[ $platform == board ]]; then
   export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg raster_worker"

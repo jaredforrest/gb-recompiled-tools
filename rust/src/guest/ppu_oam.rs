@@ -9,11 +9,15 @@ unsafe fn tick_oam(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycles: u32) -> (u3
         && (*ppu).lcd_startup_phase == 0
         && (*ctx).config.model == GB_MODEL_DMG
         && (*ctx).ppu_trace_file.is_null()
-        && (*ppu).stat as i32 & 0x78 == 0
+        && can_batch_stat(ppu, ctx)
         && !(*ppu).vblank_oam_irq_source
     {
         if ctx == tracked_video as *mut GBContext && line_objects.active as i32 != 0 {
-            cycles = batch_oam_lines(ppu, ctx, cycles);
+            cycles = if cfg!(latched_stat) && (*ppu).stat & 8 != 0 {
+                latched_lines(ppu, ctx, cycles)
+            } else {
+                batch_oam_lines(ppu, ctx, cycles)
+            };
         }
         (*ppu).visible_mode = PPU_MODE_OAM as u8;
     }
@@ -129,4 +133,36 @@ unsafe fn start_draw(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycles: u32) -> (
         phase = ScanlineStep::Wait;
     }
     (cycles, phase)
+}
+
+// STAT is level-sensitive at the source and latched in IF on a rising
+// edge. During a single PPU call there is no CPU observer to clear IF.
+// Only batch interior lines after the first HBlank has set the latch.
+// Leave the last line to normal processing for the exact final mode.
+#[inline(always)]
+unsafe fn can_batch_stat(p: *const GBPPU, c: *const GBContext) -> bool {
+    let sources = (*p).stat & 0x78;
+    sources == 0 || (cfg!(latched_stat) && sources == 8
+        && *(*c).io.add(15) & 2 != 0
+        && (*p).stat_irq_mode == PPU_MODE_OAM as u8 && !(*p).stat_irq_state)
+}
+
+// Use the original line cache and dirty decisions. A background-only
+// shortcut can overmark a line that complete_row would have reused.
+#[inline(always)]
+unsafe fn latched_lines(p: *mut GBPPU, c: *mut GBContext, mut dots: u32) -> u32 {
+    if (*c).vram.is_null() { return dots; }
+    while dots >= 912 && (*p).scanline < 142 {
+        ppu_begin_dot_transfer(p, c);
+        let line = &raw mut saved_lines[usize::from((*p).ly)];
+        (*line).partial = false;
+        (*p).mode_cycles = 3;
+        complete_row(p, c, line);
+        (*p).window_line = (*p).window_line.wrapping_add(u8::from((*p).window_rendered_line));
+        (*p).mode_cycles = 0;
+        (*p).scanline += 1;
+        (*p).ly = (*p).scanline;
+        dots -= 456;
+    }
+    dots
 }

@@ -21,6 +21,8 @@ pub unsafe extern "C" fn ppu_tick(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycl
     }
 
     prepare_tick(ppu, ctx, cycles);
+    #[cfg(fused_lines)]
+    if halt_line(ppu, ctx, cycles) { return; }
     while cycles > 0 {
         let phase;
         (cycles, phase) = match (*ppu).mode {
@@ -114,3 +116,6 @@ unsafe fn tick_draw(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycles: u32) -> (u
     }
     (cycles, phase)
 }
+
+#[cfg(fused_lines)]
+include!("ppu_halt_line.rs");

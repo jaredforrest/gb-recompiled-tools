@@ -96,7 +96,9 @@ pub(super) unsafe fn enqueue(surface: Surface, left: u32, right: u32, background
         slot,
     };
     LEN = n + 1;
-    #[cfg(raster_worker)]
+    #[cfg(all(raster_worker, row_stream))]
+    if !PPU_OWNER { publish_batch(); }
+    #[cfg(all(raster_worker, not(row_stream)))]
     if !PPU_OWNER && LEN % BATCH == BATCH / 2 && surface.ly < 134 && STATE.load(Acquire) == 0 {
         END = LEN;
         STATE.store(OFFER, Release);
@@ -106,6 +108,9 @@ pub(super) unsafe fn enqueue(surface: Surface, left: u32, right: u32, background
 
 include!("raster_draw.rs");
 
+#[cfg(row_stream)]
+include!("raster_stream.rs");
+#[cfg(not(row_stream))]
 pub(crate) unsafe fn consume() {
     if STATE
         .compare_exchange(OFFER, BUSY, Acquire, Relaxed)

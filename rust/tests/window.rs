@@ -34,7 +34,7 @@ unsafe fn start_pass(c: *mut GBContext, pass: u32) {
     (*p).stat_irq_mode = 2;
     (*p).mode_cycles = 0;
     (*p).visible_mode = 0;
-    (*p).stat = 0x80;
+    (*p).stat = if cfg!(stat_check) { 0x88 } else { 0x80 };
     (*p).window_y_triggered = false;
     (*p).window_triggered = false;
     (*p).window_line = 0;
@@ -163,7 +163,9 @@ fn main() {
         }
     });
     let mut out = std::io::stdout().lock();
-    let modes = if cfg!(fetch_edges) {
+    let modes = if cfg!(halt_check) {
+        [(0x91, 0), (0x93, 7), (0x81, 3)]
+    } else if cfg!(fetch_edges) {
         [(0x91, 0), (0x93, 7), (0x83, 3)]
     } else {
         [(0xe3, 0), (0xf7, 7), (0xb1, 3)]
