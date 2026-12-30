@@ -86,6 +86,10 @@ unsafe fn blit_long_run(p: *mut GBPPU, ctx: *const GBContext, y: u32, count: u32
     // tile bytes now, and only paint the exact half-open interval.
     let scroll = draw_scroll(&*p);
     let left = u32::from((*p).draw_x);
+    #[cfg(all(raster, parallel_rows))]
+    if ctx == tracked_video && raster::queue_fetch(p, (*ctx).vram, scroll, left, count) {
+        return;
+    }
     #[cfg(raster)]
     if let Some((key, slot)) = raster::span_key((*p).ly) {
         (*key).bgp = (*p).bgp;

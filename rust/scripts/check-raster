@@ -7,6 +7,7 @@ for draw in normal split_draw;do
 for mode in immediate deferred parallel; do
  flags=(--cfg "$draw")
  if [[ ${CLIP_JOBS:-0} == 1 ]]; then flags+=(--cfg clip_jobs); fi
+ if [[ ${PARALLEL_ROWS:-0} == 1 ]]; then flags+=(--cfg parallel_rows); fi
  if [[ $mode != immediate ]]; then flags+=(--cfg raster); fi
  if [[ $mode == parallel ]]; then flags+=(--cfg raster_worker); fi
  rustc --edition 2021 -O --cfg raster_check "${flags[@]}" tests/window.rs -o "$tmp/test"

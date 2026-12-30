@@ -18,7 +18,7 @@ struct Row {
 }
 // Slot zero refers to the saved line. Other slots hold private copies
 // for a live key or multiple disjoint spans on one line. Each extra
-// job consumes one slot, so the maximum queue length is 144 + EXTRA + CLIPS.
+// job consumes one slot, so the maximum queue length is 144 + EXTRA + CLIPS + FETCHES.
 const EXTRA: usize = 12;
 static mut SPANS: [super::LineKey; EXTRA] = unsafe { core::mem::zeroed() };
 static mut USED: usize = 0;
@@ -26,14 +26,18 @@ static mut USED: usize = 0;
 include!("raster_clips.rs");
 #[cfg(not(clip_jobs))]
 const CLIPS: usize = 0;
-static mut ROWS: [Row; 144 + EXTRA + CLIPS] = [Row {
+#[cfg(parallel_rows)]
+include!("raster_fetch.rs");
+#[cfg(not(parallel_rows))]
+const FETCHES: usize = 0;
+static mut ROWS: [Row; 144 + EXTRA + CLIPS + FETCHES] = [Row {
     y: 0,
     scy: 0,
     left: 0,
     right: 0,
     background: false,
     slot: 0,
-}; 144 + EXTRA + CLIPS];
+}; 144 + EXTRA + CLIPS + FETCHES];
 static mut OUTPUT: *mut u8 = ptr::null_mut();
 static mut LEN: usize = 0;
 // IDLE -> OFFER -> BUSY -> IDLE. Only the producer can revoke OFFER.
@@ -94,54 +98,8 @@ pub(super) unsafe fn enqueue(surface: Surface, left: u32, right: u32, background
     }
 }
 
-#[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
-unsafe fn draw(end: usize) {
-    #[cfg(floor_probe)]
-    if super::super::gbrt::app::stage() < 2 { DONE = end; return; }
-    for i in DONE..end {
-        let row = ROWS[i];
-        #[cfg(clip_jobs)]
-        if usize::from(row.slot) > EXTRA {
-            paint_clip(row);
-            continue;
-        }
-        let y = row.y as usize;
-        let line = (&raw const saved_lines).cast::<LineResult>().add(y);
-        let key = if row.slot == 0 {
-            &raw const (*line).key
-        } else {
-            (&raw const SPANS).cast::<super::LineKey>().add(usize::from(row.slot - 1))
-        };
-        let surface = Surface {
-            pixels: OUTPUT,
-            ly: row.y,
-            scy: row.scy,
-            bgp: (*key).bgp,
-        };
-        if row.background {
-            blit_tiles(
-                surface,
-                (&raw const (*key).data).cast(),
-                y as u32 * 160,
-                u32::from((*key).scx & 7),
-                160,
-                u32::from(row.left),
-                u32::from(row.right),
-            );
-        } else {
-            // The pixel-only specialization has no access to live CPU or PPU state.
-            render_transfer::<false, true>(
-                surface,
-                ptr::null_mut(),
-                ptr::null(),
-                key,
-                row.left.into(),
-                row.right.into(),
-            );
-        }
-    }
-    DONE = end;
-}
+include!("raster_draw.rs");
+
 pub(crate) unsafe fn consume() {
     if STATE
         .compare_exchange(OFFER, BUSY, Acquire, Relaxed)
@@ -184,6 +142,8 @@ pub(crate) unsafe fn finish() {
     }
     #[cfg(clip_jobs)]
     { CLIP_LEN = 0; }
+    #[cfg(parallel_rows)]
+    { FETCH_LEN = 0; }
     USED = 0;
     DONE = 0;
     LEN = 0;

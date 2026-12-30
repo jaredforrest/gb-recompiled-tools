@@ -1,5 +1,7 @@
 # Event-driven HALT and DMG interrupt entry
 
+See [parallel scanline preparation](PARALLEL_ROWS.md) for the worker experiment.
+
 This follow-up to the [four-stage experiment](FLOOR.md) changes the runtime for all DMG cartridges. It uses no game addresses, replay positions or cartridge identities.
 
 * When only HBlank can raise STAT, the halted CPU can pass through OAM and the earliest possible transfer without polling each mode. The lower bound includes fine scroll. A window or sprite stall can push the actual interrupt later. The normal PPU still advances through every mode. The scheduler respects shorter run budgets and stops before VBlank.

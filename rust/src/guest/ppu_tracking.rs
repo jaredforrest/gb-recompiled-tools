@@ -61,6 +61,8 @@ unsafe extern "C" fn ink_refresh() {
 }
 #[no_mangle]
 pub unsafe extern "C" fn track_video(c: *const GBContext) {
+    #[cfg(all(raster, parallel_rows))]
+    raster::invalidate_pages(8192);
     invalidate_objects();
     ink_refresh();
     tile_band.vram = ::core::ptr::null::<u8>();
@@ -87,6 +89,8 @@ pub unsafe extern "C" fn video_changed(c: *const GBContext, off: u32) {
         return;
     }
     tile_band.vram = ::core::ptr::null::<u8>();
+    #[cfg(all(raster, parallel_rows))]
+    raster::invalidate_pages(off);
     if off >= 8192 {
         memset(
             &raw mut clean as *mut u32 as *mut ::core::ffi::c_void,
@@ -120,6 +124,8 @@ unsafe extern "C" fn subscribe(id: u32, line: u32) {
 pub unsafe extern "C" fn s3_invalidate_lines() {
     #[cfg(raster)]
     raster::finish();
+    #[cfg(all(raster, parallel_rows))]
+    raster::invalidate_pages(8192);
     invalidate_objects();
     ink_refresh();
     tile_band.vram = ::core::ptr::null::<u8>();

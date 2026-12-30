@@ -13,6 +13,7 @@ for mode in baseline threaded; do
    root=$(cd "$(dirname "$0")/..";pwd)
    flags=(--cfg raster --cfg raster_worker)
    if [[ ${CLIP_JOBS:-0} == 1 ]]; then flags+=(--cfg clip_jobs); fi
+   if [[ ${PARALLEL_ROWS:-0} == 1 ]]; then flags+=(--cfg parallel_rows); fi
    if [[ ${AUDIO_WORKER:-1} == 1 ]]; then flags+=(--cfg audio_worker); fi
  fi
  mkdir "$tmp/$mode"
@@ -47,6 +48,19 @@ RS
    /gb_context_destroy/i\    #[cfg(raster_worker)] {STOP.store(true,Ordering::Release);task.join().unwrap();let (r,l)=super::ppu::raster::totals();eprintln!("threaded rows {r} local {l}"); assert!(r>0);#[cfg(audio_worker)] {let (a,b,d)=super::audio_job::totals();eprintln!("worker audio {a} local {b} dots {d}");assert!(a>0);}}
    ' "$root/compiler/src/runner.rs.in"
  } >> "$src/guest/gbrt.rs"
+ if [[ $mode == threaded && ${PARALLEL_ROWS:-0} == 1 ]]; then
+   # Producer-only counters. Read the worker total after the thread joins.
+   cat >>"$src/lib.rs" <<'RS'
+static mut FETCH_COUNTS: [u32; 3] = [0; 3];
+static mut REMOTE_FETCHES: u32 = 0;
+RS
+   sed -i '/FETCH_LEN += 1;/a\    crate::FETCH_COUNTS[0] += 1; crate::FETCH_COUNTS[1] += count;
+    /ptr::copy_nonoverlapping(vram/a\        crate::FETCH_COUNTS[2] += 1;' "$src/guest/raster_fetch.rs"
+   sed -i '/^        draw(END);/i\        for i in DONE..END { crate::REMOTE_FETCHES += u32::from(usize::from(ROWS[i].slot) > EXTRA + CLIPS); }' "$src/guest/raster.rs"
+   sed -i '/snapshot(.*ctx,.*digest); writeln/i\        eprintln!("fetch row={} spans={} pixels={} pages={}",j+1,{crate::FETCH_COUNTS[0]},{crate::FETCH_COUNTS[1]},{crate::FETCH_COUNTS[2]});crate::FETCH_COUNTS=[0;3];
+    /task.join().unwrap()/a\    eprintln!("remote fetches {}",{crate::REMOTE_FETCHES});' "$src/guest/gbrt.rs"
+   grep -q 'REMOTE_FETCHES +=' "$src/guest/raster.rs"
+ fi
  grep -q 'extend_from_slice' "$src/guest/gbrt.rs"
  grep -q 'out.write_all' "$src/guest/gbrt.rs"
  rustc --edition 2021 -Awarnings -O "${flags[@]}" "$src/lib.rs" -o "$tmp/$mode/test"

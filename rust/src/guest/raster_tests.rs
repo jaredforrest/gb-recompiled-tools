@@ -110,3 +110,41 @@ fn clip_overflow_leaves_immediate_path_and_next_frame_available() {
         }
     }
 }
+
+#[cfg(parallel_rows)]
+#[test]
+fn fetch_jobs_freeze_vram_until_join_and_refresh_changed_pages() {
+    use super::{strip_mem, tile_tests::VIDEO, Strip};
+    let _guard = VIDEO.lock().unwrap();
+    unsafe {
+        finish();
+        let mut p: super::GBPPU = core::mem::zeroed();
+        let mut strips: [Strip; 12] = core::mem::zeroed();
+        let old = strip_mem[9];
+        strip_mem[9] = strips.as_mut_ptr().cast();
+        let mut vram = [0u8; 8192];
+        let pixels = (&raw mut p.framebuffer).cast::<[u8; 23040]>();
+        p.ly = 1;
+        p.scy = 255;
+        p.lcdc = 0x89;
+        p.bgp = 0xe4;
+        vram[0x1000] = 255;
+        invalidate_pages(8192);
+        assert!(queue_fetch(&raw mut p, vram.as_ptr(), 255, 4, 120));
+        invalidate_pages(0x1000);
+        vram[0x1000] = 0;
+        vram[0x1001] = 255;
+        p.bgp = 0;
+        assert!(!queue_fetch(&raw mut p, vram.as_ptr(), 0, 124, 36));
+        finish();
+        assert_eq!(&(&*pixels)[164..284], &[1; 120]);
+        assert_eq!((*pixels)[163], 0);
+        assert_eq!((*pixels)[284], 0);
+        p.bgp = 0xe4;
+        assert!(queue_fetch(&raw mut p, vram.as_ptr(), 255, 4, 120));
+        finish();
+        assert_eq!(&(&*pixels)[164..284], &[2; 120]);
+        invalidate_pages(8192);
+        strip_mem[9] = old;
+    }
+}
