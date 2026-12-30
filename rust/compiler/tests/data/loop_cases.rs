@@ -26,6 +26,7 @@ pub unsafe fn check_loops() {
             ],
             136,
         ),
+        (&[0x70, 0x19, 0xbd, 0x20, 0xfb], 32),
     ];
     let mut rom = vec![0u8; 1 << 20];
     rom[0x147] = 0x13;
@@ -49,7 +50,7 @@ unsafe fn check_loop_budget(
     period: u32,
 ) {
     let steps = ((budget - 1) / period).min(u32::from(count.saturating_sub(1)));
-    let iterations = if matches!(id, 3 | 6 | 7) || count == 0 && matches!(id, 2 | 8) {
+    let iterations = if matches!(id, 3 | 6 | 7 | 10) || count == 0 && matches!(id, 2 | 8) {
         (budget - 1) / period
     } else {
         steps
@@ -109,6 +110,7 @@ unsafe fn run_native_loop(ctx: *mut GBContext, id: usize, budget: u32, expected:
         7 => s3_scan_pairs(ctx),
         8 => bulk_strided(ctx, 2, 4),
         9 => global_transfer(ctx, 2, 2),
+        10 => gb_loop_stride_compare(ctx),
         _ => unreachable!(),
     }
     assert_eq!(budget - (*ctx).safe_ticks, expected, "native loop {id}");
@@ -138,6 +140,9 @@ unsafe fn prepare_loop(ctx: *mut GBContext, id: usize, gap: u16, count: u8) {
     (*ctx).bc.word = 0x9200 | u16::from(count);
     if id == 1 || id == 5 {
         (*ctx).bc.word = u16::from(count);
+    }
+    if id == 10 {
+        (*ctx).de.word = gap;
     }
     if id == 6 {
         (*ctx).de.word = 0x101;

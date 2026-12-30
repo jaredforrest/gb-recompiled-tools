@@ -4,6 +4,7 @@ use super::*;
 pub mod discover;
 pub mod functions;
 mod leaf;
+mod poll;
 mod registers;
 mod trace;
 use functions::{Layout, Mode};
@@ -59,25 +60,14 @@ fn accelerator(bytes: &[u8], pc: u16) -> String {
         [0xf0, 0x44, 0xfe, n, 0x20, 0xfa, ..] if *n >= 144 => {
             return format!("gb_poll_constant(ctx,{n});")
         }
+        [0x70, 0x19, 0xbd, 0x20, 0xfb, ..] => "gb_loop_stride_compare(ctx);",
         [0xbd, 0xc8, 0x70, 0x19, 0x18, 0xfa, ..] => "gb_loop_stride(ctx);",
         [0x2a, 0x12, 0x13, 0x0d, 0x20, 0xfa, ..] => "gb_loop_copy8(ctx);",
         [0x2a, 0x12, 0x13, 0x0b, 0x79, 0xb0, 0x20, 0xf8, ..] => "gb_loop_copy16(ctx);",
         [0x1a, 0x13, 0x22, 0x0d, 0x20, 0xfa, ..] => "global_transfer(ctx,0,0);",
         [0xaf, 0x22, 0x0b, 0x78, 0xb1, 0x20, 0xf9, ..] => "global_transfer(ctx,1,0);",
         [0x2a, 0xfe, 0xff, 0x28, _, 0xb8, 0x2a, 0x20, 0xf7, ..] => "s3_scan_pairs(ctx);",
-        [0x21, lo, hi, 0xaf, 0xb6, 0x23, 0xb6, 0x23, 0x23, 0xb6, 0x20, 0xf4, ..] => {
-            let addr = u16::from_le_bytes([*lo, *hi]);
-            if (0xc000..=0xdffc).contains(&addr) {
-                return format!(
-                    "if poll_bytes(ctx,{}){{(*ctx).pc={};pc={};hit=1;continue;}}",
-                    addr - 0xc000,
-                    pc + 12,
-                    pc + 12
-                );
-            }
-            ""
-        }
-        _ => "",
+        _ => return poll::hook(bytes, pc),
     }
     .into()
 }

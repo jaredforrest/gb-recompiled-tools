@@ -50,21 +50,10 @@ unsafe fn s3_window(c: *mut GBContext) -> u32 {
     // With IME clear a pending IRQ cannot interrupt the window. HALT
     // leaves it, EI flushes through ime_pending and RETI commits before
     // setting IME. Reads and writes of IE/IF still synchronize the bus.
-    if *io.add(7) & 4 != 0 || ((*c).ime != 0 && *io.add(0x80) & (2 | (*io.add(15) & 31)) != 0) {
+    if *io.add(7) & 4 != 0 || ((*c).ime != 0 && *io.add(0x80) & *io.add(15) & 31 != 0) {
         return 0;
     }
-    let lcd = (*p).lcdc & 0x80 != 0;
-    s3_cpu.vram_safe = !lcd
-        && (*p).lcd_startup_phase == 0
-        && !gb_ppu_blocks_cpu_vram_read(c)
-        && *io.add(0x41) & 3 != 3;
-    let span = if !lcd {
-        8192
-    } else if (*p).lcd_startup_phase != 0 {
-        return 0;
-    } else {
-        display_window(p)
-    };
+    let span = interrupt_window(c, p);
     if (*c).run_cycle_budget == 0 {
         return span;
     }
@@ -164,4 +153,36 @@ unsafe fn compatible_window_cartridge(c: *mut GBContext) -> bool {
         && (*c).data_mod_state.is_null()
         && !(*c).rom.is_null()
         && *(*c).rom.add(0x147) == 0x13
+}
+
+#[inline(always)]
+unsafe fn interrupt_window(c: *mut GBContext, p: *mut GBPPU) -> u32 {
+    let io = (*c).io;
+    let lcd = (*p).lcdc & 0x80 != 0;
+    s3_cpu.vram_safe = !lcd
+        && (*p).lcd_startup_phase == 0
+        && !gb_ppu_blocks_cpu_vram_read(c)
+        && *io.add(0x41) & 3 != 3;
+    let stat = (*c).ime != 0 && *io.add(0x80) & 2 != 0;
+    if !lcd && stat {
+        return 0;
+    }
+    if !lcd {
+        return 8192;
+    }
+    if (*p).lcd_startup_phase != 0 {
+        return 0;
+    }
+    let limit = display_window(p);
+    if !stat {
+        return limit;
+    }
+    // Once mode 3 is visible, at most one pixel can leave the
+    // FIFO per dot. Stalls can only postpone the HBlank edge.
+    let edge = if (*p).mode == PPU_MODE_DRAW && (*p).visible_mode == PPU_MODE_DRAW as u8 {
+        160u32.saturating_sub((*p).draw_x as u32)
+    } else {
+        ppu_cycles_until_next_event(p, c)
+    };
+    limit.min(edge)
 }

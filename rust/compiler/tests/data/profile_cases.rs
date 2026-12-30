@@ -118,12 +118,20 @@ unsafe fn check_poll(ctx: *mut GBContext) {
         (*ctx).safe_ticks = budget;
         (*ctx).ime_pending = pending;
         (*ctx).af.bytes_mut().a = 0;
-        assert!(!cartridge::poll_bytes(ctx, 8188));
+        assert!(!cartridge::poll_bytes(ctx, 8188, false));
         assert_eq!((*ctx).safe_ticks, remaining);
         assert_eq!((*ctx).af.bytes().a, if remaining == budget { 0 } else { 7 });
     }
     (*ctx).ime_pending = 0;
+    (*ctx).safe_ticks = 161;
+    assert!(!cartridge::poll_bytes(ctx, 8188, true));
+    assert_eq!(((*ctx).safe_ticks, (*ctx).f_h, (*ctx).f_z), (1, 1, 0));
     core::slice::from_raw_parts_mut((*ctx).wram.add(8188), 4).fill(0);
+    (*ctx).safe_ticks = 76;
+    assert!(!cartridge::poll_bytes(ctx, 8188, true));
+    (*ctx).safe_ticks = 77;
+    assert!(cartridge::poll_bytes(ctx, 8188, true));
+    assert_eq!(((*ctx).safe_ticks, (*ctx).f_h, (*ctx).f_z), (1, 1, 1));
     (*ctx).safe_ticks = 73;
     assert_eq!(cartridge::extra_rom(ctx, 0, 700), 1);
     assert_eq!(

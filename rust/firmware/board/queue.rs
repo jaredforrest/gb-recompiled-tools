@@ -15,6 +15,10 @@ static TAG: [AtomicU32; N] = [const { AtomicU32::new(0) }; N];
 static mut LAST_SLOT: u32 = 0;
 static mut MERGED: u32 = 0;
 
+static PANEL_CALLS: AtomicU32 = AtomicU32::new(0);
+static PANEL_US: AtomicU32 = AtomicU32::new(0);
+static PANEL_MAX: AtomicU32 = AtomicU32::new(0);
+static PANEL_LONG: AtomicU32 = AtomicU32::new(0);
 static SLOTS: AtomicU32 = AtomicU32::new(0);
 static SKIPPED: AtomicU32 = AtomicU32::new(0);
 static SELECTED: AtomicU32 = AtomicU32::new(0);
@@ -163,7 +167,13 @@ unsafe fn timed_panel(dev: Handle, panel: *mut u8, previous: *mut u8) {
             next += PERIOD;
         }
         if changed || fast_display_pending(dev) != 0 {
+            let start = esp_timer_get_time();
             assert_eq!(fast_display_update(dev, panel), 0);
+            let elapsed = (esp_timer_get_time() - start) as u32;
+            PANEL_US.fetch_add(elapsed, Relaxed);
+            PANEL_MAX.fetch_max(elapsed, Relaxed);
+            PANEL_LONG.fetch_add(u32::from(elapsed > PERIOD as u32), Relaxed);
+            PANEL_CALLS.fetch_add(1, Relaxed);
         }
     }
 }

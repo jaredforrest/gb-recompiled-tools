@@ -1,5 +1,7 @@
 # Replaying Japanese Yellow v1.0 on InkBoy
 
+See [scene timing](SCENE_TIMING.md) for the latest paired measurements and the optional `GRAY_OVERLAP=1` experiment.
+
 Use a clean boot and the Japanese v1.0 cartridge. Keep your ROM, generated code, firmware, flash images and profiles outside the checkout. The input file contains only button masks and timing. A different revision, language or initial save can take a different path. This is a DMG run without Super Game Boy enhancements.
 
 The route has 84 rows and 18,732 emulation slices. Each row holds a slice count, button mask and repeat period. A zero period holds the mask. The first half of each nonzero period presses it and the second half releases it. Repeating A creates automatic names.

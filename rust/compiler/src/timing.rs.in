@@ -2,16 +2,19 @@
 // OR (HL) / JR NZ. The branch costs four fewer ticks on the last trip.
 // Keep exactly the registers of the final completed iteration.
 #[inline(always)]
-unsafe fn poll_bytes(ctx: *mut GBContext, offset: usize) -> bool {
-    if (*ctx).wram_bank != 1 || (*ctx).safe_ticks <= 72 || (*ctx).ime_pending != 0 {
+unsafe fn poll_bytes(ctx: *mut GBContext, offset: usize, and: bool) -> bool {
+    // Optional AND A sets H and adds four dots to both paths.
+    let exit = if and { 76 } else { 72 };
+    let taken = exit + 4;
+    if (*ctx).wram_bank != 1 || (*ctx).safe_ticks <= exit || (*ctx).ime_pending != 0 {
         return false;
     }
     let p = (*ctx).wram.add(offset);
     let value = *p | *p.add(1) | *p.add(3);
     let ticks = if value == 0 {
-        72
+        exit
     } else {
-        ((*ctx).safe_ticks - 1) / 76 * 76
+        ((*ctx).safe_ticks - 1) / taken * taken
     };
     if ticks == 0 {
         return false;
@@ -21,7 +24,7 @@ unsafe fn poll_bytes(ctx: *mut GBContext, offset: usize) -> bool {
     (*ctx).af.bytes_mut().a = value;
     (*ctx).f_z = u8::from(value == 0);
     (*ctx).f_n = 0;
-    (*ctx).f_h = 0;
+    (*ctx).f_h = u8::from(and);
     (*ctx).f_c = 0;
     value == 0
 }

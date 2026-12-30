@@ -13,8 +13,7 @@ static READY: AtomicU32 = AtomicU32::new(0);
 static UPDATES: AtomicU32 = AtomicU32::new(0);
 unsafe extern "C" fn display(_: Handle) {
     assert_eq!(esp_clk_cpu_freq(), 40_000_000);
-    let completion_core = if cfg!(playout) { 0 } else { 1 };
-    assert!(gray_plan_parallel_configure([4096, 5, 1, 19, completion_core].as_ptr()));
+    configure_workers();
     let mut dev = null_mut();
     let panel = addr_of_mut!(PANEL.0).cast();
     assert_eq!(ssd1681_create(null(), &mut dev), 0);
@@ -111,3 +110,17 @@ unsafe extern "C" fn board_present(src: *const u8) {
 include!("clock.rs");
 #[cfg(playout)]
 include!("queue.rs");
+
+#[inline(always)]
+unsafe fn configure_workers() {
+    // The driver overlaps completion with SPI only below panel priority
+    // (19 for paced output). Share core 0 with the emulator at priority 1.
+    let workers = if cfg!(all(playout, gray_overlap)) {
+        [4096, 5, 1, 1, 0]
+    } else if cfg!(playout) {
+        [4096, 5, 1, 19, 0]
+    } else {
+        [4096, 5, 1, 19, 1]
+    };
+    assert!(gray_plan_parallel_configure(workers.as_ptr()));
+}

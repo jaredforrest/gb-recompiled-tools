@@ -47,6 +47,18 @@ mod sync_window_tests {
             assert_eq!(s3_window(&mut cpu), 24);
             cpu.ime = 1;
             io[128] = 2;
+            assert_eq!(s3_window(&mut cpu), 1);
+            ppu.visible_mode = PPU_MODE_DRAW as u8;
+            assert_eq!(s3_window(&mut cpu), 24);
+            ppu.draw_x = 151;
+            assert_eq!(s3_window(&mut cpu), 9);
+            ppu.mode = PPU_MODE_HBLANK;
+            ppu.visible_mode = PPU_MODE_HBLANK as u8;
+            ppu.hblank_length = 87;
+            ppu.mode_cycles = 80;
+            ppu.scanline = 142;
+            assert_eq!(s3_window(&mut cpu), 6);
+            io[15] = 2;
             assert_eq!(s3_window(&mut cpu), 0);
             io[128] = 0;
             cpu.dma.pending = 1;

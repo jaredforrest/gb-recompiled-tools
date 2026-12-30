@@ -123,6 +123,20 @@ unsafe fn playout_report() {
         FIRST_WRITE,
         LATE_AUDIO,
     );
+    report_panel();
+}
+
+#[inline(always)]
+unsafe fn report_panel() {
+    printf(
+        b"PANEL calls=%u total_us=%u max_us=%u over_period=%u\n\0"
+            .as_ptr()
+            .cast(),
+        PANEL_CALLS.load(Relaxed),
+        PANEL_US.load(Relaxed),
+        PANEL_MAX.load(Relaxed),
+        PANEL_LONG.load(Relaxed),
+    );
     printf(
         b"SLOTS count=%u skipped=%u selected=%u peak_wake_us=%u age_ms=%u\n\0"
             .as_ptr()
