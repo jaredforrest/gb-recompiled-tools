@@ -1,0 +1,4 @@
+first_slice,last_slice,halt_waits,hardware_ticks,ppu_calls,scalar_draw_steps,draw_runs,stat_interrupts,synchronization_calls,interpreter_fetches
+1,10831,40472,704634,194045,68680,164353,8694,687027,139649
+364,423,8239,63307,12107,288,10593,8405,62489,3480
+6872,10831,10868,257357,64814,36955,84212,0,246392,64273

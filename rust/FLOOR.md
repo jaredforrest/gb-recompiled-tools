@@ -1,5 +1,7 @@
 # Measuring the 15 ms execution budget on InkBoy
 
+See [event-driven HALT and interrupt entry](IRQ.md) for the follow-up hardware test.
+
 This experiment tests necessity. A miss with optional work removed means those removals alone cannot make this implementation meet the deadline. It does not bound the speed of a different compiler, scheduler or emulator.
 
 ## Reproduction
