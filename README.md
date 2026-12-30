@@ -1,5 +1,7 @@
 # GB Recompiled tools
 
+See [the repeated 40 MHz dual-core measurements](rust/PIPELINE.md) for the latest Yellow profiling, accuracy tests and build instructions.
+
 The [InkBoy Rust recompiler and runtime](rust/README.md) live in `rust/`. The [selective compilation experiment](rust/SELECTIVE.md) met the 15 ms deadline on 24,952 of 26,366 frames at 40 MHz. It remains opt-in. The [default build](rust/SYNC.md) met 24,911 deadlines. Run its build commands inside `rust/`. The [history and recovery guide](RUST_HISTORY.md) explains how to reproduce the comparison or recover any earlier experiment.
 
 The [compiled CPU and work RAM experiment](rust/DENSE_CPU.md) remains opt-in. It reduced simulated work but missed 97 more deadlines on the InkBoy.

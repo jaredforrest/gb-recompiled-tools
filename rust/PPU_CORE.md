@@ -1,5 +1,8 @@
 # Moving LCD timing and pixels together
 
+See [the subsequent streaming pipeline and repeat tests](PIPELINE.md).
+
+
 One physical InkBoy run per build, Yellow JP v1.0, 40 MHz per core, DMG mode, full stage 4 panel and audio. Each run used the same first 51 replay rows, 10,831 slices and 10,784 guest frames. All 51 state and monochrome checkpoints matched for each build. The original 8 MiB image was verified before testing and after restoration. The original menu booted.
 
 | Build | Mean work ms | Under 15 ms | Ordinary >20 ms | Adjacent pairs >20 ms | Late slices | Panel calls | Dropped audio blocks |
