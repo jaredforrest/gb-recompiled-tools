@@ -131,6 +131,10 @@ pub fn run(o: Options) -> Result<()> {
         .arg(&board)
         .arg("board");
     ensure!(build.status()?.success(), "firmware build failed");
+    export_symbols(&board, &out)
+}
+
+fn export_symbols(board: &Path, out: &Path) -> Result<()> {
     let nm = Command::new("xtensa-esp32s3-elf-nm")
         .arg("-nSC")
         .arg(board.join("out/inkgb_rust.elf"))
