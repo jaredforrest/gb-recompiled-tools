@@ -12,7 +12,7 @@ No replay positions or ROM addresses select these paths. Each experiment is opt-
 
 ## Reproduction
 
-Start in the rust directory with the toolchains, environment, trained private interrupt crate, rows and probe list from [IRQ.md](IRQ.md). Set IRQ_GAME to that crate and use a fresh private OUT. The three builds are cumulative.
+Start in the rust directory with the toolchains, environment, trained private interrupt crate, rows and probe list from [IRQ.md](IRQ.md). Set IRQ_GAME to that crate and use a fresh private OUT. The three builds are cumulative. For the measured hardware sources use commit `b5a66d3`. For the later latch experiment use current main and include `bus.rs` in the module copy. The earlier generated cartridge uses the inline CPU window from the interrupt run.
 
 ```bash
 set -eu
@@ -69,7 +69,7 @@ Publishing audio early was the largest gain. Core 1 processed 12,370 audio jobs 
 
 The existing audio worker disabled the NR32 identical-write shortcut because the live APU could be changing on another core. A separate reference simulation counted 28,239 such writes across 97 slices in the first 660. None were in slices 364–423. In those 97 slices, hardware work increased from 2.118 seconds in the reference to 4.184 seconds with early audio. See the [per-slice comparison](../benchmarks/floor/level.csv). The count identifies the affected slices using the reference shortcut. It does not attribute every timing difference to that shortcut.
 
-The follow-up option `AUDIO_LATCH=1` allows identical active writes in a reserved CPU interval only while the producer owns the APU. Pending jobs and level changes use the original ordered bus path. In the single-core simulator with the queue and scanline events, this reduced synchronization calls from 35,526 to 7,291 and PPU calls from 31,862 to 5,863 in the affected slices. Both simulated checkpoint streams matched. The simulation consumes queued jobs immediately on the same thread. It cannot predict scheduling or device speed.
+The follow-up option `AUDIO_LATCH=1` allows identical active writes in a reserved CPU interval only while the producer owns the APU. Pending jobs and level changes use the original ordered bus path. In the single-core simulator with the queue and scanline events, this reduced synchronization calls from 35,526 to 7,291 and PPU calls from 31,862 to 5,863 in the affected slices. Both simulated checkpoint streams matched. The [slice data](../benchmarks/floor/level.csv) uses the first 660 slices and selects rows with positive `identical_writes` for the 97-slice comparison. The instrumented reference counts each early return on an identical NR32 write before enabling the audio worker. The simulation consumes queued jobs immediately on the same thread. It cannot predict scheduling or device speed.
 
 To reproduce the paired counts using the current source, also copy `src/guest/bus.rs` into the trained crate's guest directory. After the preceding setup, run
 
