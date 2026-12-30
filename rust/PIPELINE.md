@@ -51,7 +51,7 @@ set -eu
 umask 077
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 for variant in stream blank idle; do
-    bash scripts/pipeline-build "$ROM" "$IRQ_GAME" "$OUT/rows" "$OUT/slices" "$OUT/$variant" "$variant"
+    cargo run --locked --manifest-path ../Cargo.toml -- pipeline-build "$ROM" "$IRQ_GAME" "$OUT/rows" "$OUT/slices" "$OUT/$variant" "$variant"
 done
 bash scripts/check-stat-stream
 RUSTFLAGS='--cfg idle_irq --cfg stream_clock --cfg line_events --cfg latched_stat --cfg fused_lines' \
@@ -91,8 +91,8 @@ Use the matching ELF symbol map for each local recording. The [playout procedure
 The measured idle app was 2,327,104 bytes. The later guard extraction passed all three host route comparisons and the new pipeline-build command produced a 2,327,136 byte app. Only the earlier layout was timed on hardware. To use the measured guard layout in a separate checkout, run the following at repository root before invoking pipeline-build there.
 
 ```bash
-git worktree add --detach "$OUT/measured" 27bb12b
+git worktree add --detach "$OUT/measured" HEAD
 git show 8e9cec6:rust/src/guest/scheduler/idle.rs >"$OUT/measured/rust/src/guest/scheduler/idle.rs"
 cd "$OUT/measured/rust"
-bash scripts/pipeline-build "$ROM" "$IRQ_GAME" "$OUT/rows" "$OUT/slices" "$OUT/measured-idle" idle
+cargo run --locked --manifest-path ../Cargo.toml -- pipeline-build "$ROM" "$IRQ_GAME" "$OUT/rows" "$OUT/slices" "$OUT/measured-idle" idle
 ```

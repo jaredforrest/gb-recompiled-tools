@@ -26,6 +26,8 @@ enum Pass {
     TickSummary { log: PathBuf, spans: Vec<String> },
     /// Compare repeated full-output trials and count persistent slow frames.
     Retest(retest::Options),
+    /// Build a private full-output 40 MHz board image without flashing.
+    PipelineBuild(pipeline::Options),
     /// Validate four matched cost probes and summarize completed intervals.
     Floor(floor::Options),
     /// Decode selected ordinary slices from both Xtensa tick hooks.
@@ -83,6 +85,7 @@ mod samples;
 mod stats;
 mod trace;
 mod ticks;
+mod pipeline;
 mod retest;
 #[cfg(test)]
 mod trace_tests;
@@ -96,6 +99,7 @@ fn main() -> Result<()> {
         Pass::Playout(options) => playout::run(options),
         Pass::TickSummary { log, spans } => ticks::run(log, spans),
         Pass::Retest(options) => retest::run(options),
+        Pass::PipelineBuild(options) => pipeline::run(options),
         Pass::Floor(options) => floor::run(options),
         Pass::DualSamples { baseline, capture, nm, symbols } => samples::dual(baseline, capture, nm, symbols),
         Pass::PcSamples {
