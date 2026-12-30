@@ -58,3 +58,31 @@ fn dma_requires_one_exact_source() {
     rom[600..610].copy_from_slice(&stub);
     assert!(discover(&rom, syms).is_err());
 }
+
+#[test]
+fn exported_entries_reproduce_automatic_map() {
+    use gb_static::pages::discover::{sampled_symbols, trained};
+    use std::{env, fs, process::Command};
+
+    let dir = env::temp_dir().join(format!("gb-sym-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut rom = vec![0xc9; 32768];
+    rom[0x100..0x103].copy_from_slice(&[0xcd, 0x00, 0x02]);
+    let sites = "1 00:0100\n1 00:0200\n1 00:0103\n";
+    fs::write(dir.join("input.gb"), &rom).unwrap();
+    fs::write(dir.join("sites"), sites).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_gb-static"))
+        .current_dir(&dir)
+        .args(["symbols", "input.gb", "sites"])
+        .output()
+        .unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    assert!(output.status.success());
+    let exported = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(exported, "00:0100 Entry_00_0100\n00:0200 Entry_00_0200\n");
+    let auto = sampled_symbols(&rom, sites).unwrap();
+    assert_eq!(
+        trained(&rom, &exported, Some(sites)).unwrap(),
+        trained(&rom, &auto, Some(sites)).unwrap()
+    );
+}

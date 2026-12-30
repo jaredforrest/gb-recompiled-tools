@@ -1,4 +1,4 @@
-const USAGE:&str="usage: gb-static compile ROM OUT.rs [ROOTS] | profile ROM COUNTS LIMIT OUT.rs [OUT.S [--train | REPORT]] | discover ROM CODE.sym|--auto MAP [COUNTS] | functions ROM MAP COUNTS OUT.rs OUT.S [MODE] | image";
+const USAGE:&str="usage: gb-static compile ROM OUT.rs [ROOTS] | profile ROM COUNTS LIMIT OUT.rs [OUT.S [--train | REPORT]] | symbols ROM COUNTS | discover ROM CODE.sym|--auto MAP [COUNTS] | functions ROM MAP COUNTS OUT.rs OUT.S [MODE] | image";
 mod stage;
 use gb_static::{emit, reachable, Site};
 use std::{env, error::Error, fs};
@@ -10,6 +10,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .collect::<Vec<_>>()
         .as_slice()
     {
+        ["symbols", rom, counts] => symbols(rom, counts)?,
         ["discover", rom, symbols, out, more @ ..] if more.len() <= 1 => {
             discover(rom, symbols, out, more)?
         }
@@ -24,6 +25,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         ["compile", rom, path, more @ ..] if more.len() <= 1 => compile(rom, path, more)?,
         _ => return Err(USAGE.into()),
+    }
+    Ok(())
+}
+
+// Emit banked code entries only. Local labels and data would impose
+// artificial function boundaries when this file is read by discover.
+fn symbols(rom: &str, counts: &str) -> Result<(), Box<dyn Error>> {
+    let bytes = fs::read(rom)?;
+    let rows = fs::read_to_string(counts)?;
+    let entries = gb_static::pages::discover::sampled_symbols(&bytes, &rows)?;
+    gb_static::pages::discover::trained(&bytes, &entries, Some(&rows))?;
+    for entry in entries.lines() {
+        println!("{entry} Entry_{}", entry.replace(':', "_"));
     }
     Ok(())
 }

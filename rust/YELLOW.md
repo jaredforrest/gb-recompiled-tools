@@ -125,3 +125,25 @@ Time spent catching up is included. The scheduler can finish on time despite per
 * Across the 236 Yellow slices identified by the reference volume loop, measured work fell from 72.695 to 5.441 seconds. The other 18,496 slices fell from 394.159 to 260.974 seconds. These are associations across the combined build. They do not isolate the cost of a single change.
 * The uninstrumented Xtensa runs matched 84 Yellow and 99 plus 18 Red checkpoints. Simulated total work fell 46.06%, 8.68% and 8.24% respectively. The alternate Red route's peak increased 2.28%, so its strict performance comparison reported a regression. That route was tested in simulation only.
 * All three host routes matched the previous revision's pixels, dirty masks and PCM. Both board traces passed CRC and matched the host cycle and frame completion sequence. There were 47 runtime and 32 compiler test passes, 79 passing DMG and Blargg ROM results and 1,048,576 randomized SameBoy comparison steps. Nine boot variants for other models still fail. The additional device suite recorded 13 audio, four memory timing and eight OAM passes. OAM timing-effect test 7 produced no result in both engines, leaving that suite incomplete. Both boots retained the prior I²C initialization warning.
+
+## Export replay-derived code symbols
+
+From the rust directory, use an absolute ROM path and a private OUT directory. Use the same cartridge revision and replay for each comparison.
+
+```bash
+set -euo pipefail
+umask 077
+rows=compiler/tests/data/yellow-jp-v10.inc
+bash scripts/profile "$ROM" "$rows" "$OUT/profile"
+sites="$OUT/profile/sites.txt"
+sym="$OUT/entries.sym"
+echo "; ROM SHA256 $(cat "$OUT/profile/rom.sha256")" >"$sym"
+bash scripts/tool symbols "$ROM" "$sites" >>"$sym"
+bash scripts/tool discover "$ROM" --auto "$OUT/auto.map" "$sites"
+bash scripts/tool discover "$ROM" "$sym" "$OUT/explicit.map" "$sites"
+cmp "$OUT/auto.map" "$OUT/explicit.map"
+```
+
+The labels encode bank and address. They preserve the entry points inferred by automatic discovery. The digest comment is informational. Check it against your ROM before reuse. Pass the resulting file in place of `--auto` to `scripts/train-resident`. Keep data and local branch labels out of this input because each ROM label creates a function boundary.
+
+The Japanese v1.0 replay yielded 561 labels and 568 function groups after profile augmentation. The generated cartridge Rust and Xtensa assembly matched the automatic build byte for byte with the same WRAM profile. The map covered 20,524 of 20,532 distinct observed ROM instruction addresses. The eight remaining addresses all used opcode 08 (store SP to an absolute address). They accounted for 15,723 of 62,462,825 observed ROM instruction executions. Map membership does not measure native execution time, fallback cycles or coverage of unplayed routes.
