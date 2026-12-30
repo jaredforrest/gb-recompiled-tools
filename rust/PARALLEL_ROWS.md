@@ -50,4 +50,33 @@ These commands do not flash the device. Use the [backup and restore procedure](P
 
 All three streams matched the reference byte for byte, including pixels, dirty masks, audio samples, partial audio blocks and replay checkpoints. The normal and split-draw raster tests matched 19,200 snapshots across immediate, deferred and threaded execution. In Yellow, route row 2 includes the opening burst and accounts for 8,144 queued fetches. Rows 36–51 in the lab account for 711. Host counts measure coverage and cannot predict ESP32-S3 deadlines.
 
-The instrumented Xtensa replay matched all 51 reference checkpoints and all eight [baseline counter totals](../benchmarks/floor/irq-events.csv) in each of the three measured ranges. The final 40 MHz board image occupies 2,320,640 bytes with 825,088 bytes free in the application partition. The feature is opt-in pending physical measurements.
+The instrumented Xtensa replay matched all 51 reference checkpoints and all eight [baseline counter totals](../benchmarks/floor/irq-events.csv) in each of the three measured ranges. The final 40 MHz board image occupies 2,320,640 bytes with 825,088 bytes free in the application partition. The feature remains opt-in after the physical comparison below.
+
+## InkBoy results at 40 MHz
+
+The [parallel capture](../benchmarks/floor/parallel.trace) and [interrupt baseline](../benchmarks/floor/irq.trace) used the same replay and sampling points with audio and panel output active. Clock probes reported 39,990–39,994 kHz. Both capture CRCs passed. All 10,831 guest slice timings and markers matched the host. All 51 checkpoint records matched the earlier hardware run, including state, pixel signatures, sample counts and interpreted and halted guest cycles.
+
+| Metric | Interrupt baseline | Parallel fetch |
+|---|---:|---:|
+| Strictly under 15 ms out of 10,784 | 7,039 | 6,904 |
+| Mean work | 13.988 ms | 14.094 ms |
+| Opening mean, frames 353–412 | 31.083 ms | 30.718 ms |
+| Lab mean, frames 6,827–10,784 | 15.665 ms | 15.779 ms |
+| Worst single-slice frame | 44.845 ms | 44.632 ms |
+| Single-slice frames over 20 ms | 858 | 922 |
+| Adjacent pairs both over 20 ms, all intervals | 290 | 299 |
+| Late slices | 2,873 | 3,198 |
+| Peak delay | 991.930 ms | 977.356 ms |
+| Dropped audio blocks | 125 | 129 |
+| Skipped panel opportunities | 1,236 | 1,217 |
+
+The opening improved on 59 of 60 paired frames. All 60 still exceeded 20 ms. Core 1 wait samples fell from 80.4% to 76.9%. Worker drawing rose from 1.213 to 2.407 ms per opening slice. Core 0 still drew about 20 jobs per slice locally, costing 0.628 ms versus 0.220 ms before. The earlier producer cached tile addresses across rows. The new worker looks up all 21 addresses for every deferred span, including jobs reclaimed by the producer.
+
+The lab offered far fewer eligible spans. Only 1,369 of 3,958 paired lab frames improved. Keep the previous default. A useful follow-up would cache tile addresses within the immutable batch and measure whether earlier delivery of the last jobs reduces local work. These are single runs per build. Scheduling and code placement can also affect small differences.
+
+To compare the recordings from the repository root, run
+
+```bash
+cargo run --locked -- playout benchmarks/floor/{irq,parallel}.trace
+cargo run --locked -- floor benchmarks/floor/{1,2,3,parallel}.trace
+```
