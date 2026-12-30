@@ -48,6 +48,8 @@ unsafe fn start_display_audio() {
     while READY.load(Acquire) == 0 {
         vTaskDelay(1);
     }
+    #[cfg(floor_probe)]
+    if stage() < 4 { check_clock(); return; }
     game_audio_set_playing(true);
     for _ in 0..300 {
         if game_audio_output_ready() {

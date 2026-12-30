@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Count events in a private copy, independent of wall time. Never flash it.
+set -euo pipefail
+umask 077
+(( $# == 4 )) || { echo 'usage: event-count ROM CRATE ROWS NEW_DIR' >&2; exit 2; }
+root=$(cd "$(dirname "$0")/..";pwd)
+export REPLAY_ROWS=$(realpath "$3")
+unset PC_SAMPLE DUAL_SLICES FLOOR_STAGE PLAYOUT AUDIO_WORKER
+export RASTER=1 CLIP_JOBS=1
+mkdir "$4"
+dir=$(realpath "$4")
+cp -r "$2" "$dir/cart"
+src="$dir/cart/src/guest"
+echo 'pub static mut EVENTS: [u32; 8] = [0; 8];' >> "$dir/cart/src/lib.rs"
+sed -i '/let wait = gb_halt_fast_forward_cycles/a\            crate::EVENTS[0]+=1;' "$src/scheduler.rs"
+sed -i '/fn s3_tick_devices.*{/a\    crate::EVENTS[1]+=1;' "$src/tick.rs"
+sed -i '/fn ppu_tick.*{/a\    crate::EVENTS[2]+=1;
+ /let previous_draw_x =/a\            crate::EVENTS[3]+=1;
+ /if run != 0 {/a\            crate::EVENTS[4]+=1;' "$src/ppu_tick.rs"
+sed -i '/gbrt_log_interrupt_service(/i\    crate::EVENTS[5]+=u32::from(bit==2);' "$src/interrupts.rs"
+sed -i '/fn gb_sync.*{/a\    crate::EVENTS[6]+=1;' "$src/sync.rs"
+sed -i '/INTERPRETER_FETCH_HOOK/i\            crate::EVENTS[7]+=1;' "$src/interpreter.rs"
+sed -i '/fn play_slice(.*{/a\    crate::EVENTS=[0;8];' "$src/gbrt.rs"
+export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS="${CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS:-} --cfg event_count"
+for index in {0..7};do grep -Fq "crate::EVENTS[$index]" "$src/"*.rs;done
+bash "$root/scripts/run" "$1" "$dir/cart" "$dir/run"
+log="$dir/run/run.log"
+test "$(grep -c '^EVENTS ' "$log")" = "$(grep -c '^T ' "$log")"

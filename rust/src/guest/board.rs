@@ -91,6 +91,9 @@ unsafe extern "C" fn ink_replay(
         assert_eq!((*ctx).has_unimplemented_interpreter_opcode, 0);
     }
     *length = cursor as u32;
+    #[cfg(floor_probe)]
+    return 0;
+    #[cfg(not(floor_probe))]
     play_live(ctx, &mut pacer)
 }
 

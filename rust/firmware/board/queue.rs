@@ -44,6 +44,8 @@ static mut DEPTH: u32 = 0;
 
 #[no_mangle]
 unsafe extern "C" fn board_present(src: *const u8) {
+    #[cfg(floor_probe)]
+    if stage() < 4 { return; }
     use super::super::ppu::ink_changed;
     let slot = ((DUE - EPOCH + PERIOD - 1) / PERIOD) as u32;
     let i = reserve(slot);

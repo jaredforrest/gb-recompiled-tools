@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Build only. Never open a serial port or write a device.
+set -euo pipefail
+umask 077
+(( $# == 5 )) || { echo "usage: floor-build ROM GENERATED_CRATE ROWS SLICES NEW_DIR" >&2; exit 2; }
+root=$(cd "$(dirname "$0")/.."; pwd)
+rom=$(realpath "$1")
+cart=$(realpath "$2")
+export REPLAY_ROWS=$(realpath "$3")
+export DUAL_SLICES=$(realpath "$4")
+export PC_SAMPLE=1 RASTER=1 CLIP_JOBS=1 PLAYOUT=1 AUDIO_WORKER=0 GRAY_OVERLAP=0
+for module in audio_advance board raster; do
+    cmp "$cart/src/guest/$module.rs" "$root/src/guest/$module.rs" || {
+        echo 'Rebuild the generated crate with the diagnostic hooks first.' >&2
+        exit 1
+    }
+done
+count=$(awk -F '[{,]' '{s+=$2}END{print s+0}' "$REPLAY_ROWS")
+awk -v n="$count" '!/^[1-9][0-9]*$/ || $1<=prev || $1>n {exit 1} {prev=$1+0} END{if(!NR)exit 1}' "$DUAL_SLICES"
+mkdir -- "$5"
+out=$(realpath "$5")
+for n in 1 2 3 4; do
+    FLOOR_STAGE=$n bash "$root/scripts/firmware" "$rom" "$cart" "$out/$n" board
+    elf="$out/$n/out/inkgb_rust.elf"
+    xtensa-esp32s3-elf-nm -nSC "$elf" >"$out/$n.nm"
+    for section in .flash.text .iram0.text; do
+        file="$out/$n$section"
+        xtensa-esp32s3-elf-objcopy -O binary -j "$section" "$elf" "$file"
+        test -s "$file"
+        cmp "$out/1$section" "$file"
+    done
+done
+echo 'All four builds passed the clock, partition size and code layout checks.'

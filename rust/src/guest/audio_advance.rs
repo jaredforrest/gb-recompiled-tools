@@ -69,6 +69,8 @@ pub unsafe extern "C" fn gb_audio_step_timed(
     double_speed: bool,
     system_cycle_remainder: u8,
 ) {
+    #[cfg(floor_probe)]
+    if super::gbrt::app::stage() < 3 { return; }
     let apu: *mut GBAudio = if !ctx.is_null() {
         (*ctx).apu as *mut GBAudio
     } else {

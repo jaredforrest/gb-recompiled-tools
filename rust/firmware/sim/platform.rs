@@ -59,6 +59,11 @@ unsafe fn execute(ctx: *mut GBContext) {
         let mut total = 0u64;
         for i in 0..row.count {
             let pair = measure(ctx, row.keys(i));
+            #[cfg(event_count)]
+            {
+                let [a,b,c,d,e,f,g,h] = crate::EVENTS;
+                printf(b"EVENTS %u %u %u %u %u %u %u %u\n\0".as_ptr().cast(),a,b,c,d,e,f,g,h);
+            }
             total += u64::from(pair as u32);
             frame += 1;
             printf(b"T %u %u\n\0".as_ptr().cast(), frame, (pair >> 32) as u32);

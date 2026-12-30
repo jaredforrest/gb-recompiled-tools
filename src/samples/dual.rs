@@ -13,7 +13,7 @@ fn header() {
 }
 // Each record stores one guest slice, eight counters, two sample counts,
 // then the tagged PCs of the producer core followed by the worker core.
-fn dual_packets(log: &str) -> Result<Vec<Vec<u32>>> {
+pub(crate) fn dual_packets(log: &str) -> Result<Vec<Vec<u32>>> {
     let mut rows: Vec<Vec<u32>> = Vec::new();
     let mut crc = crc32fast::Hasher::new();
     for line in log.lines().filter(|line| line.starts_with("DUAL ")) {
@@ -47,13 +47,14 @@ fn dual_packets(log: &str) -> Result<Vec<Vec<u32>>> {
             && checksums.next().is_none(),
         "invalid dual capture checksum"
     );
+    let cap = sample_capacity(log);
     let mut previous = 0;
     for row in &rows {
         ensure!(
             row.len() >= 11
                 && row[0] > previous
-                && row[9] < 64
-                && row[10] < 64
+                && row[9] < cap
+                && row[10] < cap
                 && row.len() == 11 + (row[9] + row[10]) as usize,
             "invalid dual capture record"
         );
@@ -76,13 +77,13 @@ pub fn dual(baseline: PathBuf, capture: PathBuf, nm: PathBuf, path: PathBuf) -> 
         let i = row[0] as usize;
         let f = frames
             .iter()
-            .find(|f| f.first == i && f.last == i)
-            .ok_or_else(|| anyhow::anyhow!("expected ordinary frame"))?;
+            .find(|f| f.first <= i && i <= f.last)
+            .ok_or_else(|| anyhow::anyhow!("sample outside replay"))?;
         let cost = |v: u32| f64::from(v) / 40.;
         let mut line = format!(
             "{},{i},{},{},{},{},{},{},{},{},{},{},{}",
             f.index,
-            f.work,
+            base[i - 1].work,
             run[i - 1].work,
             row[1],
             row[2],
@@ -141,5 +142,13 @@ fn append_counts<'a>(
         for n in counts {
             line.push_str(&format!(",{n}"));
         }
+    }
+}
+
+fn sample_capacity(log: &str) -> u32 {
+    if log.lines().any(|s| s.starts_with("FLOOR stage=")) {
+        192
+    } else {
+        64
     }
 }

@@ -29,11 +29,7 @@ unsafe extern "C" fn display(_: Handle) {
     check_clock();
 
     #[cfg(not(playout))]
-    let mut front = 1;
-    #[cfg(not(playout))]
-    let mut next = 0;
-    #[cfg(not(playout))]
-    let mut service = esp_timer_get_time();
+    let (mut front, mut next, mut service) = (1, 0, esp_timer_get_time());
     READY.store(1, Release);
     while READY.load(Acquire) == 1 {
         vTaskDelay(1);
@@ -41,7 +37,11 @@ unsafe extern "C" fn display(_: Handle) {
     let previous = panel_history();
     READY.store(3, Release);
     #[cfg(playout)]
-    timed_panel(dev,panel,previous);
+    {
+        #[cfg(floor_probe)]
+        if stage() < 4 { loop { vTaskDelay(1000); } }
+        timed_panel(dev,panel,previous);
+    }
     #[cfg(not(playout))]
     loop {
         if esp_timer_get_time() - service >= 500000 {

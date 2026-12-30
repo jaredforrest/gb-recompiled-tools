@@ -6,7 +6,10 @@ extern "C" {
     static pxCurrentTCBs: [Handle; 2];
     fn esp_register_freertos_tick_hook_for_cpu(cb: unsafe extern "C" fn(), core: u32) -> i32;
 }
+#[cfg(not(floor_probe))]
 const CAP: usize = 64;
+#[cfg(floor_probe)]
+const CAP: usize = 192;
 const OFF: u32 = u32::MAX;
 const BUSY: u32 = OFF - 1;
 const WIDTH: usize = 11 + CAP * 2;

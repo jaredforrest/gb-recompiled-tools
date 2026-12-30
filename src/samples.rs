@@ -152,4 +152,4 @@ pub fn run(
 }
 
 mod dual;
-pub use dual::dual;
+pub(crate) use dual::{dual, dual_packets};

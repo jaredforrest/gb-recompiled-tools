@@ -96,6 +96,8 @@ pub(super) unsafe fn enqueue(surface: Surface, left: u32, right: u32, background
 
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe fn draw(end: usize) {
+    #[cfg(floor_probe)]
+    if super::super::gbrt::app::stage() < 2 { DONE = end; return; }
     for i in DONE..end {
         let row = ROWS[i];
         #[cfg(clip_jobs)]

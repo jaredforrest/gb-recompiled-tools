@@ -117,6 +117,8 @@ unsafe fn source() -> *const u8 {
 }
 include!("display.rs");
 include!("startup.rs");
+#[cfg(floor_probe)]
+include!("floor.rs");
 #[no_mangle]
 unsafe extern "C" fn board_poll() -> u8 {
     static mut BUTTONS: [Button; 2] = unsafe { core::mem::zeroed() };
@@ -167,7 +169,7 @@ unsafe extern "C" fn board_live() {
 }
 #[no_mangle]
 unsafe extern "C" fn board_report(
-    _: *mut GBContext,
+    ctx: *mut GBContext,
     s: &Stats,
     row: u32,
     end: u32,
@@ -175,6 +177,8 @@ unsafe extern "C" fn board_report(
     ticks: u32,
 ) {
     let (misses, accesses) = instruction_bus();
+    #[cfg(floor_probe)]
+    checkpoint(ctx, row, s);
     let misses = misses.wrapping_sub(START_BUS.0);
     let accesses = accesses.wrapping_sub(START_BUS.1);
     printf(b"row=%u slices=%u cycles=%llu elapsed_us=%lld frames=%u late=%u peak_us=%u ticks=%u updates=%u free_min=%u imiss=%u ibus=%u\n\0".as_ptr().cast(),row,end,s.cycles,s.elapsed,s.frames,s.late,s.peak,ticks,UPDATES.load(Relaxed),esp_get_minimum_free_heap_size(),misses,accesses);

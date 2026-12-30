@@ -69,6 +69,8 @@ pub(crate) unsafe fn service_audio() {
 #[no_mangle]
 unsafe extern "C" fn timed_audio_submit(src: *const i16, count: usize) {
     assert_eq!(count, 512);
+    #[cfg(floor_probe)]
+    if stage() < 4 { return; }
     if AUDIO_COUNT == 0 {
         service_audio();
         if esp_timer_get_time() < EPOCH + AUDIO_US - 1000 {

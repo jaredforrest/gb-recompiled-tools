@@ -56,6 +56,12 @@ else
    *) echo "$flag must be 0 or 1" >&2; exit 2;;
   esac
  done
+ if [[ -n ${FLOOR_STAGE:-} ]]; then
+  [[ $FLOOR_STAGE =~ ^[1-4]$ && ${PLAYOUT:-0} == 1 && -n ${DUAL_SLICES:-} ]] || exit 2
+  export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg floor_probe"
+  echo "static mut STAGE: u32 = $FLOOR_STAGE;" >> "$src/route.rs"
+  cp "$fw/floor.rs" "$src/"
+ fi
  cp "$fw"/{pack,display,startup}.rs "$src/"
  if [[ ${PLAYOUT:-0} == 1 ]]; then
   [[ ${AUDIO_WORKER:-0} == 0 && ${RASTER:-0} == 1 ]] || exit 2

@@ -22,6 +22,8 @@ enum Pass {
     Schedule(schedule::Options),
     /// Compare measured playout deadlines across an inclusive range of replay rows.
     Playout(playout::Options),
+    /// Validate four matched cost probes and summarize completed intervals.
+    Floor(floor::Options),
     /// Decode selected ordinary slices from both Xtensa tick hooks.
     DualSamples { baseline: PathBuf, capture: PathBuf, nm: PathBuf, symbols: PathBuf },
     /// Attribute sampled replay PCs to linked functions.
@@ -71,6 +73,7 @@ mod frames;
 mod smoothness;
 mod schedule;
 mod playout;
+mod floor;
 mod geometry;
 mod samples;
 mod stats;
@@ -85,6 +88,7 @@ fn main() -> Result<()> {
         Pass::Smoothness(options) => smoothness::run(options),
         Pass::Schedule(options) => schedule::run(options),
         Pass::Playout(options) => playout::run(options),
+        Pass::Floor(options) => floor::run(options),
         Pass::DualSamples { baseline, capture, nm, symbols } => samples::dual(baseline, capture, nm, symbols),
         Pass::PcSamples {
             baseline,
