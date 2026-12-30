@@ -30,16 +30,7 @@ unsafe extern "C" fn s3_tick_devices(ctx: *mut GBContext, cycles: u32) {
     }
     trace_device_tick(ctx);
     advance_devices(ctx, system_cycles, cpu_cycles);
-    let old_div: u16 = (*ctx).div_counter;
-    if *(*ctx).io.add(TAC) & ENABLE == 0
-        && (*ctx).tima_reload_pending == 0
-        && !gbrt_force_scalar_timer
-    {
-        (*ctx).div_counter = ((*ctx).div_counter as u32).wrapping_add(cpu_cycles) as u16;
-        *(*ctx).io.add(DIV) = ((*ctx).div_counter >> 8) as u8;
-    } else {
-        gb_timer_tick(ctx, cpu_cycles);
-    }
+    let old_div = tick_divider(ctx, cpu_cycles);
     let overlap = overlap_audio(ctx, system_cycles);
     if overlap {
         advance_tick_audio(ctx, old_div, cpu_cycles, system_cycles, previous_system_cycle_remainder);
@@ -59,6 +50,21 @@ unsafe extern "C" fn s3_tick_devices(ctx: *mut GBContext, cycles: u32) {
         (*ctx).ime = 1;
         (*ctx).ime_pending = 0;
     }
+}
+
+#[inline(always)]
+unsafe fn tick_divider(ctx: *mut GBContext, cpu_cycles: u32) -> u16 {
+    let old_div: u16 = (*ctx).div_counter;
+    if *(*ctx).io.add(TAC) & ENABLE == 0
+        && (*ctx).tima_reload_pending == 0
+        && !gbrt_force_scalar_timer
+    {
+        (*ctx).div_counter = ((*ctx).div_counter as u32).wrapping_add(cpu_cycles) as u16;
+        *(*ctx).io.add(DIV) = ((*ctx).div_counter >> 8) as u8;
+    } else {
+        gb_timer_tick(ctx, cpu_cycles);
+    }
+    old_div
 }
 
 #[inline(always)]
