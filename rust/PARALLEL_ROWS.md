@@ -1,5 +1,7 @@
 # Parallel DMG scanline preparation
 
+See [queued audio and scanline events](STREAM.md) for the next three hardware experiments.
+
 The [interrupt benchmark](IRQ.md) found that core 1 waited on 80.4% of opening samples and 49.1% of lab samples. Those percentages describe one instrumented replay. They include periods with no independent work ready to run.
 
 Enable the experiment with `PARALLEL_ROWS=1` alongside `RASTER=1`. The existing raster worker already decodes and paints queued rows. This option moves background map lookups, signed or unsigned tile addressing and the 21 bitplane loads for eligible partial transfers into the same jobs. It targets long background spans of at least 48 pixels after clipping at window and sprite edges. The producer still schedules each PPU mode, computes fetch stalls, services interrupts and samples the scroll and palette at the original dot. Short clips, sprite overlays and reusable full lines retain their existing paths.

@@ -17,6 +17,7 @@ for mode in baseline threaded; do
    if [[ ${LINE_EVENTS:-0} == 1 ]]; then flags+=(--cfg line_events); fi
    if [[ ${AUDIO_WORKER:-1} == 1 ]]; then flags+=(--cfg audio_worker); fi
    if [[ ${AUDIO_STREAM:-0} == 1 ]]; then flags+=(--cfg audio_stream); fi
+   if [[ ${AUDIO_LATCH:-0} == 1 ]]; then flags+=(--cfg audio_latch); fi
    if [[ ${EARLY_AUDIO:-0} == 1 ]]; then flags+=(--cfg early_audio); fi
  fi
  mkdir "$tmp/$mode"

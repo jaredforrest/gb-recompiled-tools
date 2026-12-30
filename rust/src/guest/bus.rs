@@ -124,10 +124,16 @@ unsafe extern "C" fn gbrt_write8_impl(
     // NR32 is a pure level latch. Identical writes leave the entire
     // pending interval at one level. A change must still synchronize
     // both clocks at the bus strobe, before the final instruction dot.
-    #[cfg(not(audio_worker))]
+    #[cfg(any(not(audio_worker), all(audio_stream, audio_latch)))]
     if addr == 0xff1c && reserved_io(ctx) && capture_audio(ctx) != 0 {
+        // Only consult the live level when the CPU owns the APU. An
+        // outstanding handoff must go through the ordered bus path.
+        #[cfg(all(audio_stream, audio_worker))]
+        let owned = !super::audio_job::pending();
+        #[cfg(not(audio_worker))]
+        let owned = true;
         let apu = (*ctx).apu.cast::<super::audio::GBAudio>();
-        if !apu.is_null() && (*apu).nr52 & 0x80 != 0 && (*apu).ch3.nr32 == value {
+        if owned && !apu.is_null() && (*apu).nr52 & 0x80 != 0 && (*apu).ch3.nr32 == value {
             return;
         }
     }

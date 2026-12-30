@@ -32,11 +32,13 @@ if [[ ${RASTER:-0} == 1 ]]; then
  if [[ ${CLIP_JOBS:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg clip_jobs"; fi
  if [[ ${PARALLEL_ROWS:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg parallel_rows"; fi
  if [[ ${LINE_EVENTS:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg line_events"; fi
+ if [[ ${AUDIO_LATCH:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg audio_latch"; fi
  if [[ $platform == board ]]; then
   export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg raster_worker"
  fi
 fi
 if [[ $platform == sim ]];then
+ if [[ ${AUDIO_STREAM:-0} == 1 ]]; then export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS+=" --cfg audio_worker --cfg audio_stream"; fi
  cp "$rom" main/input.gb
  [[ $digest == "$(sha256sum main/input.gb|cut -c1-64)" ]]
  if [[ ${NATIVE_TEST:-0} == 1 ]];then

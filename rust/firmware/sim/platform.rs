@@ -1,3 +1,6 @@
+// Deterministic single-core consumer for testing queued audio on Xtensa.
+#[cfg(audio_stream)]
+pub(crate) unsafe fn notify_raster() { super::super::audio_job::consume(); }
 extern "C" {
     static _binary_input_gb_start: u8;
     fn measure(ctx: *mut GBContext, pad: u8) -> u64;
