@@ -126,14 +126,7 @@ unsafe extern "C" fn gbrt_write8_impl(
     // both clocks at the bus strobe, before the final instruction dot.
     #[cfg(any(not(audio_worker), all(audio_stream, audio_latch)))]
     if addr == 0xff1c && reserved_io(ctx) && capture_audio(ctx) != 0 {
-        // Only consult the live level when the CPU owns the APU. An
-        // outstanding handoff must go through the ordered bus path.
-        #[cfg(all(audio_stream, audio_worker))]
-        let owned = !super::audio_job::pending();
-        #[cfg(not(audio_worker))]
-        let owned = true;
-        let apu = (*ctx).apu.cast::<super::audio::GBAudio>();
-        if owned && !apu.is_null() && (*apu).nr52 & 0x80 != 0 && (*apu).ch3.nr32 == value {
+        if same_wave_level(ctx, value) {
             return;
         }
     }
@@ -176,4 +169,17 @@ unsafe fn reserved_io(ctx: *mut GBContext) -> bool {
         && (*ctx).safe_ticks != 0
         && (*ctx).dma.pending == 0
         && (*ctx).dma.active == 0
+}
+
+#[cfg(any(not(audio_worker), all(audio_stream, audio_latch)))]
+#[inline(always)]
+unsafe fn same_wave_level(ctx: *mut GBContext, value: u8) -> bool {
+    // Only consult the live level when the CPU owns the APU. An
+    // outstanding handoff must go through the ordered bus path.
+    #[cfg(all(audio_stream, audio_worker))]
+    let owned = !super::audio_job::pending();
+    #[cfg(not(audio_worker))]
+    let owned = true;
+    let apu = (*ctx).apu.cast::<super::audio::GBAudio>();
+    owned && !apu.is_null() && (*apu).nr52 & 0x80 != 0 && (*apu).ch3.nr32 == value
 }
