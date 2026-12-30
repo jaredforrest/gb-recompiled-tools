@@ -109,35 +109,7 @@ unsafe fn replay_route(ctx: *mut GBContext) {
         &mut len,
     );
     assert_eq!(len as usize, count);
-    #[cfg(raster_worker)]
-    {
-        let (remote, local) = super::super::ppu::raster::totals();
-        printf(
-            b"raster_remote=%u raster_local=%u\n\0".as_ptr().cast(),
-            remote,
-            local,
-        );
-    }
-    #[cfg(ppu_worker)]
-    {
-        let (remote, reclaimed, dots, wait) = super::super::ppu_job::totals();
-        #[cfg(ppu_window)]
-        printf(b"ppu_prefix_dots=%llu\n\0".as_ptr().cast(), super::super::ppu_job::PREFIX_DOTS);
-        printf(b"ppu_remote=%u reclaimed=%u dots=%llu wait_ticks=%llu\n\0".as_ptr().cast(),
-            remote, reclaimed, dots, wait);
-    }
-    #[cfg(audio_worker)]
-    {
-        let (remote, local, dots) = super::super::audio_job::totals();
-        printf(
-            b"apu_remote=%u apu_local=%u remote_dots=%llu\n\0"
-                .as_ptr()
-                .cast(),
-            remote,
-            local,
-            dots,
-        );
-    }
+    report_workers();
     #[cfg(playout)]
     {
         service_audio();
@@ -180,4 +152,36 @@ unsafe fn dump_trace(trace: Handle, count: usize) {
         !crc,
         count as u32,
     );
+}
+
+unsafe fn report_workers() {
+    #[cfg(raster_worker)]
+    {
+        let (remote, local) = super::super::ppu::raster::totals();
+        printf(
+            b"raster_remote=%u raster_local=%u\n\0".as_ptr().cast(),
+            remote,
+            local,
+        );
+    }
+    #[cfg(ppu_worker)]
+    {
+        let (remote, reclaimed, dots, wait) = super::super::ppu_job::totals();
+        #[cfg(ppu_window)]
+        printf(b"ppu_prefix_dots=%llu\n\0".as_ptr().cast(), super::super::ppu_job::PREFIX_DOTS);
+        printf(b"ppu_remote=%u reclaimed=%u dots=%llu wait_ticks=%llu\n\0".as_ptr().cast(),
+            remote, reclaimed, dots, wait);
+    }
+    #[cfg(audio_worker)]
+    {
+        let (remote, local, dots) = super::super::audio_job::totals();
+        printf(
+            b"apu_remote=%u apu_local=%u remote_dots=%llu\n\0"
+                .as_ptr()
+                .cast(),
+            remote,
+            local,
+            dots,
+        );
+    }
 }

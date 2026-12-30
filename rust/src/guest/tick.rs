@@ -42,11 +42,7 @@ unsafe extern "C" fn s3_tick_devices(ctx: *mut GBContext, cycles: u32) {
     if !parallel && system_cycles > 0 {
         gb_sync(ctx);
     }
-    let interrupt_pending: bool =
-        (*ctx).ime != 0 && *(*ctx).io.add(0xf) as i32 & *(*ctx).io.add(0x80) as i32 & 0x1f != 0;
-    if (*ctx).frame_done != 0 || i32::from(interrupt_pending) != 0 {
-        (*ctx).control.bytes.stopped = 1;
-    }
+    stop_on_frame_or_interrupt(ctx);
     if !parallel && !overlap {
         advance_tick_audio(ctx, old_div, cpu_cycles, system_cycles, previous_system_cycle_remainder);
     }
@@ -136,3 +132,12 @@ include!("tick/benchmark.rs");
 
 #[cfg(ppu_worker)]
 include!("tick/parallel.rs");
+
+#[inline(always)]
+unsafe fn stop_on_frame_or_interrupt(ctx: *mut GBContext) {
+    let interrupt_pending: bool =
+        (*ctx).ime != 0 && *(*ctx).io.add(0xf) as i32 & *(*ctx).io.add(0x80) as i32 & 0x1f != 0;
+    if (*ctx).frame_done != 0 || i32::from(interrupt_pending) != 0 {
+        (*ctx).control.bytes.stopped = 1;
+    }
+}
