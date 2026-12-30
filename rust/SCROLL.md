@@ -19,7 +19,7 @@ For private reproduction follow SELECTIVE.md inside rust/ with the same driver, 
 ```bash
 git worktree add --detach private/before 554d28e
 cargo test --locked --offline
-bash scripts/check-raster
+nu scripts/check-raster.nu
 for r in main alternate; do
   AUDIO_WORKER=0 bash scripts/check-raster-route private/before/rust "$ROM" "compiler/tests/data/$r.inc"
 done

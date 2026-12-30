@@ -22,7 +22,7 @@ mkdir "$OUT/stock"
 git -C .. archive 4f661f0 rust | tar -x --strip-components=1 -C "$OUT/stock"
 export PARALLEL_ROWS=1 CLIP_JOBS=1 AUDIO_WORKER=0
 RUSTFLAGS='--cfg raster --cfg clip_jobs --cfg parallel_rows' cargo test --offline --locked --lib
-bash scripts/check-raster
+nu scripts/check-raster.nu
 bash scripts/check-raster-route "$OUT/stock" "$ROM" compiler/tests/data/yellow-jp-v10.inc
 for route in main alternate; do
     bash scripts/check-raster-route "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"

@@ -53,7 +53,7 @@ export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,col
 for variant in stream blank idle; do
     cargo run --locked --manifest-path ../Cargo.toml -- pipeline-build "$ROM" "$IRQ_GAME" "$OUT/rows" "$OUT/slices" "$OUT/$variant" "$variant"
 done
-bash scripts/check-stat-stream
+nu scripts/check-stat-stream.nu
 RUSTFLAGS='--cfg idle_irq --cfg stream_clock --cfg line_events --cfg latched_stat --cfg fused_lines' \
     cargo test --locked --offline --lib
 ```
@@ -64,7 +64,7 @@ For local host comparisons use the stock source tree in [STREAM.md](STREAM.md) a
 export AUDIO_LATCH=1 EARLY_AUDIO=1 AUDIO_STREAM=1 AUDIO_WORKER=1 CLIP_JOBS=1
 export RASTER=1 LINE_EVENTS=1 ROW_STREAM=1 PARALLEL_ROWS=1 STREAM_CLOCK=1
 export LATCHED_STAT=1 FUSED_LINES=1 IDLE_IRQ=1 BLANK_BUS=0 PPU_WINDOW=0 PPU_WORKER=0
-bash scripts/check-raster
+nu scripts/check-raster.nu
 bash scripts/check-raster-route "$OUT/stock" "$ROM" compiler/tests/data/yellow-jp-v10.inc
 for route in main alternate; do
     bash scripts/check-raster-route "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"

@@ -36,7 +36,7 @@ for name in queue events early; do
     done
     FLOOR_STAGE=4 bash scripts/firmware "$ROM" "$OUT/game" "$OUT/$name" board
 done
-bash scripts/check-raster
+nu scripts/check-raster.nu
 ```
 
 These commands do not flash the device. Use the authorized [backup and restore procedure](PLAYOUT.md) for physical runs. Host checks compare all pixel bytes, dirty masks, PCM output including partial buffers, and checkpoint streams. The separate single-core Xtensa event-count simulation exercises the scanline events without the board audio worker. It cannot validate concurrent timing.

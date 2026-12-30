@@ -14,7 +14,7 @@ export RASTER=1 CLIP_JOBS=1 AUDIO_WORKER=0 PLAYOUT=1
 export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 export OUTLINE_RESIDENT=jump WRAM_FUSION=1 WRAM_LIMIT=40 FUNCTION_MODE=resident
-bash scripts/check-raster
+nu scripts/check-raster.nu
 bash scripts/functions "$ROM" private/training private/game
 bash scripts/firmware "$ROM" private/game private/board board
 for r in main alternate; do

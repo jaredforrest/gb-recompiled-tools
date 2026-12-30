@@ -23,7 +23,7 @@ cargo test --locked --offline
 cargo test --locked --offline --manifest-path compiler/Cargo.toml
 cargo test --locked --offline --manifest-path compiler/Cargo.toml --features direct-tail
 cargo test --locked --offline --manifest-path compiler/Cargo.toml --features expanded-chain
-bash scripts/check-raster
+nu scripts/check-raster.nu
 for r in main alternate; do
   AUDIO_WORKER=0 bash scripts/check-raster-route "$BASE" "$ROM" "compiler/tests/data/$r.inc"
 done

@@ -17,7 +17,7 @@ g=benchmarks/geometry
 cargo run --locked -- smoothness "$g/relay.trace" "$g/fleck.trace"
 cargo run --locked -- deadlines "$g/relay.trace" "$g/fleck.trace" --probe "$g/host.probe" > paired.csv
 RUSTFLAGS='--cfg raster --cfg clip_jobs' cargo test --locked --manifest-path rust/Cargo.toml
-CLIP_JOBS=1 bash rust/scripts/check-raster
+CLIP_JOBS=1 nu rust/scripts/check-raster.nu
 ```
 
 The device build uses the pre-refactor layout for comparability. From a current checkout use the following to recreate it. Keep the cartridge, generated crates and firmware private.

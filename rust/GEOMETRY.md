@@ -35,8 +35,8 @@ mkdir private
 git worktree add --detach private/control e0cf140
 git worktree add --detach private/trainer 3d12a1c
 cargo test --locked --offline
-bash scripts/check-raster
-bash scripts/check-fetch private/control
+nu scripts/check-raster.nu
+nu scripts/check-fetch.nu private/control
 for route in main alternate; do
   for mode in 0 1; do
     AUDIO_WORKER=$mode bash scripts/check-raster-route private/control "$ROM" "compiler/tests/data/$route.inc"

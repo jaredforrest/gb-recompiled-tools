@@ -35,8 +35,8 @@ The focused commands below assume private/control was created as described above
 ```bash
 cargo test --locked --offline
 cargo test --locked --offline --manifest-path compiler/Cargo.toml
-bash scripts/check-fetch private/control
-bash scripts/check-raster
+nu scripts/check-fetch.nu private/control
+nu scripts/check-raster.nu
 for r in main alternate; do
   AUDIO_WORKER=0 bash scripts/check-raster-route private/control "$ROM" "compiler/tests/data/$r.inc"
 done
