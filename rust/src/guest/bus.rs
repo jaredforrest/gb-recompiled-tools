@@ -50,6 +50,10 @@ unsafe extern "C" fn gbrt_read8_impl(ctx: *mut GBContext, addr: u16, trigger_oam
     if addr == 0xff00 && reserved_io(ctx) {
         return bus_read_joypad(ctx);
     }
+    #[cfg(all(blank_bus, not(ppu_window)))]
+    if addr == 0xff44 && inside_blank(ctx) {
+        return (*(*ctx).ppu.cast::<GBPPU>()).ly;
+    }
     sync_bus!(ctx, addr, address);
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {
         return bus_read_blocked(ctx, addr);
@@ -129,6 +133,11 @@ unsafe extern "C" fn gbrt_write8_impl(
         if same_wave_level(ctx, value) {
             return;
         }
+    }
+    #[cfg(all(blank_bus, not(ppu_window)))]
+    if matches!(addr, 0xff42 | 0xff43) && inside_blank(ctx) {
+        ppu_write_register((*ctx).ppu.cast(), ctx, addr, value);
+        return;
     }
     sync_bus!(ctx, addr, i32::from(addr));
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {

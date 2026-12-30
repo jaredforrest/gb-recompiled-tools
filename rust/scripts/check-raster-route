@@ -16,6 +16,7 @@ for mode in baseline threaded; do
    if [[ ${PARALLEL_ROWS:-0} == 1 ]]; then flags+=(--cfg parallel_rows); fi
    if [[ ${LINE_EVENTS:-0} == 1 ]]; then flags+=(--cfg line_events); fi
    if [[ ${ROW_STREAM:-0} == 1 ]]; then flags+=(--cfg row_stream); fi
+   if [[ ${BLANK_BUS:-0} == 1 ]]; then flags+=(--cfg blank_bus); fi
    if [[ ${LATCHED_STAT:-0} == 1 ]]; then flags+=(--cfg latched_stat); fi
    if [[ ${STREAM_CLOCK:-0} == 1 ]]; then flags+=(--cfg stream_clock); fi
  if [[ ${FUSED_LINES:-0} == 1 && ${LINE_EVENTS:-0} != 1 ]]; then exit 2; fi

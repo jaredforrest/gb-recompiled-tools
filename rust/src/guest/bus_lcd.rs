@@ -59,3 +59,17 @@ fn dmg_lcd_mode(p: &GBPPU, horizontal: bool, left: u32, startup: u32) -> u8 {
     };
     mode
 }
+
+// Called at the actual timed bus strobe. Only HBlank dots precede it.
+// LY changes up to three dots before mode 2. No scroll value is sampled
+// by the LCD or DMA in the proven interval. Keep the trailing CPU ticks.
+#[cfg(all(blank_bus, not(ppu_window)))]
+#[inline(always)]
+unsafe fn inside_blank(c: *mut GBContext) -> bool {
+    if !reserved_io(c) { return false; }
+    let p = (*c).ppu.cast::<GBPPU>();
+    let elapsed = s3_cpu.span.wrapping_sub((*c).safe_ticks);
+    (*p).mode == PPU_MODE_HBLANK && (*p).lcdc & 128 != 0
+        && (*p).lcd_startup_phase == 0 && (*p).scanline == (*p).ly
+        && elapsed.saturating_add((*p).mode_cycles).saturating_add(3) < u32::from((*p).hblank_length)
+}
