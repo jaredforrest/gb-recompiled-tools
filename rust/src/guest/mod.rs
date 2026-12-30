@@ -10,4 +10,5 @@ mod ppu;
 #[cfg(target_arch="xtensa")]
 mod board;
 #[cfg(audio_worker)]
+#[cfg_attr(audio_stream, path = "audio_stream.rs")]
 pub(crate) mod audio_job;

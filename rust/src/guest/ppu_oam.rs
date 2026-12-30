@@ -1,3 +1,5 @@
+#[cfg(line_events)]
+include!("ppu_line_events.rs");
 #[inline(always)]
 unsafe fn tick_oam(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycles: u32) -> (u32, ScanlineStep) {
     if cycles >= 456
@@ -38,7 +40,7 @@ unsafe fn oam_edges(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycles: u32) -> (u
     if (*ppu).visible_mode == PPU_MODE_HBLANK as u8
         && (*ppu).mode_cycles < 4
         && cycles >= 4 - (*ppu).mode_cycles
-        && (*ppu).stat & 0x78 == 0
+        && (*ppu).stat & (if cfg!(line_events) { 0x70 } else { 0x78 }) == 0
         && (*ctx).ppu_trace_file.is_null()
         && (*ctx).config.model == GB_MODEL_DMG
     {
@@ -120,6 +122,10 @@ unsafe fn start_draw(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycles: u32) -> (
             && (*ppu).visible_sprite_count == 0
             && ctx == tracked_video as *mut GBContext;
         (*r).dots = 0;
+        #[cfg(line_events)]
+        if let Some(left) = straight_transfer(ppu, ctx, cycles) {
+            return (left, ScanlineStep::FinishDraw);
+        }
         phase = ScanlineStep::Wait;
     }
     (cycles, phase)

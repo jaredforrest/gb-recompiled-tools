@@ -40,6 +40,18 @@ unsafe extern "C" fn s3_tick_devices(ctx: *mut GBContext, cycles: u32) {
     } else {
         gb_timer_tick(ctx, cpu_cycles);
     }
+    // A long DMG HALT already reserves the whole interval. After DMA,
+    // serial and DIV have advanced, the APU can run concurrently with
+    // PPU catch-up. Exclude tracing and any reentrant HDMA stall.
+    let overlap = cfg!(all(audio_stream, early_audio))
+        && system_cycles >= 8192
+        && (*ctx).halted != 0
+        && (*ctx).hdma.cpu_stall_cycles == 0
+        && (*ctx).ppu_trace_file.is_null()
+        && capture_audio(ctx) != 0;
+    if overlap {
+        advance_tick_audio(ctx, old_div, cpu_cycles, system_cycles, previous_system_cycle_remainder);
+    }
     if system_cycles > 0 {
         gb_sync(ctx);
     }
@@ -48,13 +60,15 @@ unsafe extern "C" fn s3_tick_devices(ctx: *mut GBContext, cycles: u32) {
     if (*ctx).frame_done != 0 || i32::from(interrupt_pending) != 0 {
         (*ctx).control.bytes.stopped = 1;
     }
-    advance_tick_audio(
-        ctx,
-        old_div,
-        cpu_cycles,
-        system_cycles,
-        previous_system_cycle_remainder,
-    );
+    if !overlap {
+        advance_tick_audio(
+            ctx,
+            old_div,
+            cpu_cycles,
+            system_cycles,
+            previous_system_cycle_remainder,
+        );
+    }
     if (*ctx).ime_pending != 0 {
         (*ctx).ime = 1;
         (*ctx).ime_pending = 0;
