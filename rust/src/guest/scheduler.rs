@@ -11,6 +11,8 @@ unsafe extern "C" fn gb_stop_should_resume(ctx: *mut GBContext) -> bool {
 }
 include!("scheduler/halt.rs");
 include!("scheduler/edges.rs");
+#[cfg(idle_irq)]
+include!("scheduler/idle.rs");
 include!("tick.rs");
 include!("interrupts.rs");
 #[no_mangle]
@@ -44,6 +46,8 @@ pub unsafe extern "C" fn gb_run_cycles(ctx: *mut GBContext, max_cycles: u32) -> 
         && (max_cycles == 0 || (*ctx).cycles.wrapping_sub(start) < max_cycles)
     {
         if (*ctx).ime != 0 && irq_pending(ctx) {
+            #[cfg(idle_irq)]
+            if service_idle(ctx, start, max_cycles) { continue; }
             gb_handle_interrupts(ctx)
         }
         // Interrupt handling can change IF and IE. Re-read them before waking.

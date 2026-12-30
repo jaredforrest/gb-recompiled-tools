@@ -21,7 +21,8 @@ cat >>"$src/tick.rs" <<'RS'
 unsafe fn log_tick(c: *mut GBContext, dots: u32) {
     if crate::SITE_SLICE != SELECTED_SLICE || (*c).ppu.is_null() { return; }
     let p = (*c).ppu.cast::<GBPPU>();
-    printf(b"SITE %04x %u %u %u %u %u %u %u %u\n\0".as_ptr().cast(),
+    extern "C" { fn esp_rom_printf(fmt: *const core::ffi::c_char, ...) -> i32; }
+    esp_rom_printf(b"SITE %04x %u %u %u %u %u %u %u %u\n\0".as_ptr().cast(),
         (*c).pc as u32, dots, (*p).scanline as u32, (*p).mode, (*p).mode_cycles,
         (*p).hblank_length as u32, (*c).ime as u32, (*c).halted as u32,
         u32::from(s3_cpu.owner == c));
