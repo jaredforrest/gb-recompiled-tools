@@ -18,6 +18,9 @@ sed -i '/fn ppu_tick.*{/a\    crate::EVENTS[2]+=1;
  /let previous_draw_x =/a\            crate::EVENTS[3]+=1;
  /if run != 0 {/a\            crate::EVENTS[4]+=1;' "$src/ppu_tick.rs"
 sed -i '/gbrt_log_interrupt_service(/i\    crate::EVENTS[5]+=u32::from(bit==2);' "$src/interrupts.rs"
+if [[ -f "$src/scheduler/edges.rs" ]]; then
+    sed -i '/let bit = pending.trailing_zeros();/a\    crate::EVENTS[5]+=u32::from(bit==1);' "$src/scheduler/edges.rs"
+fi
 sed -i '/fn gb_sync.*{/a\    crate::EVENTS[6]+=1;' "$src/sync.rs"
 sed -i '/INTERPRETER_FETCH_HOOK/i\            crate::EVENTS[7]+=1;' "$src/interpreter.rs"
 sed -i '/fn play_slice(.*{/a\    crate::EVENTS=[0;8];' "$src/gbrt.rs"

@@ -10,6 +10,7 @@ unsafe extern "C" fn gb_stop_should_resume(ctx: *mut GBContext) -> bool {
     return gb_read8(ctx, 0xff00) as i32 & 0xf != 0xf;
 }
 include!("scheduler/halt.rs");
+include!("scheduler/edges.rs");
 include!("tick.rs");
 include!("interrupts.rs");
 #[no_mangle]
@@ -183,3 +184,7 @@ pub unsafe extern "C" fn gb_stop(ctx: *mut GBContext) {
 pub unsafe extern "C" fn gb_frame_complete(ctx: *mut GBContext) -> bool {
     return (*ctx).frame_done as i32 != 0;
 }
+
+#[cfg(test)]
+#[path = "scheduler/edge_tests.rs"]
+mod edge_tests;

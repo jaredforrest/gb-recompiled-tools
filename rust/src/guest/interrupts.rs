@@ -19,6 +19,9 @@ pub unsafe extern "C" fn gb_handle_interrupts(ctx: *mut GBContext) {
     (*ctx).ime = 0;
     (*ctx).halted = 0;
     (*ctx).stop_mode_active = 0;
+    if can_enter_irq(ctx) {
+        return enter_irq(ctx, flags & enabled & IRQ_MASK);
+    }
     let return_pc = (*ctx).pc;
     gb_tick(ctx, 11);
     (*ctx).sp = (*ctx).sp.wrapping_sub(1);

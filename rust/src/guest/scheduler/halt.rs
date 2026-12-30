@@ -32,6 +32,9 @@ unsafe extern "C" fn gb_halt_fast_forward_cycles(
             return span;
         }
     }
+    if let Some(span) = halt_to_hblank(ctx, ppu) {
+        return limit_halt_cycles(ctx, run_start, max_cycles, span);
+    }
     if let Some(span) = halt_vblank_span(ctx, ppu, run_start, max_cycles) {
         return span;
     }
