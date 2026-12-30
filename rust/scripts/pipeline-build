@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Build the full-output dual-core probe from a private, trained IRQ crate.
+# No serial access. Keep the caller's cartridge and generated crate untouched.
+set -euo pipefail
+umask 077
+(( $# == 6 )) || { echo 'usage: pipeline-build ROM IRQ_CRATE ROWS SLICES NEW_DIR stream|blank|idle' >&2; exit 2; }
+root=$(cd "$(dirname "$0")/..";pwd)
+rom=$(realpath "$1")
+cart=$(realpath "$2")
+rows=$(realpath "$3")
+slices=$(realpath "$4")
+export REPLAY_ROWS=$rows DUAL_SLICES=$slices
+export RASTER=1 CLIP_JOBS=1 PARALLEL_ROWS=1 ROW_STREAM=1 FUSED_LINES=1
+export STREAM_CLOCK=1 LINE_EVENTS=1 LATCHED_STAT=1 BLANK_BUS=0 IDLE_IRQ=0
+export PC_SAMPLE=1 PLAYOUT=1 FLOOR_STAGE=4 GRAY_OVERLAP=0
+export AUDIO_STREAM=1 AUDIO_WORKER=1 AUDIO_LATCH=1 EARLY_AUDIO=1
+export PPU_WINDOW=0 PPU_WORKER=0
+export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
+case $6 in
+    stream) ;;
+    blank) export BLANK_BUS=1 ;;
+    idle) export IDLE_IRQ=1 ;;
+    *) echo 'unknown pipeline build' >&2; exit 2 ;;
+esac
+test "$(cat "$cart/rom.sha256")" = "$(sha256sum "$rom" | cut -c1-64)"
+count=$(awk -F '[{,]' '{s+=$2}END{print s+0}' "$rows")
+awk -v n="$count" '!/^[1-9][0-9]*$/ || $1<=prev || $1>n {exit 1} {prev=$1+0} END{if(!NR)exit 1}' "$slices"
+mkdir -- "$5"
+out=$(realpath "$5")
+mkdir "$out/game"
+cp -r "$cart"/{src,Cargo.toml,Cargo.lock,rom.sha256} "$out/game/"
+if [[ -d "$cart/xtensa" ]]; then cp -r "$cart/xtensa" "$out/game/"; fi
+src="$root/src/guest"
+dest="$out/game/src/guest"
+cp "$src"/{mod,bus,bus_lcd,audio_stream,ppu_oam,ppu_line_events,ppu_tick,ppu_halt_line}.rs "$dest/"
+cp "$src"/{raster,raster_stream,raster_draw,raster_fetch,ppu_tracking,ppu_pixels,tick,scheduler}.rs "$dest/"
+cp "$src"/scheduler/idle.rs "$dest/scheduler/"
+cp "$src"/tick/stable.rs "$dest/tick/"
+cp "$src"/deadlines/audio.rs "$dest/deadlines/"
+bash "$root/scripts/firmware" "$rom" "$out/game" "$out/board" board
+xtensa-esp32s3-elf-nm -nSC "$out/board/out/inkgb_rust.elf" >"$out/board.nm"

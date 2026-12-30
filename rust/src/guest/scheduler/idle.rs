@@ -176,3 +176,7 @@ fn guard_reads_live_hram_and_both_flag_representations() {
     c.af.word = 0x7200;
     assert!(!ok(&c));
 }
+
+#[cfg(test)]
+#[path = "idle_tests.rs"]
+mod idle_tests;
