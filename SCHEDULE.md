@@ -6,11 +6,10 @@ This Rust simulator replays measured work, including existing overlap across cor
 
 Download [the standalone dashboard](benchmarks/schedule/index.html) and open it locally. It shows offline projections. The [physical test](rust/PLAYOUT.md) met the delayed emulation deadlines but the actual panel task skipped 14.9% of its slots. This simulator assumes an available panel at every slot.
 
-To regenerate the dashboard from a repository checkout, run the following from the root with Cargo, Bash, GNU seq and Node installed.
+To regenerate the dashboard from a repository checkout, run the following from the root with Cargo, Nushell and Node 24 installed.
 
 ```bash
-bash benchmarks/schedule/run.sh
-(cd benchmarks/schedule && node check.js)
+nu benchmarks/schedule/run.nu
 ```
 
 ## Reproduce without a cartridge

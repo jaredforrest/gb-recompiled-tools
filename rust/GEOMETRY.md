@@ -10,13 +10,14 @@ On a partial transfer, the bulk background path can consume pixel 159 and hand o
 
 ## Reproduce the comparison
 
-Use stable Rust, Cargo and Node.js in the repository root. The strict command exits with status 1 on any frame over budget.
+Use stable Rust, Cargo and Node.js 24 in the repository root. The strict command exits with status 1 on any frame over budget.
 
 ```bash
 cargo build --locked
 cd benchmarks/geometry
+node ../compile.ts
 ../../target/debug/gbtools geometry .
-node check.js
+node check.ts
 ../../target/debug/gbtools cache-windows solo.trace geom.trace >windows.csv
 ../../target/debug/gbtools deadlines solo.trace geom.trace --probe host.probe --require-all >strict.csv
 ```

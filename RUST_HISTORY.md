@@ -15,9 +15,10 @@ The tag `dmg-correctness-v1` preserves the correctness baseline. The repository 
 With current stable Rust, Cargo and Node.js, run these commands from the repository root. The measurements and scripted input are included. No cartridge or device is required for the analysis.
 
 ```bash
+(cd benchmarks/geometry && node ../compile.ts)
 cargo run --locked -- geometry benchmarks/geometry
 cd benchmarks/geometry
-node check.js
+node check.ts
 ```
 
 Open the generated index.html locally. The analysis checks the six recorded traces and rebuilds the paired frame tables. These measurements cover the scripted route and do not guarantee performance throughout an entire game.
