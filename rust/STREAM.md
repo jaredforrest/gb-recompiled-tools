@@ -81,4 +81,4 @@ for level in 0 1; do
 done
 ```
 
-For the next physical candidate set `AUDIO_LATCH=1 EARLY_AUDIO=1 LINE_EVENTS=1 AUDIO_STREAM=1` with the same stage 4 build settings. This combination passed all three host route comparisons and cross-compiled to 2,320,224 bytes. It has not run on the InkBoy. Keep the original default pending hardware confirmation because the early-audio run still had more severe stalls and dropped blocks. The original 8 MiB device image was verified after the three runs and booted to Games.
+The latch plus early audio combination has since run on hardware. See [the paired graphics worker experiments](PPU_CORE.md) for its results and the two additional builds.
