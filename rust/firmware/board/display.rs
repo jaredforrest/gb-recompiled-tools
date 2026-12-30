@@ -11,9 +11,15 @@ static mut BACK: usize = 0;
 static MIDDLE: AtomicU32 = AtomicU32::new(2);
 static READY: AtomicU32 = AtomicU32::new(0);
 static UPDATES: AtomicU32 = AtomicU32::new(0);
+// The driver overlaps completion with SPI only below panel priority 19.
+// Opt in to sharing core 0 with the emulator at priority 1.
+const COMPLETE_PRIORITY: u32 = if cfg!(all(playout, gray_overlap)) { 1 } else { 19 };
+const COMPLETE_CORE: u32 = if cfg!(playout) { 0 } else { 1 };
+
 unsafe extern "C" fn display(_: Handle) {
     assert_eq!(esp_clk_cpu_freq(), 40_000_000);
-    configure_workers();
+    let workers = [4096, 5, 1, COMPLETE_PRIORITY, COMPLETE_CORE];
+    assert!(gray_plan_parallel_configure(workers.as_ptr()));
     let mut dev = null_mut();
     let panel = addr_of_mut!(PANEL.0).cast();
     assert_eq!(ssd1681_create(null(), &mut dev), 0);
@@ -110,17 +116,3 @@ unsafe extern "C" fn board_present(src: *const u8) {
 include!("clock.rs");
 #[cfg(playout)]
 include!("queue.rs");
-
-#[inline(always)]
-unsafe fn configure_workers() {
-    // The driver overlaps completion with SPI only below panel priority
-    // (19 for paced output). Share core 0 with the emulator at priority 1.
-    let workers = if cfg!(all(playout, gray_overlap)) {
-        [4096, 5, 1, 1, 0]
-    } else if cfg!(playout) {
-        [4096, 5, 1, 19, 0]
-    } else {
-        [4096, 5, 1, 19, 1]
-    };
-    assert!(gray_plan_parallel_configure(workers.as_ptr()));
-}
