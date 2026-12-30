@@ -147,3 +147,7 @@ fn gameplay_always_matches_but_pixels_start_at_two() {
     b.state = "b".into();
     assert!(test(&b, 2).is_err());
 }
+
+pub(super) fn matched_output(first: &str, second: &str) -> Result<()> {
+    validate(&checks(first, 4)?, &checks(second, 4)?, 4)
+}

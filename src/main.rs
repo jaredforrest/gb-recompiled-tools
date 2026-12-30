@@ -22,6 +22,10 @@ enum Pass {
     Schedule(schedule::Options),
     /// Compare measured playout deadlines across an inclusive range of replay rows.
     Playout(playout::Options),
+    /// Aggregate simulator tick histograms over inclusive first-last slice ranges.
+    TickSummary { log: PathBuf, spans: Vec<String> },
+    /// Compare repeated full-output trials and count persistent slow frames.
+    Retest(retest::Options),
     /// Validate four matched cost probes and summarize completed intervals.
     Floor(floor::Options),
     /// Decode selected ordinary slices from both Xtensa tick hooks.
@@ -78,6 +82,8 @@ mod geometry;
 mod samples;
 mod stats;
 mod trace;
+mod ticks;
+mod retest;
 #[cfg(test)]
 mod trace_tests;
 
@@ -88,6 +94,8 @@ fn main() -> Result<()> {
         Pass::Smoothness(options) => smoothness::run(options),
         Pass::Schedule(options) => schedule::run(options),
         Pass::Playout(options) => playout::run(options),
+        Pass::TickSummary { log, spans } => ticks::run(log, spans),
+        Pass::Retest(options) => retest::run(options),
         Pass::Floor(options) => floor::run(options),
         Pass::DualSamples { baseline, capture, nm, symbols } => samples::dual(baseline, capture, nm, symbols),
         Pass::PcSamples {
