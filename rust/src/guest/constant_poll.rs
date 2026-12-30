@@ -1,6 +1,8 @@
 // LDH A,(LY), CP immediate, JR NZ. The last sample occurs 23 T cycles before the end of the batch.
 #[no_mangle]
 pub unsafe extern "C" fn gb_poll_constant(c: *mut GBContext, ly: u32) {
+    #[cfg(ppu_window)]
+    if VIDEO_PREFIX != 0 { return; }
     if s3_cpu.owner != c || ly < 144 || (*c).safe_ticks <= 32 {
         return;
     }

@@ -118,6 +118,14 @@ unsafe fn replay_route(ctx: *mut GBContext) {
             local,
         );
     }
+    #[cfg(ppu_worker)]
+    {
+        let (remote, reclaimed, dots, wait) = super::super::ppu_job::totals();
+        #[cfg(ppu_window)]
+        printf(b"ppu_prefix_dots=%llu\n\0".as_ptr().cast(), super::super::ppu_job::PREFIX_DOTS);
+        printf(b"ppu_remote=%u reclaimed=%u dots=%llu wait_ticks=%llu\n\0".as_ptr().cast(),
+            remote, reclaimed, dots, wait);
+    }
     #[cfg(audio_worker)]
     {
         let (remote, local, dots) = super::super::audio_job::totals();

@@ -15,6 +15,8 @@ pub unsafe extern "C" fn gbrt_fast_forward_visible_ly_wait(
     {
         return false;
     }
+    #[cfg(ppu_window)]
+    if VIDEO_PREFIX != 0 { return false; }
     if ly_wait_blocked(ctx) {
         return false;
     }

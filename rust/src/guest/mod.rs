@@ -12,3 +12,6 @@ mod board;
 #[cfg(audio_worker)]
 #[cfg_attr(audio_stream, path = "audio_stream.rs")]
 pub(crate) mod audio_job;
+
+#[cfg(ppu_worker)]
+pub(crate) mod ppu_job;

@@ -15,6 +15,8 @@ unsafe extern "C" fn s3_commit(c: *mut GBContext) {
     if s3_cpu.owner != c {
         return;
     }
+    #[cfg(ppu_window)]
+    finish_prefix(c);
     let elapsed = s3_cpu.span.wrapping_sub((*c).safe_ticks);
     (*c).safe_ticks = 0;
     s3_cpu.span = (*c).safe_ticks;
@@ -86,6 +88,10 @@ unsafe extern "C" fn s3_take(c: *mut GBContext, n: u32) -> bool {
         return false;
     }
     (*c).safe_ticks = (*c).safe_ticks.wrapping_sub(n);
+    #[cfg(ppu_window)]
+    if s3_cpu.span.wrapping_sub((*c).safe_ticks) >= 2048 && VIDEO_PREFIX == 0 {
+        publish_prefix(c, s3_cpu.span.wrapping_sub((*c).safe_ticks));
+    }
     true
 }
 #[no_mangle]
@@ -186,3 +192,6 @@ unsafe fn interrupt_window(c: *mut GBContext, p: *mut GBPPU) -> u32 {
     };
     limit.min(edge)
 }
+
+#[cfg(ppu_window)]
+include!("ppu_window.rs");

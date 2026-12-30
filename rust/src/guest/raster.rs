@@ -45,6 +45,12 @@ static STATE: AtomicU32 = AtomicU32::new(0);
 const OFFER: u32 = 1;
 const BUSY: u32 = 2;
 const BATCH: usize = 16;
+// Only the current PPU owner reads or changes this flag. The release
+// and acquire on the PPU job transfer queue ownership with it.
+#[cfg(ppu_worker)]
+pub(crate) static mut PPU_OWNER: bool = false;
+#[cfg(not(ppu_worker))]
+const PPU_OWNER: bool = false;
 static mut END: usize = 0;
 static mut DONE: usize = 0;
 static mut REMOTE: u32 = 0;
@@ -91,7 +97,7 @@ pub(super) unsafe fn enqueue(surface: Surface, left: u32, right: u32, background
     };
     LEN = n + 1;
     #[cfg(raster_worker)]
-    if LEN % BATCH == BATCH / 2 && surface.ly < 134 && STATE.load(Acquire) == 0 {
+    if !PPU_OWNER && LEN % BATCH == BATCH / 2 && surface.ly < 134 && STATE.load(Acquire) == 0 {
         END = LEN;
         STATE.store(OFFER, Release);
         super::super::gbrt::app::notify_raster();
@@ -133,12 +139,23 @@ pub(crate) unsafe fn finish() {
         { WAIT = WAIT.wrapping_add(board_cycles().wrapping_sub(start)); }
     }
     if LEN != DONE {
-        LOCAL += (LEN - DONE) as u32;
+        let count = (LEN - DONE) as u32;
+        if PPU_OWNER {
+            REMOTE += count;
+            #[cfg(dual_probe)]
+            SENT.fetch_add(count, Relaxed);
+        } else {
+            LOCAL += count;
+        }
         #[cfg(dual_probe)]
         let start = board_cycles();
         draw(LEN);
         #[cfg(dual_probe)]
-        { DRAW = DRAW.wrapping_add(board_cycles().wrapping_sub(start)); }
+        {
+            let cost = board_cycles().wrapping_sub(start);
+            if PPU_OWNER { WORK.fetch_add(cost, Relaxed); }
+            else { DRAW = DRAW.wrapping_add(cost); }
+        }
     }
     #[cfg(clip_jobs)]
     { CLIP_LEN = 0; }

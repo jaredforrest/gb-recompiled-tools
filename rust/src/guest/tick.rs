@@ -31,11 +31,15 @@ unsafe extern "C" fn s3_tick_devices(ctx: *mut GBContext, cycles: u32) {
     trace_device_tick(ctx);
     advance_devices(ctx, system_cycles, cpu_cycles);
     let old_div = tick_divider(ctx, cpu_cycles);
-    let overlap = overlap_audio(ctx, system_cycles);
+    #[cfg(ppu_worker)]
+    let parallel = parallel_devices(ctx, system_cycles, old_div);
+    #[cfg(not(ppu_worker))]
+    let parallel = false;
+    let overlap = !parallel && overlap_audio(ctx, system_cycles);
     if overlap {
         advance_tick_audio(ctx, old_div, cpu_cycles, system_cycles, previous_system_cycle_remainder);
     }
-    if system_cycles > 0 {
+    if !parallel && system_cycles > 0 {
         gb_sync(ctx);
     }
     let interrupt_pending: bool =
@@ -43,7 +47,7 @@ unsafe extern "C" fn s3_tick_devices(ctx: *mut GBContext, cycles: u32) {
     if (*ctx).frame_done != 0 || i32::from(interrupt_pending) != 0 {
         (*ctx).control.bytes.stopped = 1;
     }
-    if !overlap {
+    if !parallel && !overlap {
         advance_tick_audio(ctx, old_div, cpu_cycles, system_cycles, previous_system_cycle_remainder);
     }
     if (*ctx).ime_pending != 0 {
@@ -129,3 +133,6 @@ unsafe fn advance_tick_audio(
     }
 }
 include!("tick/benchmark.rs");
+
+#[cfg(ppu_worker)]
+include!("tick/parallel.rs");
