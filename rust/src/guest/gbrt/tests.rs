@@ -37,7 +37,7 @@ mod sync_window_tests {
                 for draw in [172, 179, 207, 289] {
                     ppu.hblank_length = 376 - draw;
                     for dot in 0..456u32 {
-                        check_dot(&mut cpu, &mut ppu, line, draw, dot);
+                        check_dot(&mut cpu, line, draw, dot);
                     }
                 }
             }
@@ -96,9 +96,11 @@ mod sync_window_tests {
         }
     }
 
-    unsafe fn check_dot(cpu: &mut GBContext, ppu: &mut GBPPU, line: u8, draw: u16, dot: u32) {
+    unsafe fn check_dot(cpu: &mut GBContext, line: u8, draw: u16, dot: u32) {
         let blank = 80 + u32::from(draw);
-        (ppu.mode, ppu.mode_cycles) = if dot < 80 {
+        // Use the same pointer as s3_window. A second exclusive borrow invalidates cpu.ppu.
+        let ppu = cpu.ppu.cast::<GBPPU>();
+        ((*ppu).mode, (*ppu).mode_cycles) = if dot < 80 {
             (PPU_MODE_OAM, dot)
         } else if dot < blank {
             (PPU_MODE_DRAW, dot - 80)
