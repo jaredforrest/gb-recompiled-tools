@@ -33,8 +33,7 @@ unsafe extern "C" fn reserved_rom(ctx: *mut GBContext, addr: u16) -> u8 {
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe extern "C" fn gbrt_read8_impl(ctx: *mut GBContext, addr: u16, trigger_oam_bug: bool) -> u8 {
     let address = i32::from(addr);
-    if reserved_vram(ctx, addr)
-    {
+    if reserved_vram(ctx, addr) {
         return *(*ctx).vram.offset((address - 0x8000) as isize);
     }
     if address < 0x8000 && s3_cpu.owner == ctx && (*ctx).dma.active == 0 && (*ctx).dma.pending == 0
@@ -105,8 +104,7 @@ unsafe extern "C" fn gbrt_write8_impl(
     value: u8,
     trigger_oam_bug: bool,
 ) {
-    if reserved_vram(ctx, addr)
-    {
+    if reserved_vram(ctx, addr) {
         if *(*ctx).vram.offset((i32::from(addr) - 0x8000) as isize) as i32 != value as i32 {
             video_changed(ctx, (addr as i32 - 0x8000) as u32);
             *(*ctx).vram.offset((i32::from(addr) - 0x8000) as isize) = value;
@@ -132,8 +130,12 @@ unsafe extern "C" fn gbrt_write8_impl(
         return;
     }
     #[cfg(video_events)]
-    if matches!(addr, 0xff42 | 0xff43 | 0xff47..=0xff4b) && reserved_io(ctx)
-        && video_events::write(ctx, addr, value) { return; }
+    if matches!(addr, 0xff42 | 0xff43 | 0xff47..=0xff4b)
+        && reserved_io(ctx)
+        && video_events::write(ctx, addr, value)
+    {
+        return;
+    }
     sync_bus!(ctx, addr, i32::from(addr));
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {
         return;
