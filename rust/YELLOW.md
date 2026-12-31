@@ -82,7 +82,7 @@ umask 077
 export REPLAY_ROWS="$PWD/compiler/tests/data/yellow-jp-v10.inc"
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
-WRAM_LIMIT=40 bash scripts/train-resident "$ROM" --auto "$REPLAY_ROWS" "$OUT"
+WRAM_LIMIT=40 nu scripts/train-resident.nu "$ROM" --auto "$REPLAY_ROWS" "$OUT"
 RASTER=1 CLIP_JOBS=1 AUDIO_WORKER=0 PLAYOUT=1 nu scripts/firmware.nu "$ROM" "$OUT/game" "$OUT/board" board
 ```
 
@@ -146,6 +146,6 @@ nu scripts/tool.nu discover "$ROM" "$sym" "$OUT/explicit.map" "$sites"
 cmp "$OUT/auto.map" "$OUT/explicit.map"
 ```
 
-The labels encode bank and address. They preserve the entry points inferred by automatic discovery. The digest comment is informational. Check it against your ROM before reuse. Pass the resulting file in place of `--auto` to `scripts/train-resident`. Keep data and local branch labels out of this input because each ROM label creates a function boundary.
+The labels encode bank and address. They preserve the entry points inferred by automatic discovery. The digest comment is informational. Check it against your ROM before reuse. Pass the resulting file in place of `--auto` to `scripts/train-resident.nu`. Keep data and local branch labels out of this input because each ROM label creates a function boundary.
 
 The Japanese v1.0 replay yielded 561 labels and 568 function groups after profile augmentation. The generated cartridge Rust and Xtensa assembly matched the automatic build byte for byte with the same WRAM profile. The map covered 20,524 of 20,532 distinct observed ROM instruction addresses. The eight remaining addresses all used opcode 08 (store SP to an absolute address). They accounted for 15,723 of 62,462,825 observed ROM instruction executions. Map membership does not measure native execution time, fallback cycles or coverage of unplayed routes.

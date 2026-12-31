@@ -43,8 +43,8 @@ for r in main alternate; do
   REPLAY_ROWS="compiler/tests/data/$r.inc" nu scripts/run.nu "$ROM" private/game "private/$r"
 done
 nu scripts/check-replay.nu "$ROM" private
-bash scripts/sim-wram "$ROM" private/game private/counters
-WRAM_SITES=1 bash scripts/sim-wram "$ROM" private/game private/sitecounts
+nu scripts/sim-wram.nu "$ROM" private/game private/counters
+WRAM_SITES=1 nu scripts/sim-wram.nu "$ROM" private/game private/sitecounts
 diff <(grep '^R ' private/main/run.log) <(grep '^R ' private/sitecounts/run.log)
 diff <(grep '^R ' private/main/run.log) <(grep '^R ' private/counters/run.log)
 ```

@@ -60,7 +60,7 @@ mkdir -p private
 nu scripts/refactor-build.nu "$PWD" "$ROM" "$SYMS" private/current
 nu scripts/check-replay.nu "$ROM" private/current
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
-bash scripts/native-check private/current/game "$ROM" private/native
+nu scripts/native-check.nu private/current/game "$ROM" private/native
 ```
 
 The build script trains on the main input sequence and creates the board application and two simulator images. Follow progress with `tail -F private/current/{main,alternate}/run.log`. The replay checker validates the ROM digest, audits the board build and checks complete simulator logs at 40 MHz against a host run with generated ROM code disabled. Each checkpoint covers guest cycles, sample count, PC, cumulative CPU, memory and framebuffer digest, and the rolling mono digest. The host shares runtime code with the compiled game. SameBoy and the public cartridges supply separate evidence.

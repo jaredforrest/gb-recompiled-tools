@@ -55,7 +55,7 @@ export IDF_COMPONENT_MANAGER=0
 nu scripts/run.nu "$ROM" private/game private/main
 REPLAY_ROWS="$PWD/compiler/tests/data/alternate.inc" \
   nu scripts/run.nu "$ROM" private/game private/alternate
-bash scripts/native-check private/game "$ROM" private/oracle
+nu scripts/native-check.nu private/game "$ROM" private/oracle
 ```
 
 The single-core 4 MiB simulator embeds the ROM. Each run.log contains T rows with CCOUNT differences and R rows with guest cycles, samples, PC and cumulative state and mono checksums. QEMU instruction counting is a reproducible proxy for work. It cannot establish ESP32-S3 timings, audio quality, power or the display refresh rate. The simulator excludes physical I/O. A native test compares randomized starting states with interpreter execution and requires a nonempty set of native paths.

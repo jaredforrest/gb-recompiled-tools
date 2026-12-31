@@ -65,7 +65,7 @@ These commands stop before flashing. Preserve two verified full flash backups an
 For the compiled probe use the same environment as the simulator, then run the following from src.
 
 ```bash
-bash scripts/sim-fetch "$ROM" private/game private/counters
+nu scripts/sim-fetch.nu "$ROM" private/game private/counters
 diff <(grep '^R ' private/main/run.log) <(grep '^R ' private/counters/run.log)
 grep '^F ' private/counters/run.log | cut -c3- | tr ' ' ',' >../compiled.csv
 ```
