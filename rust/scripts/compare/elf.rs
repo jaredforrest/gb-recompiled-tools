@@ -1,4 +1,4 @@
-use super::*;
+use super::{fs, tool, Function, Image, Result};
 fn code_sections(path: &str) -> Result<Vec<(usize, usize, usize)>> {
     let mut sections = vec![];
     let hex = |n: &str| usize::from_str_radix(n, 16);

@@ -26,7 +26,9 @@ fn tool(tool: &str, args: &[&str]) -> Result<String> {
 }
 #[path = "compare/stats.rs"]
 mod stats;
-use stats::{divergence, literal_only, stats, Stats};
+#[cfg(test)]
+use stats::Stats;
+use stats::{divergence, literal_only, stats};
 #[path = "compare/elf.rs"]
 mod elf;
 use elf::load;
@@ -98,7 +100,12 @@ fn lowering(left: &str, right: &str) -> Result<bool> {
     let b = load(right)?;
     let sa = stats(left, &a)?;
     let sb = stats(right, &b)?;
-    println!("symbol,ref_insns,ref_calls,ref_stack_words,ref_l32r,ref_frame_bytes,new_insns,new_calls,new_stack_words,new_l32r,new_frame_bytes,ref_reg_mask,new_reg_mask,first_shape_change,ref_offset,new_offset,ref_op,new_op,ref_branches,new_branches,same_flow,same_runtime_literals,body");
+    println!(
+        "symbol,ref_insns,ref_calls,ref_stack_words,ref_l32r,ref_frame_bytes,\
+        new_insns,new_calls,new_stack_words,new_l32r,new_frame_bytes,\
+        ref_reg_mask,new_reg_mask,first_shape_change,ref_offset,new_offset,\
+        ref_op,new_op,ref_branches,new_branches,same_flow,same_runtime_literals,body"
+    );
     for (name, x) in &a {
         let Some(y) = b.get(name) else { continue };
         let u = sa.get(&x.addr).ok_or("missing reference disassembly")?;

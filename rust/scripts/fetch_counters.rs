@@ -35,12 +35,15 @@ fn renderer(mut src: String) -> io::Result<String> {
 }
 fn host(mut script: String) -> io::Result<String> {
     let start = unique(&script, "emit(super::audio::check_tail(&mut out));")?;
-    script.insert_str(start, r#"
+    script.insert_str(
+        start,
+        r#"
             #[cfg(raster_worker)] {
                 let counts=super::ppu::FETCH;
                 eprintln!("FETCH {counts:?}");
                 super::ppu::FETCH=[0;6];
-            }"#);
+            }"#,
+    );
     Ok(script)
 }
 // Expand only the instrumented includes in the disposable renderer. Reading
@@ -63,7 +66,7 @@ fn main() -> io::Result<()> {
     let mut args = env::args_os().skip(1);
     let folder = args
         .next()
-        .expect("usage: fetch_counters TEMP_ROOT [--host]");
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "missing probe root"))?;
     let root = Path::new(&folder);
     let path = root.join("src/guest/ppu.rs");
     let source = instrument(&root.join("src/guest"))?;

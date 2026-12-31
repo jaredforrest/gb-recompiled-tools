@@ -66,12 +66,15 @@ fn ranges(a: &Run, b: &Run) -> Result<String, String> {
     );
     let mut start = 0;
     for (index, &(end, _)) in a.states.iter().enumerate() {
-        let stats = |run: &Run| {
+        let stats = |run: &Run| -> Result<(u64, u64), String> {
             let part = &run.ticks[start..end];
-            (part.iter().sum::<u64>(), *part.iter().max().unwrap())
+            Ok((
+                part.iter().sum(),
+                *part.iter().max().ok_or("empty checkpoint")?,
+            ))
         };
-        let (old, old_peak) = stats(a);
-        let (new, new_peak) = stats(b);
+        let (old, old_peak) = stats(a)?;
+        let (new, new_peak) = stats(b)?;
         let delta = i128::from(new) - i128::from(old);
         writeln!(
             csv,
@@ -79,7 +82,7 @@ fn ranges(a: &Run, b: &Run) -> Result<String, String> {
             index + 1,
             start + 1
         )
-        .unwrap();
+        .map_err(|err| err.to_string())?;
         start = end;
     }
     Ok(csv)

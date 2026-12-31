@@ -1,4 +1,4 @@
-use super::*;
+use super::{tool, BTreeMap, Image, Result};
 #[derive(Default)]
 pub(super) struct Stats {
     instructions: usize,

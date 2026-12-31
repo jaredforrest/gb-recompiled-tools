@@ -14,7 +14,11 @@ fn sha(data: &[u8]) -> Result<String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    child.stdin.take().unwrap().write_all(data)?;
+    child
+        .stdin
+        .take()
+        .ok_or("sha256sum stdin unavailable")?
+        .write_all(data)?;
     let result = child.wait_with_output()?;
     if !result.status.success() {
         return Err("sha256sum failed".into());
@@ -24,8 +28,8 @@ fn sha(data: &[u8]) -> Result<String> {
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
-fn word(bytes: &[u8], i: usize) -> u32 {
-    u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap())
+fn word(bytes: &[u8], i: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(*bytes.get(i..)?.first_chunk()?))
 }
 struct Image {
     bytes: Vec<u8>,
@@ -37,15 +41,15 @@ impl Image {
         let mut bytes = fs::read(elf.with_extension("bin"))?;
         let n = bytes.len();
         Self::validate_header(&bytes, elf)?;
-        let base = word(&bytes, 24);
-        let end = 32 + word(&bytes, 28) as usize;
+        let base = word(&bytes, 24).ok_or("truncated image")?;
+        let end = 32 + word(&bytes, 28).ok_or("truncated image")? as usize;
         let mut p = 24;
         let mut sum = 0xef;
         for _ in 0..bytes[1] {
             if p + 8 > n - 32 {
                 return Err("missing segment".into());
             }
-            let size = word(&bytes, p + 4) as usize;
+            let size = word(&bytes, p + 4).ok_or("truncated image")? as usize;
             p += 8;
             if p + size > n - 32 {
                 return Err("truncated segment".into());
@@ -69,7 +73,7 @@ impl Image {
             || bytes[0] != 0xe9
             || bytes[1] == 0
             || bytes[23] != 1
-            || word(bytes, 32) != 0xabcd5432
+            || word(bytes, 32) != Some(0xabcd5432)
         {
             return Err("expected an ESP-IDF image with appended digest".into());
         }
@@ -84,12 +88,12 @@ impl Image {
         if i < 216 || i + 8 > self.end {
             return None;
         }
-        let offset = word(&self.bytes, i - 8).checked_sub(self.base)? as usize + 32;
-        let len = word(&self.bytes, i - 4) as usize;
+        let offset = word(&self.bytes, i - 8)?.checked_sub(self.base)? as usize + 32;
+        let len = word(&self.bytes, i - 4)? as usize;
         if offset + len > self.end
             || !(1..=255).contains(&len)
-            || word(&self.bytes, i) == 0
-            || word(&self.bytes, i + 4) == 0
+            || word(&self.bytes, i)? == 0
+            || word(&self.bytes, i + 4)? == 0
         {
             return None;
         }
