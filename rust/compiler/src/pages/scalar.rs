@@ -1,5 +1,5 @@
 use super::{lower_with, profile_lower, Instruction, Mode, COND, PAIR, REG};
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 fn writes(i: Instruction) -> bool {
     matches!(i.op,0x02|0x12|0x22|0x32|0x34..=0x36|0x70..=0x77|0xc5|0xd5|0xe5|0xf5|0xe2|0xe0|0xea)
         || (i.op == 0xcb && i.value & 7 == 6 && i.value >> 6 != 1)

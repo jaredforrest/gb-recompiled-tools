@@ -57,7 +57,7 @@ fn check_mode(mode: Mode) {
     let dir = env::temp_dir().join(format!("gb-functions-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let code = build_mode(mode);
-    fixture::copy_guest(&root.join("src/guest"), &dir);
+    fixture::copy_guest(&root.join("src/guest"), &dir).expect("copy runtime fixture");
     // Instrument the first slow step without booting peripherals. An
     // early stop makes any speculative writes to later registers visible.
     let code = code
@@ -101,7 +101,9 @@ mod inputs;
 use inputs::mode_inputs;
 fn build_mode(mode: Mode) -> String {
     let (rom, map, visits) = mode_inputs();
-    let visits = format!("{visits}1200 00:0220\n1200 00:0221\n1200 00:0230\n1200 00:0231\n1200 00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010");
+    let visits = format!("{visits}1200 00:0220\n1200 00:0221\n1200 00:0230\n1200 00:0231\n1200 \
+        00:0200\n1200 00:0201\n1200 00:0210\n1200 00:0211\n1200 00:0110\n1200 00:0120\n1200 01:4004\n1200 \
+        01:4005\n1200 01:4006\n1200 00:0000\n1 00:0010");
     let outlined = cfg!(feature = "outline-resident") && mode == Mode::Resident;
     let (code, n, asm) = if outlined {
         // Exercise both the hot run and its event-boundary side exit

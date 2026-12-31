@@ -36,7 +36,7 @@ fn all_lowerings_typecheck() {
         fs::write(dir.join("cartridge.rs"), cartridge).unwrap();
         let guest = root.join("src/guest");
         let source = fs::read_to_string(guest.join("gbrt.rs")).unwrap();
-        fixture::copy_guest(&guest, &dir);
+        fixture::copy_guest(&guest, &dir).expect("copy runtime fixture");
         fs::write(
             dir.join("guest.rs"),
             "mod state; mod audio; mod ppu; mod gbrt;",

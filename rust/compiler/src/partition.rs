@@ -1,5 +1,6 @@
 //! Keep the host compiler's match expressions bounded even for dense scans.
-use super::{lower, BTreeMap, Instruction, Site, Write};
+use super::{lower, BTreeMap, Instruction, Site};
+use crate::text::SourceText;
 
 pub fn emit(entries: impl IntoIterator<Item = Instruction>) -> (String, usize) {
     let ops: BTreeMap<_, _> = entries
@@ -11,7 +12,9 @@ pub fn emit(entries: impl IntoIterator<Item = Instruction>) -> (String, usize) {
     (out, ops.len())
 }
 
-const DISPATCH: &str = "#[no_mangle]\npub unsafe extern \"C\" fn extra_rom(ctx:*mut GBContext,bank:u32,addr:u32)->i32 {\n";
+const DISPATCH: &str =
+    "#[no_mangle]\npub unsafe extern \"C\" fn extra_rom(ctx:*mut GBContext,bank:u32,\
+    addr:u32)->i32 {\n";
 
 fn emit_body(out: &mut String, ops: &BTreeMap<Site, (Instruction, String)>) {
     out.push_str("let mut key=bank<<16|addr;\nloop {match key {\n");
@@ -23,9 +26,11 @@ fn emit_body(out: &mut String, ops: &BTreeMap<Site, (Instruction, String)>) {
         let chain = i.target().is_none()
             && !matches!(i.op, 0xc0 | 0xc8 | 0xc9 | 0xd0 | 0xd8 | 0xd9 | 0xe9)
             && ops.contains_key(&next);
-        writeln!(out, "{}=>{{{code}", site.key()).unwrap();
+        out.emit_line(format_args!("{}=>{{{code}", site.key()));
         if chain {
-            writeln!(out,"if (*ctx).safe_ticks!=0 && (*ctx).halted==0 && !gb_stop_or_step(ctx) && (*ctx).pc=={} && gb_resolve_rom_bank(ctx,(*ctx).pc) as u32==bank {{key={};continue;}}",next.pc,next.key()).unwrap();
+            out.emit_line(format_args!("if (*ctx).safe_ticks!=0 && (*ctx).halted==0 && \
+                !gb_stop_or_step(ctx) && (*ctx).pc=={} && gb_resolve_rom_bank(ctx,(*ctx).pc) as u32==bank \
+                {{key={};continue;}}",next.pc,next.key()));
         }
         out.push_str("return 1;}\n");
     }
@@ -54,14 +59,15 @@ pub fn emit_partitioned(entries: Vec<Instruction>) -> (String, usize) {
         count += ops.len();
         if ops.len() == 256 && ops.values().all(|(i, _)| i.op == 0) {
             // One NOP per call, including the same four ticks and next PC.
-            writeln!(
-                dispatch,
+            dispatch.emit_line(format_args!(
                 "{page}=>{{(*ctx).pc=addr as u16+1;gb_tick(ctx,4);1}},"
-            )
-            .unwrap();
+            ));
         } else {
-            writeln!(dispatch, "{page}=>page_{page}(ctx,bank,addr),").unwrap();
-            writeln!(functions,"#[inline(never)] unsafe fn page_{page}(ctx:*mut GBContext,bank:u32,addr:u32)->i32 {{").unwrap();
+            dispatch.emit_line(format_args!("{page}=>page_{page}(ctx,bank,addr),"));
+            functions.emit_line(format_args!(
+                "#[inline(never)] unsafe fn page_{page}(ctx:*mut GBContext,\
+                bank:u32,addr:u32)->i32 {{"
+            ));
             emit_body(&mut functions, &ops);
         }
     }

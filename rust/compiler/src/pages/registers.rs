@@ -2,7 +2,7 @@
 //! event window. Registers commit only at the single exit. No bus helpers
 //! or side exits are permitted here. LLVM assigns physical Xtensa registers.
 use super::*;
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 const NAMES: [&str; 12] = [
     "b", "c", "d", "e", "h", "l", "", "a", "z", "n", "half", "carry",
 ];

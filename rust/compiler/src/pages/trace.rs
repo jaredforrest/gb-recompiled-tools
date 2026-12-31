@@ -1,7 +1,7 @@
 //! Interprocedural paths. Any exit writes the guest PC and charges only
 //! completed work. A failed initial guard falls through to scalar code.
 use super::*;
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 
 struct Path {
     entry: Site,

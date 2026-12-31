@@ -1,7 +1,7 @@
 //! Physical function ownership, independent of the source language used to
 //! discover it. All operands come from the ROM, including native hot loops.
 use super::*;
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 
 /// Non-composable policies keep comparisons attributable and reproducible.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

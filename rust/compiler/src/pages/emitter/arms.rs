@@ -1,7 +1,7 @@
 use super::{
     accelerator, control, keep_boundary, window, Emitter, Instruction, Layout, Mode, Pages,
 };
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 // A short chain keeps all original entry PCs and side exits. A jump
 // to a later member can bypass the function's large switch. Back edges
 // and exits to any other PC always re-enter the normal dispatch loop.

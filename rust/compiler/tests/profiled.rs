@@ -9,7 +9,7 @@ fn fused_and_scalar_paths_agree() {
     let dir = env::temp_dir().join(format!("gb-pages-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let body = generate_profile();
-    fixture::copy_guest(&root.join("src/guest"), &dir);
+    fixture::copy_guest(&root.join("src/guest"), &dir).expect("copy runtime fixture");
     let mut module = fs::read_to_string(dir.join("gbrt.rs")).unwrap();
     module.push_str("\n#[path=\"cartridge.rs\"] mod cartridge;\n");
     module.push_str(include_str!("data/profile_cases.rs"));

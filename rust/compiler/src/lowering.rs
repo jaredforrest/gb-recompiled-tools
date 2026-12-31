@@ -81,7 +81,10 @@ fn arithmetic(i: Instruction, step: &mut impl FnMut(String, u8) -> String) -> Op
                     "gb_bit(ctx,{bit},gbrt_timed_bus_read8(ctx,{hl},11));"
                 ))
             } else {
-                timed(format!("let addr={hl};let mut value=gbrt_timed_bus_read8(ctx,addr,11);{body} gbrt_timed_bus_rmw_write8(ctx,addr,value);"))
+                timed(format!(
+                    "let addr={hl};let mut value=gbrt_timed_bus_read8(ctx,addr,11);{body} \
+                    gbrt_timed_bus_rmw_write8(ctx,addr,value);"
+                ))
             }
         }
         _ => return None,

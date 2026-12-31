@@ -12,7 +12,8 @@ pub(super) fn mode_inputs() -> (Vec<u8>, String, String) {
     rom[64..66].copy_from_slice(&[0xa7, 0xc9]);
     rom[80] = 0xfb;
     let map =
-        "fn 00:0000 0000 0003\nfn 00:0010 0010 0012\nfn 01:4000 4000\nfn 02:4000 4000\nfn 01:4004 4004 4005 4006\nfn 02:4004 4004\nfn 00:0040 0040 0041\nfn 00:0050 0050\ndma ff80 48";
+        "fn 00:0000 0000 0003\nfn 00:0010 0010 0012\nfn 01:4000 4000\nfn 02:4000 4000\nfn 01:4004 4004 4005 \
+            4006\nfn 02:4004 4004\nfn 00:0040 0040 0041\nfn 00:0050 0050\ndma ff80 48";
 
     // Cross a hot/cold split in both directions and jump between two
     // physical functions with a cycle in the call graph.

@@ -1,5 +1,5 @@
 use super::*;
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 
 mod arms;
 mod jump;

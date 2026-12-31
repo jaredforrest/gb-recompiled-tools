@@ -1,5 +1,5 @@
 use super::{control, emit_run, polls_memory, Emitter, Instruction, Mode, Site, COND};
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 impl Emitter<'_> {
     pub(super) fn emit_body(
         &self,

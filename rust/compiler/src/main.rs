@@ -1,4 +1,6 @@
-const USAGE:&str="usage: gb-static compile ROM OUT.rs [ROOTS] | profile ROM COUNTS LIMIT OUT.rs [OUT.S [--train | REPORT]] | symbols ROM COUNTS | discover ROM CODE.sym|--auto MAP [COUNTS] | functions ROM MAP COUNTS OUT.rs OUT.S [MODE] | image";
+const USAGE:&str="usage: gb-static compile ROM OUT.rs [ROOTS] | profile ROM COUNTS LIMIT OUT.rs [OUT.S \
+    [--train | REPORT]] | symbols ROM COUNTS | discover ROM CODE.sym|--auto MAP [COUNTS] | functions ROM \
+    MAP COUNTS OUT.rs OUT.S [MODE] | image";
 mod stage;
 use gb_static::{emit, reachable, Site};
 use std::{env, error::Error, fs};
@@ -17,7 +19,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ["functions", rom, map, counts, path, asm, extra @ ..]
             if matches!(extra.len(), 0 | 1 | 3) =>
         {
-            functions(rom, map, counts, path, asm, extra)?
+            functions(rom, map, counts, (path, asm), extra)?
         }
         ["image"] => stage::image()?,
         ["profile", rom, counts, limit, path, extra @ ..] if extra.len() <= 2 => {
@@ -61,8 +63,7 @@ fn functions(
     rom: &str,
     map: &str,
     counts: &str,
-    path: &str,
-    asm: &str,
+    (path, asm): (&str, &str),
     extra: &[&str],
 ) -> Result<(), Box<dyn Error>> {
     let mode = extra.first().copied().unwrap_or("standard").parse()?;

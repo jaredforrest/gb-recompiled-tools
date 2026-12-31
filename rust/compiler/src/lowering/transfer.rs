@@ -28,7 +28,10 @@ pub(super) fn memory(
         0x0b | 0x1b | 0x2b | 0x3b => timed(format!("gbrt_timed_dec16(ctx,&raw mut {pair});")),
         0x34 | 0x35 => {
             let helper = if op == 0x34 { "inc8" } else { "dec8" };
-            timed(format!("let addr={hl};let old=gbrt_timed_bus_read8(ctx,addr,7);let value=gb_{helper}(ctx,old);gbrt_timed_bus_rmw_write8(ctx,addr,value);"))
+            timed(format!(
+                "let addr={hl};let old=gbrt_timed_bus_read8(ctx,addr,7);let value=gb_{helper}(ctx,\
+                old);gbrt_timed_bus_rmw_write8(ctx,addr,value);"
+            ))
         }
         0xe2 => write(&format!("0xff00|u16::from({})", REG[1]), a, 8),
         0xf2 => read(a, &format!("0xff00|u16::from({})", REG[1]), 8),

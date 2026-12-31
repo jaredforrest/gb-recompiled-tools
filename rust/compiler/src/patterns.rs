@@ -67,12 +67,17 @@ fn simple_loop(bytes: &[u8], pc: u16) -> Option<String> {
         {
             Some(format!("global_transfer(ctx,2,{});", s - 128))
         }
-        [0xf0, y, 0xc6, dy, 0x86, 0x12, 0x23, 0xf0, x, 0xc6, dx, 0x86, 0x1c, 0x12, 0x1c, 0x0a, 0x03, 0xc5, 0x47, 0xfa, lo, hi, 0xcb, 0x37, 0xe6, 15, 0xfe, special, 0x20, 4, 0x3e, alternate, 0x18, 8, 0xcb, 0x27, 0xcb, 0x27, 0x4f, 0xcb, 0x27, 0x81, 0x80, 0xc1, 0x12, 0x23, 0x1c, 0x7e, 0xcb, 0x4f, 0x28, 3, 0xf0, flags, 0xb6, 0x23, 0x12, 0x1c, 0xcb, 0x47, 0x28, 0xc2, ..]
+        [0xf0, y, 0xc6, dy, 0x86, 0x12, 0x23, 0xf0, x, 0xc6, dx, 0x86, 0x1c, 0x12, 0x1c, 0x0a, 0x03,
+            0xc5, 0x47, 0xfa, lo, hi, 0xcb, 0x37, 0xe6, 15, 0xfe, special, 0x20, 4, 0x3e, alternate,
+            0x18, 8, 0xcb, 0x27, 0xcb, 0x27, 0x4f, 0xcb, 0x27, 0x81,
+            0x80, 0xc1, 0x12, 0x23, 0x1c, 0x7e, 0xcb, 0x4f, 0x28, 3, 0xf0,
+            flags, 0xb6, 0x23, 0x12, 0x1c, 0xcb, 0x47, 0x28, 0xc2, ..]
             if [y, x, flags].into_iter().all(|s| (128..255).contains(s))
                 && (0xc0..0xe0).contains(hi) =>
         {
             let selector = u16::from_le_bytes([*lo, *hi]) - 0xc000;
-            Some(format!("if records(ctx,[{},{},{}],[{dy},{dx}],{selector},{special},{alternate}){{(*ctx).pc={};return 1;}}",y-128,x-128,flags-128,pc+62))
+            Some(format!("if records(ctx,[{},{},{}],[{dy},{dx}],{selector},{special},\
+                {alternate}){{(*ctx).pc={};return 1;}}",y-128,x-128,flags-128,pc+62))
         }
         [0xd1, 0x73, ..] => rows(bytes, pc),
         _ => None,
@@ -120,8 +125,7 @@ fn bank_switch(bytes: &[u8], pc: u16) -> Option<String> {
     if pc >= 0x4000 {
         return None;
     }
-    let a = super::REG[7];
-    let b = super::REG[0];
+    let (a, b) = (super::REG[7], super::REG[0]);
     let bc = super::PAIR[0];
     let hl = super::PAIR[2];
     let (slot, cost, prefix, suffix, push) = match bytes {
@@ -173,5 +177,7 @@ fn bank_switch(bytes: &[u8], pc: u16) -> Option<String> {
     } else {
         ("0xc000..=0xdffc", String::new())
     };
-    Some(format!("if (*ctx).wram_bank==1&&({range}).contains(&(*ctx).sp)&&reserve(ctx,{cost}){{{save}{prefix}{mem}={a};(*ctx).rom_bank_low={a}&127;(*ctx).rom_bank=u16::from((*ctx).rom_bank_low.max(1)&63);{suffix}return 1;}}"))
+    Some(format!("if (*ctx).wram_bank==1&&({range}).contains(&(*ctx).sp)&&reserve(ctx,\
+        {cost}){{{save}{prefix}{mem}={a};(*ctx).rom_bank_low={a}&127;\
+        (*ctx).rom_bank=u16::from((*ctx).rom_bank_low.max(1)&63);{suffix}return 1;}}"))
 }

@@ -1,5 +1,5 @@
 use super::{profile_lower, Aliases, BTreeMap, BTreeSet, Graph, Layout, Pages, Site, Targets};
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 pub(super) fn partition(graph: &Graph, layout: Option<&Layout>) -> (Pages, usize, Targets) {
     let mut pages: BTreeMap<u32, Vec<_>> = BTreeMap::new();
     let mut count = 0;

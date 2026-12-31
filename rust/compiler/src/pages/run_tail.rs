@@ -1,5 +1,5 @@
 use super::{Instruction, COND};
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 pub(super) fn emit_tail(
     out: &mut String,
     branch: Instruction,

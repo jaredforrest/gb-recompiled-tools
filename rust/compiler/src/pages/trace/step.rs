@@ -1,5 +1,5 @@
 use super::{plain, Graph, Instruction, Path, Site, COND, PAIR, REG};
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 impl Path {
     pub(super) fn step(
         &mut self,

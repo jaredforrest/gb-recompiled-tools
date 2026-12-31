@@ -31,6 +31,7 @@ fn bank_guards() {
                     rom_size,
                 };
                 for pc in [0, 0x3fff, 0x4000, 0x7fff, 0x8000, 0xffff] {
+                    // SAFETY: Both mappers only read the initialized bank fields of this live stack context.
                     unsafe { assert_eq!(mapped_bank(&c, pc), gb_resolve_rom_bank(&c, pc)) }
                 }
             }

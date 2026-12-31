@@ -1,7 +1,7 @@
 use super::fusion::memory_prefix;
 use super::run_tail::emit_tail;
 use super::{plain, registers, scalar, Instruction, Layout, Mode};
-use crate::pages::text::SourceText;
+use crate::text::SourceText;
 #[derive(Default)]
 struct Batch {
     delta: i32,

@@ -1,7 +1,6 @@
 //! Bank-aware Game Boy ROM decoder and Rust code emitter.
 //! An entry is a resolved physical bank plus the CPU-visible address.
 use std::collections::{BTreeMap, VecDeque};
-use std::fmt::Write;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Site {
@@ -167,6 +166,7 @@ fn lower(i: Instruction) -> Option<String> {
 mod lowering;
 use lowering::lower_with;
 mod partition;
+mod text;
 pub use partition::{emit, emit_partitioned};
 
 pub mod pages;
