@@ -1,6 +1,6 @@
 //! Recover function ownership from an unordered set of banked code symbols.
 //! A symbol is a hard boundary. Never guess which bank a fixed-ROM jump selects.
-use super::*;
+use super::{functions, profile_lower, select, BTreeMap, BTreeSet, Site, VecDeque};
 use crate::text::SourceText;
 pub fn discover(rom: &[u8], symbols: &str) -> Result<String, String> {
     trained(rom, symbols, None)

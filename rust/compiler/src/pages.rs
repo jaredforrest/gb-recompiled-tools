@@ -1,6 +1,8 @@
 //! Profile counts guide allocation only. Every operation and loop proof is
 //! derived from the cartridge, never from register values in a trace.
-use super::*;
+use super::{
+    lower, lower_with, patterns, xtensa, BTreeMap, Instruction, Site, VecDeque, COND, PAIR, REG,
+};
 pub mod discover;
 pub mod functions;
 mod leaf;

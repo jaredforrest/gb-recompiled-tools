@@ -1,4 +1,8 @@
 use super::*;
+use crate::{
+    pages::{functions, plain},
+    Site,
+};
 use std::fmt::Write;
 use std::{env, fs, path::Path, process::Command};
 
@@ -67,8 +71,12 @@ fn promoted_matches_scalar() {
     fs::create_dir(&dir).unwrap();
     crate::fixture::copy_guest(&root.join("src/guest"), &dir).expect("copy runtime fixture");
     let (mut code, _, _) = functions::generate(&vec![0; 32768], "fn 00:0000 0000", "").unwrap();
-    writeln!(code,"unsafe fn run(ctx:*mut GBContext,fast:bool,id:usize){{match id{{{cases}_=>panic!()}}}} \
-        const CASES:usize={count};").unwrap();
+    writeln!(
+        code,
+        "unsafe fn run(ctx:*mut GBContext,fast:bool,id:usize){{match id{{{cases}_=>panic!()}}}} \
+        const CASES:usize={count};"
+    )
+    .unwrap();
     code.push_str(
             r#"
 unsafe fn sample(id:usize,x:u8,b:u8,carry:u8,fast:bool)->[u16;10]{

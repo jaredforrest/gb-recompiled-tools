@@ -1,6 +1,6 @@
 //! Physical function ownership, independent of the source language used to
 //! discover it. All operands come from the ROM, including native hot loops.
-use super::*;
+use super::{profile_lower, xtensa, BTreeMap, BTreeSet, Graph, Instruction, Policy, Site};
 use crate::text::SourceText;
 
 /// Non-composable policies keep comparisons attributable and reproducible.

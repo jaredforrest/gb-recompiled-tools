@@ -1,4 +1,4 @@
-use super::*;
+use super::{Instruction, COND, PAIR, REG};
 mod transfer;
 /// Only register-only operations use the supplied scheduling callback.
 /// Bus accesses, control transfers and OAM-sensitive operations retain

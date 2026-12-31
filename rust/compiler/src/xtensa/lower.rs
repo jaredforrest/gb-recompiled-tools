@@ -1,4 +1,4 @@
-use super::*;
+use super::{alu, cb, get, imm, put, Guard, Instruction, Node};
 mod ram;
 pub(super) fn lower(i: Instruction) -> Option<Node> {
     branch(i)

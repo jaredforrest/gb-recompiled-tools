@@ -1,6 +1,6 @@
 //! Windowed Xtensa ABI. a2 holds the context, a3 the event budget, a4..a7
 //! A/BC/DE/HL and a8..a11 inverted Z, N, H and C. No calls or literal pools.
-use super::*;
+use super::{BTreeMap, Instruction, Site, VecDeque};
 use std::collections::BTreeSet;
 type Lines = Vec<String>;
 macro_rules! emit { ($v:expr,$($s:literal),+ $(,)?)=>{{ $($v.push(format!($s));)+ }} }
