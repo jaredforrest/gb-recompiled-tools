@@ -1,9 +1,12 @@
 //! Prepare a private copy of a trained cartridge and build a board image.
 //! This command has no device access.
-use super::*;
-use anyhow::Context;
+use anyhow::{ensure, Context, Result};
 use sha2::{Digest, Sha256};
 use std::process::Command;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 #[derive(clap::ValueEnum, Clone, Copy)]
 enum Variant {
@@ -110,7 +113,10 @@ pub fn run(o: Options) -> Result<()> {
     for (key, active) in [
         ("BLANK_BUS", matches!(o.variant, Blank)),
         ("IDLE_IRQ", !matches!(o.variant, Stream | Blank)),
-        ("AV_COMMANDS", matches!(o.variant, Commands | Combined | Guarded)),
+        (
+            "AV_COMMANDS",
+            matches!(o.variant, Commands | Combined | Guarded),
+        ),
         ("EVENT_SPAN", matches!(o.variant, Span | Combined | Guarded)),
         ("LOCAL_LEVEL", matches!(o.variant, Guarded)),
     ] {

@@ -13,6 +13,10 @@ fn idle_irq_matches_ordered_interrupt_and_poll() {
     rom[0x300..0x306].copy_from_slice(&[0x76, 0xf0, 0x8a, 0xa7, 0x20, 0xfa]);
     for dot in [1, 16, 57] {
         let mut run = |fast| unsafe {
+            #[cfg(event_span)]
+            if fast && dot == 1 {
+                check_span_rounding();
+            }
             let mut c: GBContext = core::mem::zeroed();
             let mut p: GBPPU = core::mem::zeroed();
             let mut io = [0; 129];
@@ -28,22 +32,10 @@ fn idle_irq_matches_ordered_interrupt_and_poll() {
             c.hram = hram.as_mut_ptr();
             c.io = io.as_mut_ptr();
             c.ppu = (&raw mut p).cast();
-            c.callbacks.on_audio_sample = Some(ink_sample);
-            c.sp = 0xd000;
-            c.pc = 0x301;
-            c.ime = 1;
-            c.halted = 1;
-            c.af.word = 0x3920;
-            c.f_h = 1;
-            c.run_cycle_budget = 144;
+            setup_idle(&mut c, &mut p, dot);
             io[15] = 0xe4;
             io[128] = 4;
             io[0x40] = 0x91;
-            p.lcdc = 0x91;
-            p.hblank_length = 204;
-            p.mode = PPU_MODE_HBLANK;
-            p.visible_mode = 0;
-            p.mode_cycles = dot;
             if fast {
                 assert!(!service_idle(&raw mut c, 0, 140));
                 assert!(service_idle(&raw mut c, 0, 144));
@@ -51,9 +43,21 @@ fn idle_irq_matches_ordered_interrupt_and_poll() {
                 ordered(&raw mut c);
             }
             assert_eq!(c.cycles, 144);
-            ((c.pc, c.sp, c.ime, c.halted, c.af.word, c.f_z, c.f_n, c.f_h, c.f_c),
-             (c.total_cycles, c.frame_cycles, c.div_counter, c.last_sync_cycles, p.mode_cycles),
-             io, ram, hram)
+            (
+                (
+                    c.pc, c.sp, c.ime, c.halted, c.af.word, c.f_z, c.f_n, c.f_h, c.f_c,
+                ),
+                (
+                    c.total_cycles,
+                    c.frame_cycles,
+                    c.div_counter,
+                    c.last_sync_cycles,
+                    p.mode_cycles,
+                ),
+                io,
+                ram,
+                hram,
+            )
         };
         assert_eq!(run(true), run(false));
     }
@@ -71,35 +75,48 @@ unsafe fn ordered(c: *mut GBContext) {
 }
 
 #[cfg(event_span)]
-#[test]
-fn span_matches_two_machine_cycle_rounded_steps() {
-    let _guard = super::super::ppu::tile_tests::VIDEO.lock().unwrap();
-    unsafe {
-        let mut c: GBContext = core::mem::zeroed();
-        let mut io = [0u8; 129];
-        c.io = io.as_mut_ptr();
-        c.cycles = 12;
-        c.last_sync_cycles = 12;
-        io[IRQ_ENABLE] = 2;
-        let mut p: GBPPU = core::mem::zeroed();
-        p.mode = PPU_MODE_HBLANK;
-        p.hblank_length = 204;
-        p.lcdc = 0x91;
-        p.stat = 8;
-        for scx in 0..8 {
-            p.scx = scx;
-            for dot in 0..64 {
-                p.mode_cycles = dot;
-                let end = next_halt_deadline(&raw mut c, &p, 140, 0, 0).unwrap();
-                assert_eq!(next_halt_deadline(&raw mut c, &p, 140, 0, end+12), None);
-                p.mode_cycles += 140;
-                assert_eq!(Some(end-140), halt_to_hblank(&raw mut c, &p));
-            }
+// Called with the video test lock held and no active emulation.
+unsafe fn check_span_rounding() {
+    let mut c: GBContext = core::mem::zeroed();
+    let mut io = [0u8; 129];
+    c.io = io.as_mut_ptr();
+    c.cycles = 12;
+    c.last_sync_cycles = 12;
+    io[IRQ_ENABLE] = 2;
+    let mut p: GBPPU = core::mem::zeroed();
+    p.mode = PPU_MODE_HBLANK;
+    p.hblank_length = 204;
+    p.lcdc = 0x91;
+    p.stat = 8;
+    for scx in 0..8 {
+        p.scx = scx;
+        for dot in 0..64 {
+            p.mode_cycles = dot;
+            let end = next_halt_deadline(&raw mut c, &p, 140, 0, 0).unwrap();
+            assert_eq!(next_halt_deadline(&raw mut c, &p, 140, 0, end + 12), None);
+            p.mode_cycles += 140;
+            assert_eq!(Some(end - 140), halt_to_hblank(&raw mut c, &p));
         }
-        p.scanline = 143;
-        assert_eq!(next_halt_deadline(&raw mut c, &p, 140, 0, 0), None);
-        p.scanline = 1;
-        p.stat |= 0x40;
-        assert_eq!(next_halt_deadline(&raw mut c, &p, 140, 0, 0), None);
     }
+    p.scanline = 143;
+    assert_eq!(next_halt_deadline(&raw mut c, &p, 140, 0, 0), None);
+    p.scanline = 1;
+    p.stat |= 0x40;
+    assert_eq!(next_halt_deadline(&raw mut c, &p, 140, 0, 0), None);
+}
+
+fn setup_idle(c: &mut GBContext, p: &mut GBPPU, dot: u32) {
+    c.callbacks.on_audio_sample = Some(ink_sample);
+    c.sp = 0xd000;
+    c.pc = 0x301;
+    c.ime = 1;
+    c.halted = 1;
+    c.af.word = 0x3920;
+    c.f_h = 1;
+    c.run_cycle_budget = 144;
+    p.lcdc = 0x91;
+    p.hblank_length = 204;
+    p.mode = PPU_MODE_HBLANK;
+    p.visible_mode = 0;
+    p.mode_cycles = dot;
 }

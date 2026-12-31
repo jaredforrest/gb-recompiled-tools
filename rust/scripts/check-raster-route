@@ -2,9 +2,18 @@
 # Compare every framebuffer byte, script checkpoints and dirty masks.
 # Keep intermediate binary frames in a private temporary directory.
 set -euo pipefail
-if [[ ${AV_COMMANDS:-0} == 1 && ${AUDIO_STREAM:-0} != 1 ]]; then echo "AV_COMMANDS requires AUDIO_STREAM=1" >&2; exit 2; fi
-if [[ ${EVENT_SPAN:-0} == 1 && ${IDLE_IRQ:-0} != 1 ]]; then echo "EVENT_SPAN requires IDLE_IRQ=1" >&2; exit 2; fi
-if [[ ${LOCAL_LEVEL:-0} == 1 && ${AV_COMMANDS:-0} != 1 ]]; then echo "LOCAL_LEVEL requires AV_COMMANDS=1" >&2; exit 2; fi
+if [[ ${AV_COMMANDS:-0} == 1 && ${AUDIO_STREAM:-0} != 1 ]]; then
+    echo "AV_COMMANDS requires AUDIO_STREAM=1" >&2
+    exit 2
+fi
+if [[ ${EVENT_SPAN:-0} == 1 && ${IDLE_IRQ:-0} != 1 ]]; then
+    echo "EVENT_SPAN requires IDLE_IRQ=1" >&2
+    exit 2
+fi
+if [[ ${LOCAL_LEVEL:-0} == 1 && ${AV_COMMANDS:-0} != 1 ]]; then
+    echo "LOCAL_LEVEL requires AV_COMMANDS=1" >&2
+    exit 2
+fi
 umask 077
 [[ $# == 3 ]] || { echo 'usage: check-raster-route BASELINE_SRC ROM ROUTE' >&2;exit 2; }
 tmp=$(mktemp -d)

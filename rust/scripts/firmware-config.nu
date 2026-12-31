@@ -19,7 +19,10 @@ export def --env common [board: bool] {
     if (enabled LOCAL_LEVEL) { require (enabled AV_COMMANDS) "LOCAL_LEVEL requires AV_COMMANDS" }
     if (enabled RASTER) {
         flag raster
-        for key in [CLIP_JOBS PARALLEL_ROWS LINE_EVENTS ROW_STREAM LOCAL_LEVEL AV_COMMANDS EVENT_SPAN IDLE_IRQ BLANK_BUS LATCHED_STAT STREAM_CLOCK] {
+        for key in [
+            CLIP_JOBS PARALLEL_ROWS LINE_EVENTS ROW_STREAM LOCAL_LEVEL AV_COMMANDS
+            EVENT_SPAN IDLE_IRQ BLANK_BUS LATCHED_STAT STREAM_CLOCK
+        ] {
             if (enabled $key) { flag $key }
         }
         if (enabled FUSED_LINES) {
