@@ -42,7 +42,7 @@ bash scripts/firmware "$ROM" private/game private/board board
 for r in main alternate; do
   REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
 done
-bash scripts/check-replay "$ROM" private
+nu scripts/check-replay.nu "$ROM" private
 bash scripts/sim-wram "$ROM" private/game private/counters
 WRAM_SITES=1 bash scripts/sim-wram "$ROM" private/game private/sitecounts
 diff <(grep '^R ' private/main/run.log) <(grep '^R ' private/sitecounts/run.log)

@@ -33,7 +33,7 @@ bash scripts/firmware "$ROM" private/game private/board board
 for r in main alternate; do
   REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
 done
-bash scripts/check-replay "$ROM" private
+nu scripts/check-replay.nu "$ROM" private
 bash scripts/sim-wram "$ROM" private/game private/counters
 for dir in probe counters; do
   diff <(grep '^R ' private/main/run.log) <(grep '^R ' "private/$dir/run.log")

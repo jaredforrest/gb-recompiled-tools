@@ -49,7 +49,7 @@ bash scripts/firmware "$ROM" private/game private/board board
 for r in main alternate; do
   REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
 done
-bash scripts/check-replay "$ROM" private
+nu scripts/check-replay.nu "$ROM" private
 ```
 
 These commands stop before flashing. Use a verified full backup and restore process for temporary physical runs. Retain the same radio, audio, panel and input settings. Capture through COMPLETE, including the raster counters. Use the previous control's generated sources only to compare outputs. The new build requires no previous generated source as input.

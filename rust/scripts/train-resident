@@ -11,7 +11,7 @@ dir=$(realpath "$4")
 export FUNCTION_MODE=resident OUTLINE_RESIDENT=jump WRAM_FUSION=1
 unset WRAM_PROFILE WRAM_SITES RASTER CLIP_JOBS AUDIO_WORKER PLAYOUT
 nu "$root/scripts/standalone.nu" "$rom" "$2" "$dir/all" "$REPLAY_ROWS"
-bash "$root/scripts/scalar-replay" "$rom" "$REPLAY_ROWS" >"$dir/reference"
+nu "$root/scripts/scalar-replay.nu" "$rom" "$REPLAY_ROWS" >"$dir/reference"
 grep '^R ' "$dir/reference" >"$dir/expected"
 check_run() {
     grep -q '^COMPLETE' "$1/run.log"

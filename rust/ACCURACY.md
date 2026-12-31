@@ -55,7 +55,7 @@ Use the environment and private inputs described in README.md and REFACTOR.md. T
 mkdir -p private
 bash scripts/refactor-build "$PWD" "$ROM" "$SYMS" private/corrected
 for route in main alternate; do
-  bash scripts/scalar-replay "$ROM" "compiler/tests/data/$route.inc" >"private/$route.scalar"
+  nu scripts/scalar-replay.nu "$ROM" "compiler/tests/data/$route.inc" >"private/$route.scalar"
   grep -qx COMPLETE <(tr -d '\r' <"private/corrected/$route/run.log")
   diff -u <(grep '^R ' "private/$route.scalar") \
           <(grep '^R ' "private/corrected/$route/run.log" | tr -d '\r')

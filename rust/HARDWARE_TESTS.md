@@ -58,7 +58,7 @@ Use the pinned ESP-IDF, Rust and QEMU configuration in [README.md](README.md). S
 ```bash
 mkdir -p private
 bash scripts/refactor-build "$PWD" "$ROM" "$SYMS" private/current
-bash scripts/check-replay "$ROM" private/current
+nu scripts/check-replay.nu "$ROM" private/current
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 bash scripts/native-check private/current/game "$ROM" private/native
 ```

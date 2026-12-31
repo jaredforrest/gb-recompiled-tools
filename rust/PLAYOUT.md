@@ -20,7 +20,7 @@ bash scripts/firmware "$ROM" private/game private/board board
 for r in main alternate; do
   REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
 done
-bash scripts/check-replay "$ROM" private
+nu scripts/check-replay.nu "$ROM" private
 ```
 
 Set WRAM_PROFILE to the matching private site counts, INK_DRIVERS to the InkBoy driver checkout and ESP_RUST to the Xtensa Rust bin directory. The firmware script applies the panel priority adjustment in the build directory. Keep the driver's panel scan cadence, speaker output and radio configuration unchanged. Only install with permission, two identical verified flash images and a live full-chip comparison. Restore and verify the complete image and check the home menu after temporary tests.

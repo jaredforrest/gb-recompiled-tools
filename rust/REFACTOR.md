@@ -22,14 +22,14 @@ rustc --edition 2021 --test scripts/image-diff.rs -o private/image-tests
 private/image-tests
 bash scripts/refactor-build "$OLD" "$ROM" "$SYMS" private/before
 bash scripts/refactor-build "$PWD" "$ROM" "$SYMS" private/after
-bash scripts/check-refactor private/before private/after private/comparison
+nu scripts/check-refactor.nu private/before private/after private/comparison
 ```
 
 Each side regenerates its own cartridge crate from the ROM and symbols. Both use the same controller rows. The comparison profile sets the Xtensa nightly option `-Zlocation-detail=file,column` on both builds. This retains file names and columns but omits line numbers in Rust caller locations. Moving declarations can otherwise change panic metadata, image checksums and boot-time log output. The standard build command is unchanged and retains full diagnostics. No executable bytes or counters are patched or removed from the comparison.
 
 The check requires identical ROM digests, host training results, instruction maps, native assembly, bootloader, partitions, application binaries, ELFs and simulator flash images. It also compares every compiled function and native loop, checks the simulator checkpoints and requires every T counter to match. Image checksums are verified independently. The diagnostic tool can identify likely source-line records, but the strict check still compares the full binary. A difference stops the check. A function-level match by itself cannot rule out changes to a helper or literal pool.
 
-For the normal build, use `bash scripts/compare-code OLD.elf NEW.elf` and compile `scripts/image-diff.rs` with host rustc to inspect the remaining data differences. Run the resulting tool with two ELF paths and keep each corresponding .bin alongside its ELF. Different input hashes or toolchain versions can invalidate comparisons. Keep the SDK patch, IDF configuration, compiler version, drivers, symbols and route fixed.
+For the normal build, use `nu scripts/compare-code.nu OLD.elf NEW.elf` and compile `scripts/image-diff.rs` with host rustc to inspect the remaining data differences. Run the resulting tool with two ELF paths and keep each corresponding .bin alongside its ELF. Different input hashes or toolchain versions can invalidate comparisons. Keep the SDK patch, IDF configuration, compiler version, drivers, symbols and route fixed.
 
 ## Scope of the guarantee
 

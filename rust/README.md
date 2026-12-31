@@ -69,7 +69,7 @@ export INK_DRIVERS=/absolute/path/hardware-dependencies
 manifest="$PWD/firmware/board/drivers.sha256"
 (cd "$INK_DRIVERS" && sha256sum --check --quiet "$manifest")
 bash scripts/firmware "$ROM" private/game private/board board
-bash scripts/audit private/board
+nu scripts/audit.nu private/board
 ```
 
 The board build reserves 3 MiB for the app and maps the ROM from a dedicated gbrom partition at 0x310000 after SHA-256 verification. The layout conflicts with the original filesystem. Do not install over existing firmware or storage. A separate verified full backup and permission are needed before changing a device. The benchmark checks both clocks against the timer, uses a separate panel task, transfers packed rows through three buffers and sends mono samples to the InkBoy I²S driver. The scripted route is followed by a 12-second button test with BOOT as A, PWR as B and both as Start. This is a benchmark build without a persistent launcher. The new integration has only been cross-compiled.
@@ -77,7 +77,7 @@ The board build reserves 3 MiB for the app and maps the ROM from a dedicated gbr
 ## Comparison
 
 ```bash
-bash scripts/compare-builds "$OLD_ELF" private/board/out/inkgb_rust.elf \
+nu scripts/compare-builds.nu "$OLD_ELF" private/board/out/inkgb_rust.elf \
   "$OLD_MAIN" private/main/run.log "$OLD_ALT" private/alternate/run.log private/report
 ```
 

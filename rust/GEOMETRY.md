@@ -55,7 +55,7 @@ bash scripts/firmware "$ROM" private/game private/board board
 for r in main alternate; do
   REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
 done
-bash scripts/check-replay "$ROM" private
+nu scripts/check-replay.nu "$ROM" private
 ```
 
 These commands stop before flashing. Preserve two verified full flash backups and verify device identity, capacity and unchanged contents before a temporary installation. Restore the complete original image and verify it after collecting the trace. The archive contains no ROM, generated guest source, firmware or backups.

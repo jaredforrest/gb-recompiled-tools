@@ -44,7 +44,7 @@ bash scripts/firmware "$ROM" private/game private/board board
 for r in main alternate;do
   REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
 done
-bash scripts/check-replay "$ROM" private
+nu scripts/check-replay.nu "$ROM" private
 ```
 
 The replay compares CPU state, memory, framebuffer and audio digests at 99 main and 18 alternate checkpoints. Tests cover every scroll offset at all four byte alignments, taken and untaken jumps and short timing windows. CPU and hardware test logs matched the baseline. Nine other-model boot checks fall outside the DMG target. Blargg OAM timing_effect remains inconclusive on both SameBoy and this runtime. These checks cannot prove perfect hardware accuracy.

@@ -10,7 +10,7 @@ Use the toolchain, drivers, private inputs and storage precautions in README.md.
 FAST_PACK=0 INTERNAL_HISTORY=0 bash scripts/firmware "$ROM" private/game private/control board
 FAST_PACK=1 INTERNAL_HISTORY=0 bash scripts/firmware "$ROM" private/game private/pack board
 FAST_PACK=0 INTERNAL_HISTORY=1 bash scripts/firmware "$ROM" private/game private/history board
-bash scripts/audit private/control private/pack private/history
+nu scripts/audit.nu private/control private/pack private/history
 cargo test --locked --manifest-path ../Cargo.toml trace_tests
 ```
 
@@ -31,7 +31,7 @@ Use the main and alternate logs from scripts/refactor-build. Run from this revis
 ```bash
 set -eu
 for route in main alternate; do
-  FRAME_TRACE=1 bash scripts/scalar-replay "$ROM" "compiler/tests/data/$route.inc" > "private/$route.probe"
+  FRAME_TRACE=1 nu scripts/scalar-replay.nu "$ROM" "compiler/tests/data/$route.inc" > "private/$route.probe"
   cargo run --quiet --locked --manifest-path ../Cargo.toml -- frames "private/build/$route/run.log" --probe "private/$route.probe" > "private/$route.csv"
 done
 ```
@@ -49,7 +49,7 @@ export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,col
 nu scripts/standalone.nu "$ROM" "$SYMS" private/game
 FAST_PACK=1 SHARE_ROWS=1 HOT_IRAM=1 CART_PSRAM=1 INTERNAL_HISTORY=1 \
   bash scripts/firmware "$ROM" private/game private/combined board
-bash scripts/audit private/combined
+nu scripts/audit.nu private/combined
 xtensa-esp32s3-elf-nm -SnC private/combined/out/inkgb_rust.elf >private/symbols
 ```
 
@@ -93,9 +93,9 @@ for mode in standard compact; do
   for route in main alternate; do
     REPLAY_ROWS="compiler/tests/data/$route.inc" bash scripts/run "$ROM" "$game" "private/$mode/$route"
   done
-  bash scripts/check-replay "$ROM" "private/$mode"
+  nu scripts/check-replay.nu "$ROM" "private/$mode"
 done
-FRAME_TRACE=1 bash scripts/scalar-replay "$ROM" compiler/tests/data/main.inc >private/main.probe
+FRAME_TRACE=1 nu scripts/scalar-replay.nu "$ROM" compiler/tests/data/main.inc >private/main.probe
 cargo run --quiet --locked --manifest-path ../Cargo.toml -- deadlines private/standard.log private/compact.log \
   --probe private/main.probe --require-all >private/paired.csv
 ```

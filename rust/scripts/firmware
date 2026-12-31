@@ -128,5 +128,5 @@ if [[ $platform == sim ]];then
  grep -x '#define CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ 40' out/config/sdkconfig.h
  nu "$root/scripts/tool.nu" image
 else
- bash "$root/scripts/audit" .
+ nu "$root/scripts/audit.nu" .
 fi
