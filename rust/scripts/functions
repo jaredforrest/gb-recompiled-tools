@@ -13,7 +13,7 @@ if [[ -n ${WRAM_PROFILE:-} ]]; then
   if [[ -f $WRAM_PROFILE.sha256 ]]; then
     tmp=$(mktemp -d)
     trap 'rm -rf -- "$tmp"' EXIT
-    bash "$root/scripts/tool" functions "$1" "$2/functions.txt" "$2/sites.txt" "$tmp/all.rs" "$tmp/all.S" resident
+    nu "$root/scripts/tool.nu" functions "$1" "$2/functions.txt" "$2/sites.txt" "$tmp/all.rs" "$tmp/all.S" resident
     for file in "$1" "$tmp/all.rs" "$WRAM_PROFILE"; do
       sha256sum <"$file" | cut -c1-64
     done >"$tmp/check"
@@ -24,7 +24,7 @@ fi
 mkdir -- "$3"
 cp -r "$root"/{src,Cargo.toml,Cargo.lock} "$3/"
 mkdir "$3/xtensa"
-bash "$root/scripts/tool" functions "$1" "$2/functions.txt" "$2/sites.txt" "$3/src/guest/cartridge.rs" "$3/xtensa/cart_funcs_native.S" "${FUNCTION_MODE:-standard}" "${args[@]}"
+nu "$root/scripts/tool.nu" functions "$1" "$2/functions.txt" "$2/sites.txt" "$3/src/guest/cartridge.rs" "$3/xtensa/cart_funcs_native.S" "${FUNCTION_MODE:-standard}" "${args[@]}"
 printf '\n#[path="cartridge.rs"] mod cartridge;\n' >>"$3/src/guest/gbrt.rs"
 test "$digest" = "$(sha256sum -- "$1"|cut -c1-64)"
 echo "$digest" >"$3/rom.sha256"

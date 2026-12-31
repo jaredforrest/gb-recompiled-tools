@@ -113,7 +113,7 @@ else
  printf 'gbrom,data,0x40,0x310000,0x%x,\n' "$len" >>partitions.csv
  echo "$digest" | sed 's/../0x&,/g;s/^/const EXPECTED:[u8;32]=[/;s/$/];/' >>"$src/route.rs"
 fi
-(export PATH="${ESP_RUST:?set ESP_RUST to the Espressif Rust bin directory}:$PATH" RUSTC="$ESP_RUST/rustc"; unset CARGO_TARGET_DIR; bash "$root/scripts/xtensa" cart)
+(export PATH="${ESP_RUST:?set ESP_RUST to the Espressif Rust bin directory}:$PATH" RUSTC="$ESP_RUST/rustc"; unset CARGO_TARGET_DIR; nu "$root/scripts/xtensa.nu" cart)
 cp cart/target/xtensa-esp32s3-none-elf/release/libinkboy.a .
 for f in "$cart"/xtensa/cart_funcs_*.S;do
  [[ -s "$f" ]] || continue
@@ -126,7 +126,7 @@ cmake -G Ninja -B out -DPYTHON="$(command -v python3)" -DPYTHON_DEPS_CHECKED=1
 cmake --build out -j12
 if [[ $platform == sim ]];then
  grep -x '#define CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ 40' out/config/sdkconfig.h
- bash "$root/scripts/tool" image
+ nu "$root/scripts/tool.nu" image
 else
  bash "$root/scripts/audit" .
 fi

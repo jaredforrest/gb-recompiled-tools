@@ -18,7 +18,7 @@ for pass in first second;do
  cp -r "$root"/compiler/{Cargo.toml,Cargo.lock,src} compiler/
  mkdir -p compiler/tests/data
  cp "$root/compiler/tests/data/main.inc" compiler/tests/data/
- cp "$root"/scripts/{tool,standalone,functions,profile} scripts/
+ cp "$root"/scripts/{tool.nu,standalone,functions,profile} scripts/
  bash scripts/standalone cart.gb code.sym result
  )
 done

@@ -140,9 +140,9 @@ bash scripts/profile "$ROM" "$rows" "$OUT/profile"
 sites="$OUT/profile/sites.txt"
 sym="$OUT/entries.sym"
 echo "; ROM SHA256 $(cat "$OUT/profile/rom.sha256")" >"$sym"
-bash scripts/tool symbols "$ROM" "$sites" >>"$sym"
-bash scripts/tool discover "$ROM" --auto "$OUT/auto.map" "$sites"
-bash scripts/tool discover "$ROM" "$sym" "$OUT/explicit.map" "$sites"
+nu scripts/tool.nu symbols "$ROM" "$sites" >>"$sym"
+nu scripts/tool.nu discover "$ROM" --auto "$OUT/auto.map" "$sites"
+nu scripts/tool.nu discover "$ROM" "$sym" "$OUT/explicit.map" "$sites"
 cmp "$OUT/auto.map" "$OUT/explicit.map"
 ```
 

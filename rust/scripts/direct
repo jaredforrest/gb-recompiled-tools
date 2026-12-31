@@ -22,9 +22,9 @@ if [[ ${3:-} == --profile ]]; then
             args+=("$4/paths.txt")
         fi
     fi
-    bash "$root/scripts/tool" profile "$1" "$4/sites.txt" "${5:-16000}" "$2/src/guest/cartridge.rs" "${args[@]}"
+    nu "$root/scripts/tool.nu" profile "$1" "$4/sites.txt" "${5:-16000}" "$2/src/guest/cartridge.rs" "${args[@]}"
 else
-    bash "$root/scripts/tool" compile "$1" "$2/src/guest/cartridge.rs" "${@:3}"
+    nu "$root/scripts/tool.nu" compile "$1" "$2/src/guest/cartridge.rs" "${@:3}"
 fi
 printf '\n#[path="cartridge.rs"] mod cartridge;\n' >>"$2/src/guest/gbrt.rs"
 test "$digest" = "$(sha256sum -- "$1" | cut -c1-64)"

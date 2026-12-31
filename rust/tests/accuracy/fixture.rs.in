@@ -1,0 +1,13 @@
+#[no_mangle]
+static mut g_joypad_buttons: u8 = 255;
+#[no_mangle]
+static mut g_joypad_dpad: u8 = 255;
+#[no_mangle]
+extern "C" fn game_audio_submit(_: *const i16, _: usize) {}
+#[no_mangle]
+extern "C" fn gbrt_port_detach(_: *mut u8) {}
+
+fn main() {
+    // SAFETY: this isolated driver owns the single-threaded guest state.
+    unsafe { gbrt::accuracy() }
+}

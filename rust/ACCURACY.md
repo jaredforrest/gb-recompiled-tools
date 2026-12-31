@@ -6,7 +6,7 @@ The execution-loop snapshot preserved the old program exactly. This revision int
 
 ## Reproduce the external tests
 
-Use Linux on a little-endian host with the Rust setup in README.md, Git, GCC, CMake, Ninja, GNU Make and GNU coreutils (including `timeout`). The dependency directory must be outside the source archive. Run from the project root. Use a new result directory each time.
+Use Linux on a little-endian host with the Rust setup in README.md, Nushell 0.117, Git, GCC, CMake, Ninja, GNU Make and GNU coreutils (including `timeout`). The dependency directory must be outside the source archive. Run from the project root. Use a new result directory each time.
 
 ```bash
 set -euo pipefail
@@ -25,7 +25,7 @@ fetch_test_source vhelin/wla-dx a8880e7427b7ca5e58f1c780d9fce209dc8edc72
 cmake -S "$deps/wla-dx" -B "$deps/wla" -G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 cmake --build "$deps/wla" --target wla-gb wlalink -j4
 PATH="$deps/wla/binaries:$PATH" make -C "$deps/mooneye-test-suite" -j4
-bash scripts/check-accuracy "$deps" "$deps/results"
+nu scripts/check-accuracy.nu "$deps" "$deps/results"
 ```
 
 The command records revisions, runs eight deterministic seeds against the local SameBoy shared library, and tests the public ROMs in isolated processes. Keep the results directory in place to run another seed with `"$deps/results/build/differential" 12345`. SameBoy and WLA-DX are external test tools. Neither ships on the board.

@@ -10,7 +10,7 @@ inputs=("$1" "$rows")
 if [[ $2 != --auto ]]; then inputs+=("$2"); fi
 sha256sum -- "${inputs[@]}" >"$tmp/inputs"
 bash "$root/scripts/profile" "$1" "$rows" "$tmp/training"
-bash "$root/scripts/tool" discover "$1" "$2" "$tmp/training/functions.txt" "$tmp/training/sites.txt"
+nu "$root/scripts/tool.nu" discover "$1" "$2" "$tmp/training/functions.txt" "$tmp/training/sites.txt"
 sha256sum --check --status "$tmp/inputs"
 bash "$root/scripts/functions" "$1" "$tmp/training" "$3"
 cp "$tmp/training/"{functions.txt,sites.txt,host.log} "$3/"

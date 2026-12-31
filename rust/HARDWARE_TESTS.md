@@ -11,8 +11,8 @@ cargo test --locked --offline --manifest-path compiler/Cargo.toml
 cargo test --release --offline --locked
 rustc --edition 2021 --test scripts/check.rs -o "$deps/check-tests"
 "$deps/check-tests"
-bash scripts/check-accuracy "$deps" "$deps/accuracy"
-bash scripts/check-hardware "$deps" "$deps/hardware"
+nu scripts/check-accuracy.nu "$deps" "$deps/accuracy"
+nu scripts/check-hardware.nu "$deps" "$deps/hardware"
 ```
 
 The strict hardware command currently returns **1** for an inconclusive standalone OAM test. Check `summary.txt`, `roms.jsonl`, `revisions.txt` and the individual probe logs. A zero exit requires final passing results for every original cartridge and no differences in the probes. The Rust driver returns 2 for process errors, host timeouts and missing probe summaries. Build and setup errors also stop the script. A single probe such as `"$deps/hardware/build/hardware" aligned` prints differences. The Rust driver enforces the comparisons.
