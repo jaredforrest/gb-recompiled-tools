@@ -10,9 +10,13 @@ pub(super) fn eliminate(code: &mut Lines) {
     };
     code.reverse();
     code.retain(|s| {
-        let (mnemonic, args) = s.split_once(' ').unwrap();
+        let Some((mnemonic, args)) = s.split_once(' ') else {
+            // An opaque instruction may read any register, so retain its inputs.
+            live = u16::MAX;
+            return true;
+        };
         let mut it = args.split(',');
-        let dst = mask(it.next().unwrap());
+        let dst = it.next().map_or(0, mask);
         if mnemonic == "s8i" {
             live |= dst
         } else if live & dst == 0 {

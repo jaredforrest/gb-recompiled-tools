@@ -48,9 +48,10 @@ pub(super) fn pair(graph: &Graph, pages: &mut Pages, aliases: &mut Aliases) {
         }
         if let (Some(a), Some(b)) = (pages.get(&left), pages.get(&right)) {
             if a.len() + b.len() <= 256 && a.iter().any(|op| op.site.pc == pc) {
-                let rhs = pages.remove(&right).unwrap();
-                pages.get_mut(&left).unwrap().extend(rhs);
-                aliases.insert(right, left);
+                if let Some(rhs) = pages.remove(&right) {
+                    pages.entry(left).or_default().extend(rhs);
+                    aliases.insert(right, left);
+                }
             }
         }
     }

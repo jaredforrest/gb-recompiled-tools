@@ -9,6 +9,7 @@ use crate::text::SourceText;
 struct Arm {
     pc: u16,
     start: usize,
+    hooks: usize,
     body: usize,
     end: usize,
 }
@@ -25,16 +26,10 @@ fn stitch(src: &mut String, chain: &mut Vec<Arm>) {
         }
         src.push_str("=>{");
         for arm in chain.iter() {
-            let original = &old[arm.start - base..arm.end - base];
-            let (_, preamble) = original.split_once("=>{").unwrap();
-            let body = &old[arm.body - base..arm.end - base];
+            let hooks = &old[arm.hooks - base..arm.body - base];
             // Keep accelerator hooks outside the local step label. Only
             // the straight-line instruction emitter can exit to this label.
-            let hooks = preamble.strip_suffix(body).unwrap();
-            let step = body
-                .strip_suffix("}\n")
-                .unwrap()
-                .replace("continue;", "break 'step;");
+            let step = old[arm.body - base..arm.end - base].replace("continue;", "break 'step;");
             src.emit_line(format_args!("if pc=={}{{{hooks}'step:{{{step}}}}}", arm.pc));
         }
         src.push_str("continue 'page;}\n");
@@ -68,7 +63,7 @@ impl Emitter<'_> {
                 entries.entry(key).or_default().push(first);
             }
             let pc = first.site.pc;
-            let cold = self.open(src, first);
+            let (cold, hooks) = self.open(src, first);
             if split && !cold {
                 hot.push(pc)
             }
@@ -85,8 +80,10 @@ impl Emitter<'_> {
                 chain.push(Arm {
                     pc,
                     start: arm_start,
+                    hooks,
                     body,
-                    end: src.len(),
+                    // continuation finishes every chain member with a closing brace and newline.
+                    end: src.len() - "}\n".len(),
                 });
                 if ends_chain(ops, n, last) {
                     stitch(src, &mut chain);
@@ -98,7 +95,7 @@ impl Emitter<'_> {
         }
         finish(self.layout, src, rare, hot);
     }
-    fn open(&self, src: &mut String, first: Instruction) -> bool {
+    fn open(&self, src: &mut String, first: Instruction) -> (bool, usize) {
         let Self {
             layout,
             rom,
@@ -112,11 +109,12 @@ impl Emitter<'_> {
             .get(&first.site)
             .cloned()
             .unwrap_or_else(|| accelerator(window(rom, first.site), pc));
-        if layout.is_some() {
-            src.emit_line(format_args!("{pc}=>{{"));
-        } else {
-            src.emit_line(format_args!("{pc}=>{{{hook}"));
+        src.emit(format_args!("{pc}=>{{"));
+        let hooks = src.len();
+        if layout.is_none() {
+            src.push_str(&hook);
         }
+        src.push('\n');
         // A cold entry keeps its scalar continuation. For hot runs
         // only, amortize event guards across adjacent operations.
         let cold = layout.is_some()
@@ -132,7 +130,7 @@ impl Emitter<'_> {
         if layout.is_some() {
             src.push_str(&hook);
         }
-        cold
+        (cold, hooks)
     }
     pub(super) fn end(&self, ops: &[Instruction], mut n: usize, cold: bool) -> usize {
         let Self {

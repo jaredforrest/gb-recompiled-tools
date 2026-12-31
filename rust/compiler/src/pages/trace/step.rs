@@ -38,7 +38,7 @@ impl Path {
                 (String::new(), 8)
             }
             0xc9 if !stack.is_empty() => {
-                *dest = stack.pop().unwrap();
+                *dest = stack.pop()?;
                 self.exit(&format!("{pop} || trace_top(ctx)!={dest}"), site, 0);
                 ("(*ctx).sp+=2;".into(), 16)
             }
@@ -75,8 +75,14 @@ impl Path {
             self.exit(&format!("{pair}.wrapping_sub(0xc000)>=8192"), site, 0);
             format!("*(*ctx).wram.add(usize::from({pair}-0xc000))={a};")
         } else {
-            self.exit(&format!("{pair}>=32768 && {pair}.wrapping_sub(0xc000)>=8192 && \
-                {pair}.wrapping_sub(0xff80)>=127"),site,0);
+            self.exit(
+                &format!(
+                    "{pair}>=32768 && {pair}.wrapping_sub(0xc000)>=8192 && \
+                {pair}.wrapping_sub(0xff80)>=127"
+                ),
+                site,
+                0,
+            );
             let r = usize::from(op >> 3 & 7);
             if op < 128 {
                 let dst = if op < 64 { a } else { REG[r] };

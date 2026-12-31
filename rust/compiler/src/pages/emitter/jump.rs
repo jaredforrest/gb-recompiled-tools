@@ -10,34 +10,27 @@ impl Emitter<'_> {
         candidate: &mut usize,
     ) {
         let layout = self.layout;
-        let last = *ops.last().unwrap();
-        if matches!(
-            last.op,
-            0x18 | 0xc3 | 0x20 | 0x28 | 0x30 | 0x38 | 0xc2 | 0xca | 0xd2 | 0xda
-        ) {
+        let Some((&last, prefix)) = ops.split_last() else {
+            return;
+        };
+        if let (0x18 | 0xc3 | 0x20 | 0x28 | 0x30 | 0x38 | 0xc2 | 0xca | 0xd2 | 0xda, Some(target)) =
+            (last.op, last.target())
+        {
             let conditional = !matches!(last.op, 0x18 | 0xc3);
             let fuse = self.fuse_tail(last, conditional);
-            emit_run(
-                candidate,
-                &ops[..ops.len() - 1],
-                src,
-                layout,
-                fuse.then_some(last),
-            );
+            emit_run(candidate, prefix, src, layout, fuse.then_some(last));
             let t = if last.op < 0x40 { 12 } else { 16 };
-            let target = last.target().unwrap();
             if conditional {
                 src.emit(format_args!("if {}{{", COND[usize::from(last.op >> 3 & 3)]))
             }
-            let poll = if polls_memory(self.rom, last) {
-                "try_fixed_point(ctx);"
-            } else {
-                ""
-            };
-            self.jump(key, last, target, t, poll, src);
+            self.jump(key, last, target, t, src);
             if conditional {
-                src.emit_line(format_args!("}}jump(ctx,{0},{1});if gb_stop_or_step(ctx){{return 1;}}pc={0};\
-                    hit=1;continue;",last.next(),t-4))
+                src.emit_line(format_args!(
+                    "}}jump(ctx,{0},{1});if gb_stop_or_step(ctx){{return 1;}}pc={0};\
+                    hit=1;continue;",
+                    last.next(),
+                    t - 4
+                ))
             }
         } else if cold && last.op == 0xc9 {
             // Cold blocks contain one instruction. Share the runtime's
@@ -63,7 +56,12 @@ impl Emitter<'_> {
                 >= threshold
             && !polls_memory(self.rom, last)
     }
-    fn jump(&self, key: u32, last: Instruction, target: u16, t: u8, poll: &str, src: &mut String) {
+    fn jump(&self, key: u32, last: Instruction, target: u16, t: u8, src: &mut String) {
+        let poll = if polls_memory(self.rom, last) {
+            "try_fixed_point(ctx);"
+        } else {
+            ""
+        };
         let Self { layout, mode, .. } = *self;
         if mode == Mode::Link {
             src.emit_line(format_args!(
@@ -78,15 +76,19 @@ impl Emitter<'_> {
                 } else {
                     format!("&& ((*ctx).rom_bank_low&127).max(1)&63=={bank}")
                 };
-                src.emit_line(format_args!("if !NESTED && (*ctx).safe_ticks!=0 && (*ctx).ime_pending==0 && \
+                src.emit_line(format_args!(
+                    "if !NESTED && (*ctx).safe_ticks!=0 && (*ctx).ime_pending==0 && \
                     (*ctx).halt_bug==0 && (*ctx).dma.active==0 && (*ctx).dma.pending==0 \
-                    {guard}{{NESTED=true;{callee}(ctx);NESTED=false;}}return 1;"));
+                    {guard}{{NESTED=true;{callee}(ctx);NESTED=false;}}return 1;"
+                ));
             } else {
                 src.emit_line(format_args!("pc={target};hit=1;continue;"));
             }
         } else {
-            src.emit_line(format_args!("jump(ctx,{target},{t});if gb_stop_or_step(ctx){{return 1;}}{poll}\
-                pc={target};hit=1;continue;"));
+            src.emit_line(format_args!(
+                "jump(ctx,{target},{t});if gb_stop_or_step(ctx){{return 1;}}{poll}\
+                pc={target};hit=1;continue;"
+            ));
         }
     }
     pub(super) fn continuation(&self, last: Instruction, src: &mut String) -> bool {

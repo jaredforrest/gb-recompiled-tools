@@ -9,8 +9,13 @@ pub(super) fn plain(i: Instruction) -> Option<(String, u32)> {
     let a = REG[7];
     // The fixed window stays mapped across this MBC3 bank write.
     if i.op == 0xea && i.site.pc < 0x4000 && (0x2000..0x4000).contains(&n) {
-        return Some((format!("(*ctx).rom_bank_low={a}&127;\
-            (*ctx).rom_bank=u16::from((*ctx).rom_bank_low.max(1)&63);"),16));
+        return Some((
+            format!(
+                "(*ctx).rom_bank_low={a}&127;\
+            (*ctx).rom_bank=u16::from((*ctx).rom_bank_low.max(1)&63);"
+            ),
+            16,
+        ));
     }
     if matches!(i.op, 0xf0 | 0xe0 | 0xfa | 0xea) {
         let addr = if matches!(i.op, 0xe0 | 0xf0) {
@@ -76,7 +81,8 @@ fn end_check(i: Instruction) -> String {
 pub(super) fn scalar(i: Instruction, mode: Mode) -> String {
     let op = i.op;
     if op == 0x76 {
-        return profile_lower(i).unwrap();
+        // INVARIANT: profile_lower handles 0x76 directly before delegating to lower.
+        return profile_lower(i).expect("HALT lowering");
     }
     let raw = raw(i, mode);
     format!("{{{raw}{}}}", end_check(i))
@@ -85,9 +91,10 @@ fn raw(i: Instruction, mode: Mode) -> String {
     let compact = matches!(mode, Mode::Compact | Mode::Resident);
     let op = i.op;
     let next = i.next();
-    match op {        // Each shared stack routine already has the same guarded WRAM
+    match op {
+        // Each shared stack routine already has the same guarded WRAM
         // operation. Keep scalar bus order on crossings and opaque mappings.
-        0xcd if compact => format!("cold_call(ctx,{},{next});",i.value),
+        0xcd if compact => format!("cold_call(ctx,{},{next});", i.value),
         0xc9 if compact => String::from("cold_ret(ctx);"),
         0xc0 | 0xc8 | 0xd0 | 0xd8 if compact => {
             let cond = COND[usize::from(op >> 3 & 3)];
@@ -103,11 +110,12 @@ fn raw(i: Instruction, mode: Mode) -> String {
             format!("if (*ctx).sp.wrapping_sub(0xc002)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,\
                 24){{stack_store(ctx,{next});(*ctx).pc={0};}}else{{gbrt_timed_call(ctx,{0},{next});}}",i.value)
         }
-        0xc9 => {
-            String::from("if (*ctx).sp.wrapping_sub(0xc000)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,\
-                16){(*ctx).pc=stack_load(ctx);}else{gbrt_timed_ret(ctx);}")
-        }
-_=>access(i,mode)}
+        0xc9 => String::from(
+            "if (*ctx).sp.wrapping_sub(0xc000)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,\
+                16){(*ctx).pc=stack_load(ctx);}else{gbrt_timed_ret(ctx);}",
+        ),
+        _ => access(i, mode),
+    }
 }
 fn access(i: Instruction, mode: Mode) -> String {
     let op = i.op;
@@ -135,12 +143,15 @@ fn access(i: Instruction, mode: Mode) -> String {
         0x80..=0xbf if src.is_empty() => {
             let name =
                 ["add", "adc", "sub", "sbc", "and", "xor", "or", "cp"][usize::from((op >> 3) & 7)];
-            format!("let x={hl};if x.wrapping_sub(0xc000)<8192 && (*ctx).wram_bank==1 && reserve(ctx,\
+            format!(
+                "let x={hl};if x.wrapping_sub(0xc000)<8192 && (*ctx).wram_bank==1 && reserve(ctx,\
                 8){{gb_{name}8(ctx,*(*ctx).wram.add(usize::from(x-0xc000)));}}else{{gb_{name}8(ctx,\
-                gbrt_timed_bus_read8(ctx,{hl},7));}}(*ctx).pc={next};")
+                gbrt_timed_bus_read8(ctx,{hl},7));}}(*ctx).pc={next};"
+            )
         }
+        // INVARIANT: partition admits only instructions with an available profile lowering.
         _ => profile_lower(i)
-            .unwrap()
+            .expect("page instruction lowering")
             .replace("gb_tick(ctx,", "advance(ctx,")
             .replace("gbrt_timed_jump(ctx,", "jump(ctx,"),
     }

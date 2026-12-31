@@ -84,7 +84,8 @@ impl Region {
             let target = label(b.edges[0]);
             emit!(v, "{cond},{target}", "addi a3,a3,4")
         }
-        let fall = b.edges.last().unwrap();
+        // INVARIANT: lower initializes a successor even for branches. Region copies the final node's edges.
+        let fall = b.edges.last().expect("block successor");
         if next != Some(fall) {
             let dest = label(*fall);
             emit!(v, "j {dest}")

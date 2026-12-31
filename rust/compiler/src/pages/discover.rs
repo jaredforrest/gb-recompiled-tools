@@ -44,7 +44,10 @@ fn symbols_from(rom: &[u8], symbols: &str) -> Result<(Roots, Option<u16>), Strin
     let mut roots = BTreeSet::new();
     let mut dma = None;
     for (n, line) in symbols.lines().enumerate() {
-        let mut words = line.split(';').next().unwrap().split_whitespace();
+        let mut words = line
+            .split_once(';')
+            .map_or(line, |(code, _)| code)
+            .split_whitespace();
         let Some(addr) = words.next() else { continue };
         let bad = || format!("invalid symbol on line {}", n + 1);
         let (b, p) = addr.split_once(':').ok_or_else(bad)?;
