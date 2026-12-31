@@ -1,3 +1,9 @@
+struct Channel {
+    gain: i32,
+    input: i32,
+    output: i32,
+}
+
 #[inline(always)]
 unsafe fn output_block(a: *mut GBAudio, route: u32, mix: &[u32]) {
     let n = mix.len() as u32;
@@ -11,11 +17,30 @@ unsafe fn output_block(a: *mut GBAudio, route: u32, mix: &[u32]) {
     // Integrate the edge deltas. The right lane is biased by 128.
     // Equal routing, gains and filter histories permit one mono filter.
     if n != 0 && gl == gr && il == ir && ol == orr && route >> 4 == route & 15 {
-        (il, ol, rate) = mono_block(a, mix, gl, il, ol, rate);
+        (il, ol, rate) = mono_block(
+            a,
+            mix,
+            Channel {
+                gain: gl,
+                input: il,
+                output: ol,
+            },
+            rate,
+        );
         ir = il;
         orr = ol;
     } else {
-        (il, ir, ol, orr, rate) = stereo_block(a, mix, gl, gr, il, ir, ol, orr, rate);
+        let left = Channel {
+            gain: gl,
+            input: il,
+            output: ol,
+        };
+        let right = Channel {
+            gain: gr,
+            input: ir,
+            output: orr,
+        };
+        (il, ir, ol, orr, rate) = stereo_block(a, mix, left, right, rate);
     }
     ink_rate = rate;
     samples = samples.wrapping_add(n);
@@ -29,11 +54,10 @@ unsafe fn output_block(a: *mut GBAudio, route: u32, mix: &[u32]) {
 unsafe fn mono_block(
     a: *mut GBAudio,
     mix: &[u32],
-    gl: i32,
-    mut il: i32,
-    mut ol: i32,
+    left: Channel,
     mut rate: InkRate,
 ) -> (i32, i32, InkRate) {
+    let (gl, mut il, mut ol) = (left.gain, left.input, left.output);
     let n = mix.len() as u32;
     let mut current: u32 = 128;
     let mut bias = ol - il + (-ol >> 8);
@@ -79,14 +103,12 @@ unsafe fn mono_block(
 unsafe fn stereo_block(
     a: *mut GBAudio,
     mix: &[u32],
-    gl: i32,
-    gr: i32,
-    mut il: i32,
-    mut ir: i32,
-    mut ol: i32,
-    mut orr: i32,
+    left: Channel,
+    right: Channel,
     mut rate: InkRate,
 ) -> (i32, i32, i32, i32, InkRate) {
+    let (gl, mut il, mut ol) = (left.gain, left.input, left.output);
+    let (gr, mut ir, mut orr) = (right.gain, right.input, right.output);
     let n = mix.len() as u32;
     let mut current: u32 = 128;
     let mut i_1: u32 = 0;
