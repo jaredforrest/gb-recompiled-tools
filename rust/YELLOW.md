@@ -31,7 +31,7 @@ export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,col
 export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 export OUTLINE_RESIDENT=jump WRAM_FUSION=1 FUNCTION_MODE=resident
 unset WRAM_PROFILE WRAM_LIMIT RASTER CLIP_JOBS PLAYOUT
-bash scripts/standalone "$ROM" --auto "$OUT/game" "$REPLAY_ROWS"
+nu scripts/standalone.nu "$ROM" --auto "$OUT/game" "$REPLAY_ROWS"
 FRAME_TRACE=1 bash scripts/scalar-replay "$ROM" "$REPLAY_ROWS" >"$OUT/host.probe"
 CLIP_JOBS=1 AUDIO_WORKER=0 bash scripts/check-raster-route "$PWD" "$ROM" "$REPLAY_ROWS"
 bash scripts/run "$ROM" "$OUT/game" "$OUT/sim"
@@ -136,7 +136,7 @@ From the rust directory, use an absolute ROM path and a private OUT directory. U
 set -euo pipefail
 umask 077
 rows=compiler/tests/data/yellow-jp-v10.inc
-bash scripts/profile "$ROM" "$rows" "$OUT/profile"
+nu scripts/profile.nu "$ROM" "$rows" "$OUT/profile"
 sites="$OUT/profile/sites.txt"
 sym="$OUT/entries.sym"
 echo "; ROM SHA256 $(cat "$OUT/profile/rom.sha256")" >"$sym"

@@ -20,8 +20,8 @@ ROM=/absolute/path/game.gb
 SYMS=/absolute/path/entries.sym
 cargo test --offline --locked --manifest-path compiler/Cargo.toml
 cargo test --offline --locked --release
-bash scripts/standalone "$ROM" "$SYMS" private/game
-bash scripts/verify-standalone "$ROM" "$SYMS"
+nu scripts/standalone.nu "$ROM" "$SYMS" private/game
+nu scripts/verify-standalone.nu "$ROM" "$SYMS"
 ```
 
 Supply code entry points only. Use hexadecimal physical bank and CPU address, then an optional label. Semicolon comments are allowed. Filter data labels out of full RGBDS symbol dumps. The optional hram_dma label identifies the RAM destination of a supported DMA routine. The generator locates its unique source in ROM and the runtime checks the live bytes before using it.

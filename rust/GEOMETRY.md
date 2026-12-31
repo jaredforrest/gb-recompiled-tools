@@ -48,7 +48,7 @@ export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,col
 export RASTER=1 AUDIO_WORKER=0 FUNCTION_MODE=resident
 bash private/trainer/scripts/standalone "$ROM" "$SYMS" private/training
 bash private/control/scripts/functions "$ROM" private/training private/baseline
-bash scripts/functions "$ROM" private/training private/game
+nu scripts/functions.nu "$ROM" private/training private/game
 diff -qr private/baseline/xtensa private/game/xtensa
 cmp private/baseline/src/guest/cartridge.rs private/game/src/guest/cartridge.rs
 bash scripts/firmware "$ROM" private/game private/board board

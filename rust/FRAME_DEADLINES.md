@@ -46,7 +46,7 @@ The control for this experiment is revision 9381acd on perf/frame-deadlines with
 set -eu
 umask 077
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
-bash scripts/standalone "$ROM" "$SYMS" private/game
+nu scripts/standalone.nu "$ROM" "$SYMS" private/game
 FAST_PACK=1 SHARE_ROWS=1 HOT_IRAM=1 CART_PSRAM=1 INTERNAL_HISTORY=1 \
   bash scripts/firmware "$ROM" private/game private/combined board
 bash scripts/audit private/combined
@@ -88,7 +88,7 @@ export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 for mode in standard compact; do
   mkdir "private/$mode"
   game="private/$mode/game"
-  FUNCTION_MODE=$mode bash scripts/standalone "$ROM" "$SYMS" "$game" compiler/tests/data/main.inc
+  FUNCTION_MODE=$mode nu scripts/standalone.nu "$ROM" "$SYMS" "$game" compiler/tests/data/main.inc
   REPLAY_ROWS=compiler/tests/data/main.inc bash scripts/firmware "$ROM" "$game" "private/$mode/board" board
   for route in main alternate; do
     REPLAY_ROWS="compiler/tests/data/$route.inc" bash scripts/run "$ROM" "$game" "private/$mode/$route"

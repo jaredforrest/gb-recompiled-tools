@@ -9,7 +9,7 @@ Use the compact revision ca22130 for the full baseline. To add sampling to it, u
 ```bash
 export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS="-Zlocation-detail=file,column"
-FUNCTION_MODE=compact bash scripts/standalone "$ROM" "$SYMS" private/compact
+FUNCTION_MODE=compact nu scripts/standalone.nu "$ROM" "$SYMS" private/compact
 head -28 compiler/tests/data/main.inc | sed '$c{250,1,14},' >private/prefix.inc
 REPLAY_ROWS=private/prefix.inc PC_SAMPLE=1 bash scripts/firmware "$ROM" private/compact private/profile board
 xtensa-esp-elf-nm -nSC private/profile/out/inkgb_rust.elf >private/profile.nm
@@ -27,7 +27,7 @@ The optional 1 kHz FreeRTOS tick hook uses the Xtensa FreeRTOS port's saved stac
 From the resident revision with the same exports, leave PC_SAMPLE and REPLAY_ROWS unset.
 
 ```bash
-FUNCTION_MODE=resident bash scripts/standalone "$ROM" "$SYMS" private/resident
+FUNCTION_MODE=resident nu scripts/standalone.nu "$ROM" "$SYMS" private/resident
 bash scripts/firmware "$ROM" private/resident private/board board
 cargo run --quiet --locked --manifest-path ../Cargo.toml -- deadlines private/compact.log private/resident.log --require-all >private/paired.csv
 ```

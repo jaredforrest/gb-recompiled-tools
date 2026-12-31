@@ -13,7 +13,7 @@ Extract the archive, run `git clone source.bundle tree` and run `bash compare.sh
 For a private build, follow FALLBACK.md and SELECTIVE.md. Apply rust/priority.patch at repository root to match the benchmark. Use this final generation command from rust/ with the same profile and environment variables.
 
 ```bash
-OUTLINE_RESIDENT=expanded WRAM_LIMIT=40 bash scripts/functions "$ROM" private/training private/game
+OUTLINE_RESIDENT=expanded WRAM_LIMIT=40 nu scripts/functions.nu "$ROM" private/training private/game
 ```
 
 For the narrower stride build set OUTLINE_RESIDENT=jump instead, retaining the 1,000-visit cutoff and the minimum of 16 instructions for chaining. The stride application is 2,267,440 bytes. For the baseline use c6328e8 with OUTLINE_RESIDENT=all. Keep a separate clean baseline worktree and set BASE to its absolute rust directory. In the new rust directory run the checks below and follow SELECTIVE.md for both Xtensa replay routes and the board build.

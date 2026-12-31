@@ -38,7 +38,7 @@ cargo test --locked --offline
 cargo test --locked --offline --manifest-path compiler/Cargo.toml
 git worktree add --detach private/reference 419e1ac
 bash private/reference/scripts/standalone "$ROM" "$SYMS" private/training
-bash scripts/functions "$ROM" private/training private/game
+nu scripts/functions.nu "$ROM" private/training private/game
 diff -qr private/training/xtensa private/game/xtensa
 bash scripts/firmware "$ROM" private/game private/board board
 for r in main alternate;do

@@ -9,9 +9,9 @@ Start from the repository root. A source bundle can be opened with `git clone so
 To rebuild privately, create a clean worktree, apply the benchmark scheduling patch with `git apply rust/priority.patch`, then change into rust/. Follow SELECTIVE.md using the same trainer, SDK and original drivers. Keep the profiling and zero-limit checks unchanged. For the final game generation command only, choose one line below per clean build.
 
 ```bash
-WRAM_LIMIT=40 bash scripts/functions "$ROM" private/training private/game
-OUTLINE_RESIDENT=1 WRAM_LIMIT=40 bash scripts/functions "$ROM" private/training private/game
-OUTLINE_RESIDENT=all WRAM_LIMIT=40 bash scripts/functions "$ROM" private/training private/game
+WRAM_LIMIT=40 nu scripts/functions.nu "$ROM" private/training private/game
+OUTLINE_RESIDENT=1 WRAM_LIMIT=40 nu scripts/functions.nu "$ROM" private/training private/game
+OUTLINE_RESIDENT=all WRAM_LIMIT=40 nu scripts/functions.nu "$ROM" private/training private/game
 ```
 
 The three options are priority (baseline), edge (two or more instructions), and wide (also eligible single instructions). The switch affects the host compiler only. It requires a profile to change code generation. Neither the optional scheduling patch nor the outlining switches are enabled by default.

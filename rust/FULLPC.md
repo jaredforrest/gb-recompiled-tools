@@ -41,7 +41,7 @@ git worktree add --detach private/reference ddf1b43
 bash private/reference/scripts/standalone "$ROM" "$SYMS" private/training
 bash private/reference/scripts/firmware "$ROM" private/training private/control board
 PC_SAMPLE=1 bash scripts/firmware "$ROM" private/training private/profile board
-bash scripts/functions "$ROM" private/training private/game
+nu scripts/functions.nu "$ROM" private/training private/game
 diff -qr private/training/xtensa private/game/xtensa
 bash scripts/firmware "$ROM" private/game private/board board
 for r in main alternate;do

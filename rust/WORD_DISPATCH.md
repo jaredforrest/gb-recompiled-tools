@@ -25,7 +25,7 @@ cargo test --locked --manifest-path rust/compiler/Cargo.toml --features word-dis
 For a new private build on main follow DUAL.md, DENSE_RUNS.md and SELECTIVE.md, replacing only the final generation command in rust/ with the following.
 
 ```bash
-OUTLINE_RESIDENT=word WRAM_LIMIT=40 bash scripts/functions "$ROM" private/training private/game
+OUTLINE_RESIDENT=word WRAM_LIMIT=40 nu scripts/functions.nu "$ROM" private/training private/game
 ```
 
 Use separate empty directories for control and candidate. Leave PC_SAMPLE and DUAL_SLICES unset. For the exact source layout used in this experiment run these commands from a current clone before following the private build steps. The priority patch is already applied by this sequence.

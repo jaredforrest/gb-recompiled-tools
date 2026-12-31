@@ -20,13 +20,13 @@ export RASTER=1 AUDIO_WORKER=0 FUNCTION_MODE=resident CART_PSRAM=1
 export INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 unset WRAM_PROFILE WRAM_LIMIT WRAM_FUSION
 bash private/trainer/scripts/standalone "$ROM" "$SYMS" private/training
-bash scripts/functions "$ROM" private/training private/control
-WRAM_FUSION=1 bash scripts/functions "$ROM" private/training private/full
+nu scripts/functions.nu "$ROM" private/training private/control
+WRAM_FUSION=1 nu scripts/functions.nu "$ROM" private/training private/full
 WRAM_SITES=1 bash scripts/sim-wram "$ROM" private/full private/probe
 export WRAM_PROFILE="$PWD/private/probe/sites.txt"
-WRAM_LIMIT=0 bash scripts/functions "$ROM" private/training private/zero
+WRAM_LIMIT=0 nu scripts/functions.nu "$ROM" private/training private/zero
 diff -qr private/control private/zero
-WRAM_LIMIT=40 bash scripts/functions "$ROM" private/training private/game
+WRAM_LIMIT=40 nu scripts/functions.nu "$ROM" private/training private/game
 diff -qr private/control/xtensa private/game/xtensa
 unset WRAM_PROFILE
 bash scripts/firmware "$ROM" private/game private/board board

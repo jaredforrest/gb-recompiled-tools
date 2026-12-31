@@ -41,7 +41,7 @@ export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 export FUNCTION_MODE=resident
 bash private/control/scripts/standalone "$ROM" "$SYMS" private/training
-bash scripts/functions "$ROM" private/training private/game
+nu scripts/functions.nu "$ROM" private/training private/game
 diff -qr private/training/xtensa private/game/xtensa
 cmp private/training/src/guest/cartridge.rs private/game/src/guest/cartridge.rs
 export RASTER=1

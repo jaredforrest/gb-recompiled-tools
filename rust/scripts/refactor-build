@@ -20,7 +20,11 @@ unset FUNCTION_MODE NATIVE_TEST
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 rows=$tools/../compiler/tests/data
 export REPLAY_ROWS=$rows/main.inc
-bash "$source_tree/scripts/standalone" "$rom" "$symbols" "$build/game" "$REPLAY_ROWS"
+if [[ -f "$source_tree/scripts/standalone.nu" ]];then
+    nu "$source_tree/scripts/standalone.nu" "$rom" "$symbols" "$build/game" "$REPLAY_ROWS"
+else
+    bash "$source_tree/scripts/standalone" "$rom" "$symbols" "$build/game" "$REPLAY_ROWS"
+fi
 bash "$source_tree/scripts/firmware" "$rom" "$build/game" "$build/board" board
 bash "$source_tree/scripts/run" "$rom" "$build/game" "$build/main"
 REPLAY_ROWS=$rows/alternate.inc bash "$source_tree/scripts/run" "$rom" "$build/game" "$build/alternate"
