@@ -1,9 +1,17 @@
 // The CPU owns the raw memory map. Keep each pointer access local because
 // callbacks, DMA and bank changes can invalidate a cached mapping.
 // Word operations are two ordered byte accesses, including at 0xffff.
-
 // Keep address tests wide in both handlers. The Xtensa backend emits
 // extra masking for narrow arithmetic in this hot path.
+macro_rules! reserved_vram {
+    ($ctx:ident, $addr:ident) => {
+        u32::from($addr).wrapping_sub(0x8000) < 8192
+            && s3_cpu.owner == $ctx
+            && (*$ctx).safe_ticks != 0
+            && s3_cpu.vram_safe as i32 != 0
+            && (*$ctx).vram_bank == 0
+    };
+}
 macro_rules! sync_bus {
     ($ctx:ident, $addr:ident, $address:expr) => {{
         if s3_cpu.owner == $ctx
@@ -33,7 +41,7 @@ unsafe extern "C" fn reserved_rom(ctx: *mut GBContext, addr: u16) -> u8 {
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe extern "C" fn gbrt_read8_impl(ctx: *mut GBContext, addr: u16, trigger_oam_bug: bool) -> u8 {
     let address = i32::from(addr);
-    if reserved_vram(ctx, addr) {
+    if reserved_vram!(ctx, addr) {
         return *(*ctx).vram.offset((address - 0x8000) as isize);
     }
     if address < 0x8000 && s3_cpu.owner == ctx && (*ctx).dma.active == 0 && (*ctx).dma.pending == 0
@@ -104,7 +112,7 @@ unsafe extern "C" fn gbrt_write8_impl(
     value: u8,
     trigger_oam_bug: bool,
 ) {
-    if reserved_vram(ctx, addr) {
+    if reserved_vram!(ctx, addr) {
         if *(*ctx).vram.offset((i32::from(addr) - 0x8000) as isize) as i32 != value as i32 {
             video_changed(ctx, (addr as i32 - 0x8000) as u32);
             *(*ctx).vram.offset((i32::from(addr) - 0x8000) as isize) = value;
@@ -188,13 +196,4 @@ unsafe fn same_wave_level(ctx: *mut GBContext, value: u8) -> bool {
     let owned = true;
     let apu = (*ctx).apu.cast::<super::audio::GBAudio>();
     owned && !apu.is_null() && (*apu).nr52 & 0x80 != 0 && (*apu).ch3.nr32 == value
-}
-
-#[inline(always)]
-unsafe fn reserved_vram(ctx: *mut GBContext, addr: u16) -> bool {
-    u32::from(addr).wrapping_sub(0x8000) < 8192
-        && s3_cpu.owner == ctx
-        && (*ctx).safe_ticks != 0
-        && s3_cpu.vram_safe as i32 != 0
-        && (*ctx).vram_bank == 0
 }
