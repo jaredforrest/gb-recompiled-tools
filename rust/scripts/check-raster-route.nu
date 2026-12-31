@@ -1,9 +1,10 @@
 #!/usr/bin/env nu
 # Compare every framebuffer byte, checkpoint, audio sample and dirty mask in disposable builds.
 use raster/inputs.nu setup
+use private.nu [digest verify]
 use firmware-config.nu [enabled require validate-video]
 
-def flags [] {
+def flags [events: bool] {
     let modes = [
         CLIP_JOBS PARALLEL_ROWS LINE_EVENTS ROW_STREAM WORKER_CLIP DEADLINE_JOBS
         LOCAL_LEVEL AV_COMMANDS EVENT_SPAN
@@ -13,6 +14,9 @@ def flags [] {
     if (enabled FUSED_LINES) { require (enabled LINE_EVENTS) 'FUSED_LINES requires LINE_EVENTS' }
     $env.AUDIO_WORKER = ($env.AUDIO_WORKER? | default '1')
     mut flags = [--cfg raster --cfg raster_worker]
+    if ($env.COMPILED_CART? | is-not-empty) { $flags = ($flags | append [--cfg compiled_cart]) }
+    if $events and (enabled VIDEO_EVENTS) { $flags = ($flags | append [--cfg video_events]) }
+    if $events and (enabled LONG_EVENTS) { $flags = ($flags | append [--cfg long_events]) }
     for name in $modes {
         if (enabled $name) { $flags = ($flags | append ['--cfg' ($name | str lowercase)]) }
     }
@@ -39,7 +43,12 @@ def counters [work: path] {
 
 def execute [work: path root: path rom: path rows: path threaded: bool] {
     setup $root $work (^stat -c %s $rom | into int)
-    let options = (if $threaded { flags } else { [] })
+    if ($env.COMPILED_CART? | is-not-empty) {
+        let cart = ($env.COMPILED_CART | path expand)
+        verify (digest $rom) $cart
+        cp -f ($cart | path join src guest cartridge.rs) ($work | path join src guest cartridge.rs)
+    }
+    let options = (if $threaded or ($env.COMPILED_CART? | is-not-empty) { flags $threaded } else { [] })
     if $threaded and (enabled PARALLEL_ROWS) { counters $work }
     let test = ($work | path join test)
     let output = ($work | path join result)

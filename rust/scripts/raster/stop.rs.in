@@ -2,6 +2,13 @@
     {
         STOP.store(true, Ordering::Release);
         assert!(task.join().is_ok(), "Raster worker panicked");
+        #[cfg(video_events)]
+        {
+            let totals = video_events::totals();
+            eprintln!("video events {totals:?}");
+            #[cfg(compiled_cart)]
+            assert!(totals.0 > 0, "no remote events on compiled route");
+        }
         #[cfg(ppu_worker)]
         {
             let (n, l, d, _) = super::ppu_job::totals();

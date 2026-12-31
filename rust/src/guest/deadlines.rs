@@ -6,6 +6,8 @@
 pub unsafe extern "C" fn gbrt_cycles_until_next_event(ctx: *const GBContext) -> u32 {
     #[cfg(ppu_window)]
     if VIDEO_PREFIX != 0 { return 0; }
+    #[cfg(video_events)]
+    if video_events::active() { return 0; }
     if immediate_sync_required(ctx) {
         return 0;
     }

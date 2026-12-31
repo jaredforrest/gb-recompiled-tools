@@ -26,6 +26,8 @@ unsafe extern "C" fn pack_task(_: Handle) {
     check_clock();
     loop {
         ulTaskGenericNotifyTake(0, 1, u32::MAX);
+        #[cfg(video_events)]
+        super::video_events::consume();
         #[cfg(ppu_worker)]
         super::super::ppu_job::consume();
         #[cfg(raster_worker)]

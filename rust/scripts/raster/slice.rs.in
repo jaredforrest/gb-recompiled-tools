@@ -1,8 +1,13 @@
-            emit(out.write_all(core::slice::from_raw_parts(
+            let frame: &[u8] = core::slice::from_raw_parts(
                 (&raw const (*(*ctx).ppu.cast::<GBPPU>()).framebuffer).cast(),
                 23040,
-            ))
             );
+            for (y, (new, old)) in frame.chunks_exact(160).zip(previous.chunks_exact(160)).enumerate() {
+                let dirty = super::ppu::ink_changed[y / 32] & (1 << (y % 32));
+                assert!(dirty != 0 || old == new, "missing dirty line {y} at row {j} slice {i}");
+            }
+            previous.copy_from_slice(frame);
+            emit(out.write_all(frame));
             for mask in super::ppu::ink_changed {
                 emit(out.write_all(&mask.to_le_bytes()));
             }

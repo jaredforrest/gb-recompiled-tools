@@ -46,6 +46,12 @@ unsafe extern "C" fn check_stat_interrupt(
         );
     }
     if current_state as i32 != 0 && !previous_state {
+        #[cfg(video_events)]
+        if raster::PPU_OWNER {
+            super::gbrt::video_events::request_stat();
+            (*ppu).stat_irq_state = current_state;
+            return;
+        }
         let if_before: u8 = *(*ctx).io.add(0xf);
         let ref mut fresh1 = *(*ctx).io.add(0xf);
         *fresh1 = (*fresh1 as i32 | 0x2) as u8;

@@ -19,7 +19,7 @@ def runner [source: path] {
 export def setup [root: path work: path size: int] {
     mkdir $work
     cd $work
-    cp -r ($root | path join src) .
+    ^cp -RL -- ($root | path join src) .
     let templates = ($root | path join compiler src)
     edit src/guest/mod.rs 'mod gbrt;' 'pub mod gbrt;'
     let stub = '#[no_mangle] unsafe extern "C" fn extra_rom(_: *mut GBContext, _: u32, _: u32) -> i32 { 0 }'

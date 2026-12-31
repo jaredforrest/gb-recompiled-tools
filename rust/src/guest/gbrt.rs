@@ -87,6 +87,9 @@ include!("dma.rs");
 include!("timer.rs");
 include!("deadlines.rs");
 include!("video_access.rs");
+#[cfg(video_events)]
+#[path = "video_events.rs"]
+pub(crate) mod video_events;
 include!("cpu_window.rs");
 include!("bus.rs");
 include!("oam_access.rs");

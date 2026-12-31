@@ -21,6 +21,7 @@ panic = "abort"
 [lints.rust.unexpected_cfgs]
 level = "warn"
 check-cfg = [
+    'cfg(video_events)', 'cfg(long_events)',
     'cfg(worker_clip)', 'cfg(deadline_jobs)',
     'cfg(audio_latch)', 'cfg(audio_stream)', 'cfg(audio_worker)', 'cfg(av_commands)',
     'cfg(blank_bus)', 'cfg(cart_psram)', 'cfg(clip_jobs)', 'cfg(driver_stats)',

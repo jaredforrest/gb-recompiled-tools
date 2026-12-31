@@ -18,6 +18,9 @@ enum Variant {
     Combined,
     Guarded,
     WorkerClip,
+    EventControl,
+    Events,
+    LongEvents,
     Deadline,
     Balanced,
 }
@@ -65,7 +68,7 @@ fn copy_tree(src: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-fn prepare(root: &Path, cart: &Path, game: &Path) -> Result<()> {
+fn prepare(root: &Path, cart: &Path, game: &Path, variant: Variant) -> Result<()> {
     fs::create_dir(game)?;
     for name in ["Cargo.toml", "Cargo.lock", "rom.sha256"] {
         fs::copy(cart.join(name), game.join(name))?;
@@ -84,7 +87,13 @@ fn prepare(root: &Path, cart: &Path, game: &Path) -> Result<()> {
         raster raster_stream raster_draw raster_fetch raster_bounds raster_deadline raster_clips
         ppu_line ppu_clip ppu_tracking ppu_pixels tick scheduler
         scheduler/idle scheduler/span audio_registers bus_write_io tick/stable deadlines/audio";
-    for name in modules.split_whitespace() {
+    let extra = match variant {
+        Variant::EventControl | Variant::Events | Variant::LongEvents => {
+            "cpu_window constant_poll cpu_timing deadlines video_events ppu_stat"
+        }
+        _ => "",
+    };
+    for name in modules.split_whitespace().chain(extra.split_whitespace()) {
         let path = format!("src/guest/{name}.rs");
         fs::copy(root.join(&path), game.join(&path))?;
     }
@@ -109,7 +118,7 @@ pub fn run(o: Options) -> Result<()> {
     dir.create(&o.new_dir)?;
     let out = o.new_dir.canonicalize()?;
     let game = out.join("game");
-    prepare(&root, &o.irq_crate, &game)?;
+    prepare(&root, &o.irq_crate, &game, o.variant)?;
     let board = out.join("board");
     let mut build = Command::new("nu");
     configure(&mut build, o.variant);
@@ -158,9 +167,12 @@ fn configure(build: &mut Command, variant: Variant) {
         build.env(key, "1");
     }
     use Variant::{
-        Balanced, Blank, Combined, Commands, Deadline, Guarded, Span, Stream, WorkerClip,
+        Balanced, Blank, Combined, Commands, Deadline, EventControl, Events, Guarded, LongEvents,
+        Span, Stream, WorkerClip,
     };
-    let guarded = matches!(variant, Guarded | Balanced | Deadline | WorkerClip);
+    let events = matches!(variant, Events | LongEvents);
+    let clips = events || matches!(variant, WorkerClip | EventControl | Balanced);
+    let guarded = clips || matches!(variant, Guarded | Deadline);
     for (key, active) in [
         ("BLANK_BUS", matches!(variant, Blank)),
         ("IDLE_IRQ", !matches!(variant, Stream | Blank)),
@@ -170,7 +182,9 @@ fn configure(build: &mut Command, variant: Variant) {
         ),
         ("EVENT_SPAN", guarded || matches!(variant, Span | Combined)),
         ("LOCAL_LEVEL", guarded),
-        ("WORKER_CLIP", matches!(variant, WorkerClip | Balanced)),
+        ("WORKER_CLIP", clips),
+        ("VIDEO_EVENTS", events),
+        ("LONG_EVENTS", matches!(variant, LongEvents)),
         ("DEADLINE_JOBS", matches!(variant, Deadline | Balanced)),
     ] {
         build.env(key, if active { "1" } else { "0" });

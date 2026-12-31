@@ -1,6 +1,8 @@
 // Deterministic single-core consumer for testing queued audio on Xtensa.
 #[cfg(audio_stream)]
 pub(crate) unsafe fn notify_raster() {
+    #[cfg(video_events)]
+    super::video_events::consume();
     #[cfg(ppu_worker)]
     super::super::ppu_job::consume();
     super::super::audio_job::consume();

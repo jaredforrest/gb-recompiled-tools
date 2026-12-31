@@ -48,9 +48,9 @@ const BUSY: u32 = 2;
 const BATCH: usize = 16;
 // Only the current PPU owner reads or changes this flag. The release
 // and acquire on the PPU job transfer queue ownership with it.
-#[cfg(ppu_worker)]
+#[cfg(any(ppu_worker, video_events))]
 pub(crate) static mut PPU_OWNER: bool = false;
-#[cfg(not(ppu_worker))]
+#[cfg(not(any(ppu_worker, video_events)))]
 const PPU_OWNER: bool = false;
 static mut END: usize = 0;
 static mut DONE: usize = 0;

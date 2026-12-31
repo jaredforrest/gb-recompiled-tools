@@ -3,6 +3,8 @@
 pub unsafe extern "C" fn gb_poll_constant(c: *mut GBContext, ly: u32) {
     #[cfg(ppu_window)]
     if VIDEO_PREFIX != 0 { return; }
+    #[cfg(video_events)]
+    if video_events::active() { return; }
     if s3_cpu.owner != c || ly < 144 || (*c).safe_ticks <= 32 {
         return;
     }

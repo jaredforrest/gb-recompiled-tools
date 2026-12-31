@@ -70,6 +70,8 @@ pub unsafe extern "C" fn gbrt_timed_rst(ctx: *mut GBContext, vec: u8, return_add
 unsafe fn ly_wait_blocked(ctx: *mut GBContext) -> bool {
     #[cfg(ppu_window)]
     if VIDEO_PREFIX != 0 { return false; }
+    #[cfg(video_events)]
+    if video_events::active() { return true; }
     (*ctx).cgb_double_speed as i32 != 0
         || (*ctx).dma.pending as i32 != 0
         || (*ctx).dma.active as i32 != 0

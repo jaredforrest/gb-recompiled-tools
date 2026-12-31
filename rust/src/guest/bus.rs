@@ -33,11 +33,7 @@ unsafe extern "C" fn reserved_rom(ctx: *mut GBContext, addr: u16) -> u8 {
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe extern "C" fn gbrt_read8_impl(ctx: *mut GBContext, addr: u16, trigger_oam_bug: bool) -> u8 {
     let address = i32::from(addr);
-    if u32::from(addr).wrapping_sub(0x8000) < 8192
-        && s3_cpu.owner == ctx
-        && (*ctx).safe_ticks != 0
-        && s3_cpu.vram_safe as i32 != 0
-        && (*ctx).vram_bank == 0
+    if reserved_vram(ctx, addr)
     {
         return *(*ctx).vram.offset((address - 0x8000) as isize);
     }
@@ -109,11 +105,7 @@ unsafe extern "C" fn gbrt_write8_impl(
     value: u8,
     trigger_oam_bug: bool,
 ) {
-    if u32::from(addr).wrapping_sub(0x8000) < 8192
-        && s3_cpu.owner == ctx
-        && (*ctx).safe_ticks != 0
-        && s3_cpu.vram_safe as i32 != 0
-        && (*ctx).vram_bank == 0
+    if reserved_vram(ctx, addr)
     {
         if *(*ctx).vram.offset((i32::from(addr) - 0x8000) as isize) as i32 != value as i32 {
             video_changed(ctx, (addr as i32 - 0x8000) as u32);
@@ -139,6 +131,9 @@ unsafe extern "C" fn gbrt_write8_impl(
         ppu_write_register((*ctx).ppu.cast(), ctx, addr, value);
         return;
     }
+    #[cfg(video_events)]
+    if matches!(addr, 0xff42 | 0xff43 | 0xff47..=0xff4b) && reserved_io(ctx)
+        && video_events::write(ctx, addr, value) { return; }
     sync_bus!(ctx, addr, i32::from(addr));
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {
         return;
@@ -191,4 +186,13 @@ unsafe fn same_wave_level(ctx: *mut GBContext, value: u8) -> bool {
     let owned = true;
     let apu = (*ctx).apu.cast::<super::audio::GBAudio>();
     owned && !apu.is_null() && (*apu).nr52 & 0x80 != 0 && (*apu).ch3.nr32 == value
+}
+
+#[inline(always)]
+unsafe fn reserved_vram(ctx: *mut GBContext, addr: u16) -> bool {
+    u32::from(addr).wrapping_sub(0x8000) < 8192
+        && s3_cpu.owner == ctx
+        && (*ctx).safe_ticks != 0
+        && s3_cpu.vram_safe as i32 != 0
+        && (*ctx).vram_bank == 0
 }

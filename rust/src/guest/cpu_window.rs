@@ -17,6 +17,8 @@ unsafe extern "C" fn s3_commit(c: *mut GBContext) {
     }
     #[cfg(ppu_window)]
     finish_prefix(c);
+    #[cfg(video_events)]
+    if video_events::active() { video_events::join(c); }
     let elapsed = s3_cpu.span.wrapping_sub((*c).safe_ticks);
     (*c).safe_ticks = 0;
     s3_cpu.span = (*c).safe_ticks;
@@ -62,7 +64,6 @@ unsafe fn s3_window(c: *mut GBContext) -> u32 {
     let used = (*c).cycles.wrapping_sub((*c).run_cycle_budget_start);
     span.min((*c).run_cycle_budget.saturating_sub(used))
 }
-
 unsafe extern "C" fn s3_enter(c: *mut GBContext) {
     if compatible_window_cartridge(c)
         && (*c).cgb_double_speed == 0
@@ -88,6 +89,8 @@ unsafe extern "C" fn s3_take(c: *mut GBContext, n: u32) -> bool {
         return false;
     }
     (*c).safe_ticks = (*c).safe_ticks.wrapping_sub(n);
+    #[cfg(video_events)]
+    video_events::advance(c);
     #[cfg(ppu_window)]
     if s3_cpu.span.wrapping_sub((*c).safe_ticks) >= 2048 && VIDEO_PREFIX == 0 {
         publish_prefix(c, s3_cpu.span.wrapping_sub((*c).safe_ticks));
