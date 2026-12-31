@@ -15,7 +15,7 @@ pub struct Options {
     /// Also report frames above 15 ms in every one of the first N logs.
     #[arg(long)]
     cohort: Option<usize>,
-    /// Write one frame number per slice, zero outside the intersection of all logs.
+    /// Write one frame number per slice, zero outside the intersection of the cohort logs (default all).
     #[arg(long)]
     barrier_frames: Option<PathBuf>,
 }
@@ -79,11 +79,12 @@ pub fn run(options: Options) -> Result<()> {
         lines.push(format!("{},{},{}", i + 1, summary(part), playback(&text)?));
         samples.push(part.to_vec());
     }
-    if let Some(path) = options.barrier_frames {
-        export_selection(&samples, base.len(), path)?;
-    }
     if let Some(n) = options.cohort {
         report_cohort(&samples, n)?;
+    }
+    if let Some(path) = options.barrier_frames {
+        let n = options.cohort.unwrap_or(samples.len());
+        export_selection(&samples[..n], base.len(), path)?;
     }
     println!(
         "run,frames,mean_us,p99_us,under15,over_guest,ordinary_over20,pairs_over20,\
