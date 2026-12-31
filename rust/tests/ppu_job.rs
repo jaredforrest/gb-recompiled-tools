@@ -38,7 +38,7 @@ fn rollover_prefix_and_contended_handoffs() {
         last_sync_cycles: u32::MAX,
     };
     let stop = AtomicBool::new(false);
-    // The producer only accesses the sink after joining. Keep both
+    // SAFETY: The producer only accesses the sink after joining. Keep both
     // allocations alive until the worker exits.
     unsafe {
         queue::publish(&mut ctx);

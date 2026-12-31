@@ -5,7 +5,7 @@ use state::GBContext;
 
 impl GBContext {
     fn new(a: u8, flags: u8) -> Self {
-        // The zeroed context has no attached devices or callbacks. These
+        // SAFETY: The zeroed context has no attached devices or callbacks. These
         // arithmetic entry points only access initialized register bytes.
         let mut cpu: Self = unsafe { core::mem::zeroed() };
         cpu.af.word = u16::from_be_bytes([a, flags << 4]);
@@ -44,6 +44,7 @@ fn decimal_adjust_matches_two_stage_reference() {
                 }
             }
             let expected = flags & 5 | u8::from(v & 256 != 0) | u8::from(v as u8 == 0) << 3;
+            // SAFETY: DAA accesses only the local CPU accumulator and flag fields initialized by new.
             unsafe { gb_daa(&mut cpu) }
             assert_eq!(cpu.state(), (v as u8, expected));
         }
@@ -75,6 +76,7 @@ fn shifts_and_flags() {
             }
             for bit in 0..8 {
                 let mut cpu = GBContext::new(v, 14 | carry);
+                // SAFETY: The bit index is below eight and the flag register is exclusively borrowed.
                 unsafe { gb_bit(&mut cpu, bit, v) }
                 assert_eq!(
                     cpu.state(),

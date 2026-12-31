@@ -121,6 +121,7 @@ include!("startup.rs");
 include!("floor.rs");
 #[no_mangle]
 unsafe extern "C" fn board_poll() -> u8 {
+    // SAFETY: A button stores booleans and signed timestamps. Zero is the initial released state.
     static mut BUTTONS: [Button; 2] = unsafe { core::mem::zeroed() };
     let mut mask = 0;
     for (i, pin) in [0, 18].into_iter().enumerate() {

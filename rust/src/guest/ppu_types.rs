@@ -111,3 +111,10 @@ pub struct ScanlineSprite {
     pub hi: u8,
 }
 pub type LcdStartupPhase = u32;
+
+#[cfg(test)]
+impl Strip {
+    fn blank() -> Self {
+        Self { tag: 0, words: [0; 22], shades: [0; 184], start: 0 }
+    }
+}

@@ -18,9 +18,11 @@ use audio::*;
 use state::*;
 use std::sync::Mutex;
 #[no_mangle]
+// SAFETY: AudioStats contains only counters and floating point metrics, all valid at zero.
 static mut g_audio_stats: AudioStats = unsafe { core::mem::zeroed() };
 static STEREO: Mutex<Vec<i16>> = Mutex::new(Vec::new());
 static MONO: Mutex<Vec<i16>> = Mutex::new(Vec::new());
+static MIXER: Mutex<()> = Mutex::new(());
 #[no_mangle]
 unsafe extern "C" fn gb_audio_callback(_: *mut GBContext, left: i16, right: i16) {
     STEREO.lock().unwrap().extend([left, right]);
@@ -34,6 +36,8 @@ unsafe extern "C" fn game_audio_submit(data: *const i16, len: usize) {
 
 #[test]
 fn sequencer_edges() {
+    let _guard = MIXER.lock().unwrap();
+    // SAFETY: The zeroed numeric APU has valid disabled channels. Only the local APU is stepped.
     unsafe {
         let mut a: GBAudio = core::mem::zeroed();
         a.nr52 = 128;
@@ -81,6 +85,8 @@ mod streams;
 
 #[test]
 fn pcm_registers() {
+    let _guard = MIXER.lock().unwrap();
+    // SAFETY: Each PCM read uses this initialized register bank with bounded channel positions.
     unsafe {
         let mut a: GBAudio = core::mem::zeroed();
         a.nr52 = 128;
@@ -128,6 +134,8 @@ fn pcm_registers() {
 
 #[test]
 fn divider_and_lengths() {
+    let _guard = MIXER.lock().unwrap();
+    // SAFETY: Divider reset receives an exclusive, live register bank with all lengths set locally.
     unsafe {
         for double in [false, true] {
             let mut a: GBAudio = core::mem::zeroed();
@@ -157,40 +165,5 @@ fn divider_and_lengths() {
     }
 }
 
-#[test]
-fn dmg_wave_reload_and_power() {
-    unsafe {
-        let mut c: GBContext = core::mem::zeroed();
-        let mut a: GBAudio = core::mem::zeroed();
-        c.apu = (&raw mut a).cast();
-        gb_audio_reset(c.apu);
-        let ctx = &raw mut c;
-        for (port, value) in [
-            (0x26, 0),
-            (0x30, 0x42),
-            (0x31, 0xab),
-            (0x1b, 0xfd),
-            (0x26, 128),
-            (0x1a, 128),
-            (0x1d, 0xf8),
-            (0x1e, 0x87),
-            (0x1d, 0xfe),
-        ] {
-            gb_audio_write(ctx, 0xff00 + port, value);
-        }
-        assert_eq!(a.ch3.length_counter, 3);
-        // First fetch at 6 + 16 dots, then every 4 after the frequency change.
-        for dot in 1..=30 {
-            gb_audio_step(ctx, 1);
-            let expected = match dot {
-                22 | 23 => 0x42,
-                26 | 27 | 30 => 0xab,
-                _ => 0xff,
-            };
-            assert_eq!(gb_audio_read(ctx, 0xff3f), expected, "dot {dot}");
-        }
-        gb_audio_write(ctx, 0xff26, 0);
-        assert_eq!(gb_audio_read(ctx, 0xff31), 0xab);
-        assert_eq!(a.ch3.length_counter, 3);
-    }
-}
+#[path = "audio/power.rs"]
+mod power;

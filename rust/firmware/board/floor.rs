@@ -1,6 +1,7 @@
 // The stage is read at runtime to keep the executable layout constant.
 #[inline(always)]
 pub(crate) fn stage() -> u32 {
+    // SAFETY: STAGE is an aligned static u32 initialized by the route generator and never written.
     unsafe { core::ptr::addr_of!(STAGE).read_volatile() }
 }
 

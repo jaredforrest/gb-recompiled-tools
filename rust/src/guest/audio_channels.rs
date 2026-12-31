@@ -157,6 +157,7 @@ mod wave_tests {
         for first in [0, 2, 10, 38, 4096, 4104] {
             for freq in [0, 1, 2000, 2032, 2046, 2047] {
                 for cycles in [0, 1, 2, 3, 95, 96, 383, 384, 8192] {
+                    // SAFETY: Channel3 contains only scalar registers, counters, bools and a byte array.
                     let mut wave: Channel3 = unsafe { core::mem::zeroed() };
                     wave.freq = first;
                     wave.nr33 = freq as u8;

@@ -59,6 +59,7 @@ fn intervals_are_consumed_once_in_order_across_barriers() {
         audio_pending_cpu_cycles: 0,
         audio_cycles_until_event: 0,
     };
+    // SAFETY: No worker exists yet. The CPU and its sink remain live until after the final join.
     unsafe {
         for i in 0..19 {
             publish(&mut cpu, i);
@@ -74,6 +75,7 @@ fn intervals_are_consumed_once_in_order_across_barriers() {
     std::thread::scope(|scope| {
         scope.spawn(|| {
             while !stop.load(Ordering::Acquire) {
+                // SAFETY: This is the only consumer and its scope cannot outlive the sink.
                 unsafe { queue::consume() }
                 std::hint::spin_loop();
             }
@@ -81,11 +83,13 @@ fn intervals_are_consumed_once_in_order_across_barriers() {
         for i in 19..100_000 {
             publish(&mut cpu, i);
             if i % 13 == 0 {
+                // SAFETY: Only the producer may join the queue and the scoped consumer is still live.
                 unsafe { queue::finish() }
             }
         }
         stop.store(true, Ordering::Release);
     });
+    // SAFETY: The worker has joined and the final producer barrier has drained the queue.
     let (remote, local, _) = unsafe { queue::totals() };
     assert_eq!(remote + local, 100_000);
     let mut jobs = sink.into_iter();
@@ -97,10 +101,12 @@ fn intervals_are_consumed_once_in_order_across_barriers() {
     }
     assert!(jobs.next().is_none());
     #[cfg(av_commands)]
+    // SAFETY: The consumer has joined and can no longer update the command counter.
     assert_eq!(unsafe { queue::command_count() }, 50000);
 }
 
 fn publish(cpu: &mut state::GBContext, i: u32) {
+    // SAFETY: The sole producer queues the test CPU whose sink lives through the worker join.
     unsafe {
         cpu.audio_pending_old_div = i as u16;
         cpu.audio_pending_cpu_cycles = 16384 + i;

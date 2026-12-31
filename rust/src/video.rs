@@ -71,12 +71,14 @@ mod tests {
         for m in [0, u32::MAX, 0x7fffffff, 0x80000000, 0xa55555aa] {
             let mut dst = [0x5a; 5760];
             let mask = [m; 5];
+            // SAFETY: The two spans cover five mask words and operate on separate full-frame buffers.
             unsafe {
                 for (a, b) in [(0, 2), (2, 5)] {
                     ink_rows::<false>(src.as_ptr(), dst.as_mut_ptr(), mask.as_ptr(), a, b);
                 }
             }
             let mut fast = [0x5a; 5760];
+            // SAFETY: Five mask words bound the 144 rows. The 5760-byte output cannot alias the input.
             unsafe {
                 ink_rows::<true>(src.as_ptr(), fast.as_mut_ptr(), mask.as_ptr(), 0, 5);
             }

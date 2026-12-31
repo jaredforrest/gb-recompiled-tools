@@ -65,6 +65,8 @@ unsafe fn assert_streams(dots: u64) {
 
 #[test]
 fn sample_streams() {
+    let _guard = super::MIXER.lock().unwrap();
+    // SAFETY: Reset initializes the local APU and the test holds the mixer lock until both streams finish.
     unsafe {
         let mut c: GBContext = core::mem::zeroed();
         let mut a: GBAudio = core::mem::zeroed();

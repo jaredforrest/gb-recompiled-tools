@@ -25,6 +25,7 @@ mod sync_window_tests {
     #[test]
     fn reservation_stops_before_vblank_and_obeys_earlier_deadlines() {
         let _guard = super::super::ppu::tile_tests::VIDEO.lock().unwrap();
+        // SAFETY: VIDEO guards the PPU state. Both the 129 IO bytes and local PPU outlive the CPU probes.
         unsafe {
             let mut cpu: GBContext = core::mem::zeroed();
             let mut ppu: GBPPU = core::mem::zeroed();
@@ -68,6 +69,7 @@ mod sync_window_tests {
     #[test]
     fn pending_interrupts_block_only_serviceable_windows() {
         let _guard = super::super::ppu::tile_tests::VIDEO.lock().unwrap();
+        // SAFETY: The local CPU borrows the complete interrupt register bank and PPU under VIDEO.
         unsafe {
             let mut cpu: GBContext = core::mem::zeroed();
             let mut ppu: GBPPU = core::mem::zeroed();
@@ -124,6 +126,7 @@ mod io_window_tests {
     #[test]
     fn reserved_latches_preserve_inputs_and_audio_strobes() {
         let _guard = super::super::ppu::tile_tests::VIDEO.lock().unwrap();
+        // SAFETY: VIDEO serializes audio strobes and all pad, IO and APU pointers stay in this scope.
         unsafe {
             let mut cpu: GBContext = core::mem::zeroed();
             let mut apu: super::super::audio::GBAudio = core::mem::zeroed();

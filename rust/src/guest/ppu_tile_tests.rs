@@ -6,9 +6,10 @@ pub(crate) mod tile_tests {
     #[test]
     fn strip_keys_follow_changed_and_scrolled_pixels() {
         let _lock = VIDEO.lock().unwrap();
-        let mut strip: Strip = unsafe { core::mem::zeroed() };
+        let mut strip = Strip::blank();
         let mut pixels = [0u8; 160];
         let mut words: [u16; 21] = core::array::from_fn(|i| (2417 * i) as u16);
+        // SAFETY: VIDEO excludes other strip users. Restore slot zero before dropping the local strip.
         unsafe {
             let saved = strip_mem[0];
             strip_mem[0] = (&raw mut strip).cast();
@@ -51,6 +52,7 @@ pub(crate) mod tile_tests {
                     let mut out = [255u8; 20];
                     let mut expected = out;
                     expected[start..start + n].copy_from_slice(&tile.shades[first..first + n]);
+                    // SAFETY: first+n <= 8, start+n <= 15 and the tile and output arrays are disjoint.
                     unsafe {
                         copy_tile_fragment(
                             out.as_mut_ptr().add(start),
@@ -73,6 +75,7 @@ pub(crate) mod tile_tests {
         glitches: [unsafe extern "C" fn(*mut GBContext, u16); 2],
     ) {
         let _guard = VIDEO.lock().unwrap();
+        // SAFETY: VIDEO serializes the callbacks. OAM and WRAM point into the live local arrays.
         unsafe {
             let mut oam = [0u8; 160];
             let mut ctx: GBContext = core::mem::zeroed();

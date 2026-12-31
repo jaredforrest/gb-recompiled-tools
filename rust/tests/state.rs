@@ -4,7 +4,7 @@ use state::*;
 
 #[test]
 fn flag_round_trip_preserves_accumulator_and_masks_low_nibble() {
-    // Context only contains integers, pointers, booleans and optional callbacks.
+    // SAFETY: Context only contains integers, pointers, booleans and optional callbacks.
     let mut cpu: GBContext = unsafe { core::mem::zeroed() };
     for word in 0..=u16::MAX {
         cpu.af.word = word;

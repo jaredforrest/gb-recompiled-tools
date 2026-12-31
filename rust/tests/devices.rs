@@ -19,7 +19,7 @@ include!("../src/guest/timer.rs");
 include!("../src/guest/serial.rs");
 
 fn context(io: &mut [u8; 16]) -> GBContext {
-    // Numeric fields, nullable callbacks and unbound pointers accept zero.
+    // SAFETY: Numeric fields, nullable callbacks and unbound pointers accept zero.
     let mut cpu: GBContext = unsafe { core::mem::zeroed() };
     cpu.io = io.as_mut_ptr();
     cpu
@@ -40,6 +40,7 @@ fn batched_timer_matches_single_cycles() {
             c.tima_reload_pending = pending;
         }
         for cycles in [0, 1, 2, 1, 4, 7, 16, 32, 257, 1024] {
+            // SAFETY: The two contexts have distinct, live IO arrays covering all timer and interrupt registers.
             unsafe {
                 gb_timer_tick_scalar(&mut slow, cycles);
                 gb_timer_tick(&mut fast, cycles)
@@ -70,6 +71,7 @@ fn overflow_and_write_collisions() {
         io[TIMA] = 255;
         io[TMA] = 42;
         c.div_counter = 15;
+        // SAFETY: The timer accesses only c and its 16-byte IO bank, retained throughout each delay.
         unsafe {
             gb_timer_tick(&mut c, 1 + delay);
             assert_eq!((io[TIMA], io[15]), if delay < 4 { (0, 0) } else { (42, 4) });
@@ -92,17 +94,21 @@ fn divider_reset_and_control_edges() {
         c.div_counter = mask;
         io[TAC] = enabled;
         io[TIMA] = 1;
+        // SAFETY: The context keeps the live IO bank and has no attached APU to call on reset.
         unsafe { gb_timer_write_div(&mut c) }
         assert_eq!((c.div_counter, io[DIV], io[TIMA]), (0, 0, 2));
         c.div_counter = mask;
         c.config.model = GB_MODEL_DMG;
+        // SAFETY: TAC and TIMA are in the same live 16-byte IO bank, with no callbacks enabled.
         unsafe { gb_timer_write_tac(&mut c, 0) }
         assert_eq!(io[TIMA], 3);
         c.div_counter = mask * 2;
+        // SAFETY: This exclusive DMG context retains its IO storage across the divider change.
         unsafe { gb_timer_write_tac(&mut c, enabled) }
         assert_eq!(io[TIMA], 4);
         c.div_counter = mask;
         c.config.model = GB_MODEL_CGB;
+        // SAFETY: Changing the model leaves the IO pointer and bounds unchanged for the CGB write.
         unsafe { gb_timer_write_tac(&mut c, 0) }
         assert_eq!(io[TIMA], 4);
     }

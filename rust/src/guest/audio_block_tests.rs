@@ -14,6 +14,7 @@ fn block_deltas_follow_the_sample_clock() {
 }
 
 fn check_mix(pattern: u8, route: u32, level: u8, phase: u32) {
+    // SAFETY: Resetting this register bank clears only numeric samples, counters and bools.
     let mut apu: GBAudio = unsafe { core::mem::zeroed() };
     let wave = &mut apu.ch3;
     wave.enabled = true;
@@ -26,6 +27,7 @@ fn check_mix(pattern: u8, route: u32, level: u8, phase: u32) {
     wave.wave_ram.fill(pattern);
     let mut reference = *wave;
     let mut mix = [0u32; 88];
+    // SAFETY: The APU is exclusive and 8192 dots at 44100 Hz emit at most 87 samples into 88 slots.
     unsafe { block_wave(&mut apu, 8192, phase, route, &mut mix) };
     let mut position = phase;
     let mut integrated = 0u32;

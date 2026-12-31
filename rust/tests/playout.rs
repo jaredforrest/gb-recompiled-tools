@@ -43,6 +43,7 @@ mod driver {
         #[test]
         fn newest_due_with_coalescing_and_panel_stalls() {
             let _guard = crate::SERIAL.lock().unwrap();
+            // SAFETY: SERIAL excludes other clock and queue mutations until panel copies have completed.
             unsafe {
                 let mut pixels = [0u32; 5760];
                 let mut panel = [0u8; BYTES];
@@ -83,6 +84,7 @@ mod driver {
         #[test]
         fn audio_preserves_order_and_copies_the_staging_buffer() {
             let _guard = crate::SERIAL.lock().unwrap();
+            // SAFETY: SERIAL protects the audio state and each submit synchronously copies 512 live samples.
             unsafe {
                 // The audio test uses only the audio state and the shared clock.
                 let mut data = [7i16; 512];

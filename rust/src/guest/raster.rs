@@ -20,6 +20,7 @@ struct Row {
 // for a live key or multiple disjoint spans on one line. Each extra
 // job consumes one slot, so the maximum queue length is 144 + EXTRA + CLIPS + FETCHES.
 const EXTRA: usize = 12;
+// SAFETY: LineKey is entirely integer fields and nested integer arrays, all valid when zero.
 static mut SPANS: [super::LineKey; EXTRA] = unsafe { core::mem::zeroed() };
 static mut USED: usize = 0;
 #[cfg(clip_jobs)]

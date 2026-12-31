@@ -12,6 +12,7 @@ fn idle_irq_matches_ordered_interrupt_and_poll() {
     rom[0x21a..0x21c].copy_from_slice(&[0xf1, 0xd9]);
     rom[0x300..0x306].copy_from_slice(&[0x76, 0xf0, 0x8a, 0xa7, 0x20, 0xfa]);
     for dot in [1, 16, 57] {
+        // SAFETY: The ROM and scratch state remain live for this synchronous run under the VIDEO lock.
         let mut run = |fast| unsafe {
             #[cfg(event_span)]
             if fast && dot == 1 {

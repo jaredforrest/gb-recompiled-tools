@@ -60,6 +60,7 @@ struct SnapshotBlocks {
 impl Drop for SnapshotBlocks {
     fn drop(&mut self) {
         for block in self.data {
+            // SAFETY: Each slot is null or its own malloc result. Drop consumes each allocation once.
             unsafe {
                 free(block);
             }

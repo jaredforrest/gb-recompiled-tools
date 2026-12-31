@@ -88,7 +88,7 @@ unsafe extern "C" fn compat_palette_index(ctx: *const GBContext) -> u8 {
             } else {
                 0
             };
-            if fourth as core::ffi::c_char
+            if fourth as u8
                 != compat_dup_fourth_letters[i - compat_first_duplicate_index]
             {
                 continue;

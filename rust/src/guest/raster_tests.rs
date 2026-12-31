@@ -3,6 +3,7 @@
 fn queued_spans_keep_live_keys_and_release_slots_at_join() {
     use super::{strip_mem, tile_tests::VIDEO, Strip};
     let _guard = VIDEO.lock().unwrap();
+    // SAFETY: VIDEO guards the queue and finish drains references to the local strips before exit.
     unsafe {
         finish();
         let mut pixels = [255u8; 160 * 12];
@@ -47,6 +48,7 @@ fn queued_spans_keep_live_keys_and_release_slots_at_join() {
 #[test]
 fn clips_freeze_vram_and_palette_at_every_alignment() {
     let _guard = super::tile_tests::VIDEO.lock().unwrap();
+    // SAFETY: VIDEO excludes other submitters. Each offset leaves 8 KiB of VRAM and jobs finish here.
     unsafe {
         finish();
         let mut p: super::GBPPU = core::mem::zeroed();
@@ -86,6 +88,7 @@ fn clips_freeze_vram_and_palette_at_every_alignment() {
 #[test]
 fn clip_overflow_leaves_immediate_path_and_next_frame_available() {
     let _guard = super::tile_tests::VIDEO.lock().unwrap();
+    // SAFETY: The sole queue producer keeps VRAM and the destination alive through overflow and join.
     unsafe {
         finish();
         let mut p: super::GBPPU = core::mem::zeroed();
@@ -116,6 +119,7 @@ fn clip_overflow_leaves_immediate_path_and_next_frame_available() {
 fn fetch_jobs_freeze_vram_until_join_and_refresh_changed_pages() {
     use super::{strip_mem, tile_tests::VIDEO, Strip};
     let _guard = VIDEO.lock().unwrap();
+    // SAFETY: VIDEO guards strip slot 9. Each fetch joins before the test reuses its backing memory.
     unsafe {
         finish();
         let mut p: super::GBPPU = core::mem::zeroed();

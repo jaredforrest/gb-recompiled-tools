@@ -30,11 +30,7 @@ static mut compat_palette_per_checksum: [u8; 94] = [
     6, 5, 33, 25, 42, 42, 40, 2, 16, 25, 42, 42, 5, 0, 39, 36, 22, 25, 6, 32, 12, 36, 11, 39, 18,
     39, 24, 31, 50, 17, 46, 6, 27, 0, 47, 41, 41, 0, 0, 19, 34, 23, 18, 29,
 ];
-static mut compat_dup_fourth_letters: [::core::ffi::c_char; 30] = unsafe {
-    ::core::mem::transmute::<[u8; 30], [::core::ffi::c_char; 30]>(
-        *b"BEFAARBEKEK R-URAR INAILICE R\0",
-    )
-};
+static compat_dup_fourth_letters: [u8; 30] = *b"BEFAARBEKEK R-URAR INAILICE R\0";
 static mut compat_first_duplicate_index: usize = 65;
 static mut compat_palette_combo_offsets: [u8; 165] = [
     16, 16, 116, 72, 72, 72, 80, 80, 80, 96, 96, 96, 36, 36, 36, 0, 0, 0, 108, 108, 108, 20, 20,

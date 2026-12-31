@@ -190,7 +190,7 @@ fn slide_pixels(strip: &mut Strip, right: bool) {
         let base = if right { 36 - 4 * step } else { 4 * step };
         let src = base + if right { 0 } else { 6 };
         let dst = base + if right { 6 } else { 0 };
-        // Four words at a time, with six words between source and
+        // SAFETY: Four words at a time, with six words between source and
         // destination. Both groups are inside the 46-word array.
         unsafe { core::ptr::copy_nonoverlapping(p.add(src), p.add(dst), 4) }
     }

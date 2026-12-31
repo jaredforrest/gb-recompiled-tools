@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn halt_polls_at_first_possible_hblank_or_earlier_deadline() {
     let _guard = super::super::ppu::tile_tests::VIDEO.lock().unwrap();
+    // SAFETY: Both PPU and IO pointers stay live under VIDEO through the final interrupt poll.
     unsafe {
         let mut c: GBContext = core::mem::zeroed();
         let mut p: GBPPU = core::mem::zeroed();
@@ -48,6 +49,7 @@ fn native_interrupt_matches_ordered_entry() {
             if flags & enable == 0 {
                 continue;
             }
+            // SAFETY: Each run owns the CPU, PPU, IO and WRAM stack backing until interrupt entry completes.
             let run = |step| unsafe {
                 let mut c: GBContext = core::mem::zeroed();
                 let mut p: GBPPU = core::mem::zeroed();

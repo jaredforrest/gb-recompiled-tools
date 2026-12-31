@@ -1,6 +1,7 @@
     #[test]
     fn viewport_matches_every_scroll_and_alignment() {
         let mut strip = [0u32; 46];
+        // SAFETY: Each 160-byte copy fits the 184-byte source and 168-byte destination at these offsets.
         unsafe {
             let src = strip.as_mut_ptr().cast::<u8>();
             for i in 0..184 {
@@ -28,7 +29,7 @@
     #[test]
     fn scroll_preserves_overlapping_rows_and_edges() {
         for right in [false, true] {
-            let mut strip: Strip = unsafe { core::mem::zeroed() };
+            let mut strip = Strip::blank();
             strip.words = core::array::from_fn(|i| (257 * i) as u16);
             strip.shades = core::array::from_fn(|i| i as u8);
             let mut expected = strip;
@@ -48,6 +49,7 @@
                 let mut b = [0u16; 21];
                 b[1-offset..21-offset].copy_from_slice(&a[..20]);
                 let b = &mut b[1-offset..];
+                // SAFETY: Each pointer starts at a 20-word subslice, including the offset-one case.
                 unsafe {
                     assert!(shifted_match(a.as_ptr(), b.as_ptr()));
                     for j in 0..20 {
@@ -64,6 +66,7 @@
     fn strip_equality_checks_alignment_and_last_pixel_pair() {
         let a = [0u32; 11];
         let mut b = a;
+        // SAFETY: Both arrays hold 22 aligned halfwords and delta + size is at most 22.
         unsafe {
             let src = a.as_ptr().cast::<u16>();
             for delta in [0, 1] {
@@ -87,6 +90,7 @@
         // bytes at opposite alignments, including signed tiles and map wrap.
         let mut storage = [0u16; 8193];
         let base = storage.as_mut_ptr().cast::<u8>();
+        // SAFETY: VIDEO guards the band cache. Both 8192-byte regions fit the 16386-byte backing array.
         unsafe {
             for offset in [0, 8193] {
                 for i in 0..8192 {

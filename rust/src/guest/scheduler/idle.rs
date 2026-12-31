@@ -154,10 +154,12 @@ fn guard_reads_live_hram_and_both_flag_representations() {
         ticks: 140,
     };
     let mut hram = [0u8; 127];
+    // SAFETY: The inactive CPU accepts zeroed registers and null peripheral pointers.
     let mut c: GBContext = unsafe { core::mem::zeroed() };
     c.hram = hram.as_mut_ptr();
     c.af.word = 0x7220;
     c.f_h = 1;
+    // SAFETY: path reads HRAM offsets 3 and 5 from the attached 127-byte local buffer.
     let ok = |c: &GBContext| unsafe { stable_registers(c, path) };
     assert!(!ok(&c));
     hram[5] = 0x72;

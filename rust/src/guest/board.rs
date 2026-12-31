@@ -27,6 +27,7 @@ extern "C" {
 
 #[inline]
 fn now() -> i64 {
+    // SAFETY: The ESP timer reads the platform clock without borrowing caller storage.
     unsafe { esp_timer_get_time() }
 }
 

@@ -40,6 +40,7 @@ fn check_control(c: &mut GBContext, io: &mut [u8; 16], value: u8) {
     io.fill(0);
     io[1] = 0x5a;
     io[15] = 0x21;
+    // SAFETY: c.io was rebound to this 16-byte array, including both serial registers.
     unsafe { serial_write(c, value) }
     let sc = value | if model == GB_MODEL_DMG { 0x7e } else { 0x7c };
     assert_eq!(io[2], sc);
@@ -61,12 +62,14 @@ fn check_control(c: &mut GBContext, io: &mut [u8; 16], value: u8) {
         (active as u8, fast as u8, duration)
     );
     if active {
+        // SAFETY: Active transfers have positive duration and keep the callback buffer attached.
         unsafe { gb_serial_tick(c, duration - 1) }
         assert_eq!(
             (io[12], io[1], c.serial_transfer.cycles_remaining),
             (0, 0x5a, 1)
         );
     }
+    // SAFETY: Completion and idle ticks run synchronously while all 16 IO bytes remain live.
     unsafe {
         gb_serial_tick(c, 1);
         gb_serial_tick(c, 4096)
@@ -89,6 +92,7 @@ fn serial_cancel_and_restart() {
     c.config.enable_serial = true;
     c.callbacks.on_serial_byte = Some(capture);
     io[SERIAL_DATA] = 42;
+    // SAFETY: capture records the callback inside this same live IO array, at offsets below 16.
     unsafe {
         serial_write(&mut c, 0x81);
         gb_serial_tick(&mut c, 4095);
@@ -113,6 +117,7 @@ fn dmg_serial_uses_divider_phase() {
     c.config.enable_serial = true;
     for phase in 0..256 {
         c.div_counter = 0xab00 | phase;
+        // SAFETY: Serial ticks use the attached IO array, with no callback registered in this context.
         unsafe {
             serial_write(&mut c, 0x81);
             gb_serial_tick(&mut c, 4095 - u32::from(phase));

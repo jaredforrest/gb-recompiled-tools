@@ -128,6 +128,7 @@ fn cases(modes: [(u8, u8); 3], mut run: impl FnMut(u8, u8, u8, u8)) {
 fn compare_window_timing() {
     let _guard = gpu::tile_tests::VIDEO.lock().unwrap();
     cases([(0xe3, 0), (0xf7, 7), (0xb1, 3)], |wx, wy, lcdc, scx| {
+        // SAFETY: VIDEO serializes the global GPU scratch buffers across these replay runs.
         let run = |batch| unsafe { replay(wx, wy, lcdc, scx, batch) };
         for (i, (a, b)) in run(true).iter().zip(run(false)).enumerate() {
             if let Some(pos) = a.iter().zip(b.iter()).position(|(x, y)| x != y) {
@@ -157,6 +158,7 @@ fn main() {
     #[cfg(raster_worker)]
     let handle = std::thread::spawn(|| {
         while !STOP.load(Ordering::Acquire) {
+            // SAFETY: The single raster worker consumes only jobs published by the producer before STOP.
             unsafe { raster::consume() }
             std::hint::spin_loop();
         }
@@ -171,6 +173,7 @@ fn main() {
     };
     cases(modes, |wx, wy, lcdc, scx| {
         for batch in [true, false] {
+            // SAFETY: This process has one replay producer and finishes raster work before returning results.
             for result in unsafe { replay(wx, wy, lcdc, scx, batch) } {
                 out.write_all(&result).unwrap();
             }
@@ -180,6 +183,7 @@ fn main() {
     {
         STOP.store(true, Ordering::Release);
         handle.join().unwrap();
+        // SAFETY: Joining the raster worker excludes changes to the counters during this read.
         let (remote, local) = unsafe { raster::totals() };
         eprintln!("raster rows remote={remote} local={local}");
         assert!(remote > 0 && local > 0);
