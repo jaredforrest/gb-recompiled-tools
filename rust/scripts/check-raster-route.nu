@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 # Compare every framebuffer byte, checkpoint, audio sample and dirty mask in disposable builds.
-use raster/inputs.nu setup
+use raster/inputs.nu [setup access-counts]
 use private.nu [digest verify]
 use firmware-config.nu [enabled require validate-video]
 
@@ -53,6 +53,7 @@ def execute [work: path root: path rom: path rows: path threaded: bool] {
     }
     let options = (if $threaded or ($env.COMPILED_CART? | is-not-empty) { flags $threaded } else { [] })
     if $threaded and (enabled PARALLEL_ROWS) { counters $work }
+    if $threaded and (enabled ACCESS_PROFILE) { access-counts $work }
     let test = ($work | path join test)
     let output = ($work | path join result)
     rustc --edition 2021 -Awarnings -O ...$options ($work | path join src lib.rs) -o $test

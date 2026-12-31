@@ -40,3 +40,17 @@ export def setup [root: path work: path size: int] {
     ^grep -q 'extend_from_slice' src/guest/gbrt.rs
     ^grep -q 'out.write_all' src/guest/gbrt.rs
 }
+
+# Instrument disposable host sources only. Capture successful shortcuts
+# by slice so a fixed selection can be applied after the run.
+export def access-counts [work: path] {
+    cd ($work | path join src guest)
+    ^echo 'static mut STAMPS: [u32; 3] = [0; 3];' out>> gbrt.rs
+    ^sed -i '/Some((divider_at/i\    STAMPS[0] += 1;
+    /bus_write_device(ctx, addr, value);/i\    STAMPS[1] += 1;STAMPS[2] += u32::from(addr==0xff1c);' reserved_devices.rs
+    ^grep -Fq 'STAMPS[0] +=' reserved_devices.rs
+    ^grep -Fq 'STAMPS[1] +=' reserved_devices.rs
+    ^sed -i '/let frame: .*core::slice::from_raw_parts/i\
+        eprintln!("ACCESS {} {} {} {} {}",j+1,i+1,STAMPS[0],STAMPS[1],STAMPS[2]);STAMPS=[0;3];' gbrt.rs
+    ^grep -Fq 'ACCESS ' gbrt.rs
+}
