@@ -2,6 +2,8 @@
 
 These are opt-in comparisons against [the idle IRQ build](PIPELINE.md). Each recording covers the same first 51 rows of the Japanese Yellow v1.0 DMG replay. Both cores ran at a configured 40 MHz with radios off. Board buttons and scripted inputs, the e-paper driver, I²S, the 18 ms video queue and the 45 ms audio queue remained enabled. There is no unscripted live tail. The clock samples for the first six runs were 39,983–39,994 kHz.
 
+**Use guarded for the best measured emulation timing.** The two runs reached 87.71–87.72% under 15 ms. The same 1,305 frames exceeded 15 ms in both runs. Keep span as an output comparison. Guarded incurred two additional audio block drops per run and issued fewer panel calls. All options remain experimental.
+
 ## Hardware results
 
 One run contains 10,831 guest slices grouped into 10,784 frames. The strict under-15 count includes all frames. Ordinary counts exclude the 11 multi-slice transitions. Adjacent pairs overlap and include transitions. A guest deadline is usually 16.74 ms. The time available depends on the actual guest cycles. The last two columns concern playback and can disagree with the emulation work measurements.
@@ -34,6 +36,21 @@ The 424 chosen slices include all 60 opening slices and 275 lab slices. The tabl
 | Native paths | 48.1% | 34.7% | 7.15 | 2.51 | 1.61 |
 | All A | 43.4% | 31.0% | 7.20 | 2.44 | 1.15 |
 | All B | 43.8% | 31.5% | 7.18 | 2.50 | 1.19 |
+
+## Follow-up on the board
+
+The guarded variant combines span and commands while leaving NR32 wave-volume writes on the CPU. This lets repeated values take the original fast path without first waiting for ownership of the APU. The register-only variant also enables 34 additional native paths covering 356 sites, excluding new regions that require memory guards. Its regression means the extra memory guards alone cannot explain the slowdown.
+
+| Build in test order | Mean ms | p99 ms | Under 15 ms | Missed guest deadline | Ordinary >20 ms | Pairs >20 ms | Late slices | Dropped audio blocks |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [Span repeat](../benchmarks/floor/arch-span-repeat.trace) | 10.423 | 22.351 | 9,351 | 915 | 231 | 47 | 269 | 21 |
+| [Guarded A](../benchmarks/floor/arch-guarded-a.trace) | 10.199 | 21.983 | 9,459 | 839 | 215 | 45 | 230 | 23 |
+| [Register paths](../benchmarks/floor/arch-registers.trace) | 11.342 | 23.938 | 8,245 | 2,086 | 915 | 404 | 916 | 34 |
+| [Guarded B](../benchmarks/floor/arch-guarded-b.trace) | 10.199 | 21.981 | 9,460 | 848 | 213 | 44 | 232 | 23 |
+
+Guarded queued 33,772 writes. Frames over 35 ms returned from 130 to 11 including transitions. The worst ordinary frame still cost 40.60 ms. In the lab, both guarded runs exceeded 15 ms on 658 frames. Core 1 interrupt wait was 29.1–30.3% in the lab and 41.6–42.1% in the opening. Lab core 0 audio samples fell to 1.15–1.20 per probe. CPU and memory still accounted for 5.70–5.75 and PPU for 2.52–2.59. The next experiment should separate native entry, early return and fallback costs. Increasing worker utilization alone gave misleading results in the first comparison.
+
+The guarded application used 2,327,936 bytes and the register version used 2,338,944. The panel driver recorded 2,329 and 2,334 calls versus 2,408 for the span repeat. All ten runs matched all 51 checkpoints. Each of the two sessions started with two matching full reads and chip verification and ended with full 8 MiB verification and a return to the original Games menu.
 
 ## Accuracy and reproduction
 
@@ -76,7 +93,8 @@ nu scripts/check-stat-stream.nu
 cd ..
 dir=benchmarks/floor
 cargo run --locked -- retest "$dir"/arch-{control,commands,span,paths,combined-a,combined-b}.trace
+cargo run --locked -- retest "$dir"/arch-{span-repeat,guarded-a,registers,guarded-b}.trace
 cargo run --locked -- dual-samples "$dir/idle-a.trace" "$dir/arch-span.trace" "$OUT/span/board.nm" "$OUT/symbols.csv"
 ```
 
-Use the exact symbol table for each capture. Small link layout changes can invalidate symbol attribution. Keep ROMs, generated code, symbols, firmware, backups and raw serial output private. The build commands never flash a device.
+The original idle, commands and broad native-only measurements used an older inlined idle loop. Current pipeline builds for those three controls differ in binary layout. Span, combined, guarded and register-path firmware reproduced byte for byte with the frozen training inputs. Use the exact symbol table for each capture. Small link layout changes can invalidate symbol attribution. Keep ROMs, generated code, symbols, firmware, backups and raw serial output private. The build commands never flash a device.
