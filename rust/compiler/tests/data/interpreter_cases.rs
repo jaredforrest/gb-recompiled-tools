@@ -12,7 +12,7 @@ pub unsafe fn check_interpreter() {
                     0xd3 | 0xdb | 0xdd | 0xe3 | 0xe4 | 0xeb | 0xec | 0xed | 0xf4 | 0xfc | 0xfd
                 );
             for flags in 0..if unused { 1 } else { 16u8 } {
-                check_opcode(page, op, flags, hash, &mut rom, &mut io);
+                check_opcode((page, op), flags, hash, &mut rom, &mut io);
             }
         }
     }
@@ -54,8 +54,7 @@ pub unsafe fn check_interpreter() {
     assert_eq!(cpu.total_interpreter_instructions - count, 3);
 }
 unsafe fn check_opcode(
-    page: usize,
-    op: u8,
+    (page, op): (usize, u8),
     flags: u8,
     hash: &mut u64,
     rom: &mut [u8],

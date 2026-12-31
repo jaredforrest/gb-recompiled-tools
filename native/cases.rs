@@ -4,6 +4,8 @@ use super::{
     cartridge, gb_context_create, gb_context_destroy, gb_debug_step,
     gbrt_dispatch_fallback_tracking_enabled, GBContext, GB_EXECUTION_INTERPRETER,
 };
+#[path = "arms.rs"]
+mod arms;
 #[path = "chains.rs"]
 mod chains;
 #[path = "compare.rs"]
@@ -63,63 +65,6 @@ impl Pair {
         assert_eq!(before, (*a).total_interpreter_instructions);
         compare::check(a, self.reference, trace);
     }
-}
-
-struct Arm {
-    bank: u16,
-    source: u16,
-    first: u16,
-    join: u16,
-    length: u16,
-}
-
-unsafe fn trial(pair: &Pair, arm: &Arm, rng: &mut Random, branches: bool, trace: bool) -> u64 {
-    pair.prepare(arm.bank, if branches { arm.source } else { arm.first }, rng);
-    if branches {
-        pair.step(trace);
-        // The already observed successor need not be the arm's rejoin.
-        // Both machines must agree on that successor, then this trial ends.
-        if (*pair.compiled).pc != arm.first {
-            return 1;
-        }
-    }
-    for _ in 0..arm.length {
-        pair.step(trace);
-    }
-    assert_eq!((*pair.compiled).pc, arm.join);
-    u64::from(arm.length) + u64::from(branches)
-}
-
-unsafe fn arms(pair: &Pair, branches: bool, trace: bool, fixture: bool, rows: &[[u16; 6]]) {
-    let mut rng = Random(187);
-    let mut steps = 0;
-    let mut count = 0u64;
-    for &[bank, source, first, join, length, selected] in rows {
-        if selected == 0 {
-            continue;
-        }
-        assert!((1..=8).contains(&length) && first < join && join < 0x8000);
-        let arm = Arm {
-            bank,
-            source,
-            first,
-            join,
-            length,
-        };
-        count += 1;
-        for _ in 0..1024 {
-            steps += trial(pair, &arm, &mut rng, branches, trace);
-        }
-    }
-    assert!(count > 0, "no selected arms");
-    if fixture {
-        assert_eq!(count, 16);
-        assert_eq!(steps, if branches { 24547 } else { 16384 });
-    }
-    println!(
-        "{count} arms, {} trials, {steps} steps passed",
-        count * 1024
-    );
 }
 
 unsafe fn sites(pair: &Pair, masks: &[u8]) {
@@ -182,7 +127,12 @@ pub unsafe fn run(rom: &[u8], rows: &[[u16; 6]], masks: Option<&[u8]>) {
             compiled: create(),
             reference: create(),
         };
-        arms(&pair, branches, trace, masks.is_some(), rows);
+        arms::run(
+            &pair,
+            arms::TrialMode { branches, trace },
+            masks.is_some(),
+            rows,
+        );
         if let (true, Some(masks)) = (branches, masks) {
             sites(&pair, masks);
             chains::exercise(&pair);

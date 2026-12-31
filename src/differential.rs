@@ -55,6 +55,7 @@ fn compile(root: &Path) -> Result<()> {
     host.write_all(&fs::read(guest.join("mod.rs"))?)?;
     writeln!(host, "\n{}", include_str!("../native/host.rs"))?;
     for (name, source) in [
+        ("arms.rs", include_str!("../native/arms.rs")),
         ("cases.rs", include_str!("../native/cases.rs")),
         ("chains.rs", include_str!("../native/chains.rs")),
         ("compare.rs", include_str!("../native/compare.rs")),

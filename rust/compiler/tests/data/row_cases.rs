@@ -56,7 +56,13 @@ unsafe fn check_row(copies: u32, adjust: u32, low: u16, rows: u8) {
         c.bc.bytes_mut().b = rows;
         c.f_c = 1;
         if fast {
-            run_native_row(ctx, cost, copies, adjust, fits, rows, code.len());
+            let plan = RowPlan {
+                cost,
+                copies,
+                adjust,
+                len: code.len(),
+            };
+            run_native_row(ctx, plan, fits, rows);
         } else if fits {
             run_scalar_row(ctx, cost, code.len());
         }
@@ -72,15 +78,19 @@ unsafe fn check_row(copies: u32, adjust: u32, low: u16, rows: u8) {
     assert_eq!(expected.1, actual.1, "row flags {adjust} {low}");
     assert!(expected.2 == actual.2);
 }
-unsafe fn run_native_row(
-    ctx: *mut GBContext,
+struct RowPlan {
     cost: u32,
     copies: u32,
     adjust: u32,
-    fits: bool,
-    rows: u8,
     len: usize,
-) {
+}
+unsafe fn run_native_row(ctx: *mut GBContext, plan: RowPlan, fits: bool, rows: u8) {
+    let RowPlan {
+        cost,
+        copies,
+        adjust,
+        len,
+    } = plan;
     s3_cpu.owner = ctx;
     s3_cpu.vram_safe = true;
     (*ctx).safe_ticks = cost + 1;

@@ -35,7 +35,7 @@ pub unsafe fn check_loops() {
         for count in [0u8, 1, 2, 16, 17, 255] {
             for gap in [0, 1, 2, 127] {
                 for budget in [period, period + 1, 2 * period, 4 * period + 1] {
-                    check_loop_budget(&mut rom, id, count, gap, budget, period);
+                    check_loop_budget(&mut rom, id, count, gap, (budget, period));
                 }
             }
         }
@@ -46,8 +46,7 @@ unsafe fn check_loop_budget(
     id: usize,
     count: u8,
     gap: u16,
-    budget: u32,
-    period: u32,
+    (budget, period): (u32, u32),
 ) {
     let steps = ((budget - 1) / period).min(u32::from(count.saturating_sub(1)));
     let iterations = if matches!(id, 3 | 6 | 7 | 10) || count == 0 && matches!(id, 2 | 8) {

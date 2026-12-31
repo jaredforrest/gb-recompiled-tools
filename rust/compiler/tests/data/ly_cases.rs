@@ -14,7 +14,7 @@ unsafe fn check_ly_loops() {
     crate::ppu::strip_mem = saved;
 }
 unsafe fn check_ly_budget(start: u32, budget: u32) {
-    let run = |fast: bool, span: u32| {
+    let run = |mode: PollMode| {
         let mut c: GBContext = core::mem::zeroed();
         let mut p: GBPPU = core::mem::zeroed();
         let mut rom = [0u8; 32768];
@@ -41,7 +41,7 @@ unsafe fn check_ly_budget(start: u32, budget: u32) {
         p.mode_cycles = 0;
         p.lcd_startup_phase = 0;
         io[0x40] = p.lcdc;
-        advance_poll(ctx, fast, budget, span, lcd, start);
+        advance_poll(ctx, mode, lcd, start);
         (
             c.cycles,
             c.pc,
@@ -56,7 +56,7 @@ unsafe fn check_ly_budget(start: u32, budget: u32) {
             p.mode_cycles,
         )
     };
-    let fast = run(true, 0);
+    let fast = run(PollMode::Native { budget });
     assert_eq!(fast.0, (budget - 1) / 28 * 28);
     assert_eq!(
         u32::from(fast.2),
@@ -65,28 +65,28 @@ unsafe fn check_ly_budget(start: u32, budget: u32) {
         "LY sample {start} {budget}"
     );
     if fast.0 > 0 {
-        let slow = run(false, fast.0);
+        let slow = run(PollMode::Scalar { span: fast.0 });
         assert_eq!(fast, slow, "LY start {start}, budget {budget}");
     }
 }
-unsafe fn advance_poll(
-    ctx: *mut GBContext,
-    fast: bool,
-    budget: u32,
-    span: u32,
-    lcd: *mut GBPPU,
-    start: u32,
-) {
+enum PollMode {
+    Native { budget: u32 },
+    Scalar { span: u32 },
+}
+unsafe fn advance_poll(ctx: *mut GBContext, mode: PollMode, lcd: *mut GBPPU, start: u32) {
     for _ in 0..start {
         crate::ppu::ppu_tick(lcd, ctx, 1);
     }
-    if fast {
-        (*ctx).run_cycle_budget = budget;
-        s3_poll_ly(ctx);
-        assert!((*ctx).cycles < budget && (*ctx).cycles % 28 == 0);
-    } else {
-        for _ in 0..span / 28 * 3 {
-            gb_debug_step(ctx, GB_EXECUTION_INTERPRETER);
+    match mode {
+        PollMode::Native { budget } => {
+            (*ctx).run_cycle_budget = budget;
+            s3_poll_ly(ctx);
+            assert!((*ctx).cycles < budget && (*ctx).cycles % 28 == 0);
+        }
+        PollMode::Scalar { span } => {
+            for _ in 0..span / 28 * 3 {
+                gb_debug_step(ctx, GB_EXECUTION_INTERPRETER);
+            }
         }
     }
 } // One repeat can consume complete periods only after a matching snapshot.
