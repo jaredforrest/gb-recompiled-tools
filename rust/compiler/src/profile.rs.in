@@ -13,52 +13,69 @@ pub fn record(bank: u16, pc: u16) {
     });
 }
 
-pub fn main() {
-    let args = env::args().collect::<Vec<_>>();
-    let rom = fs::read(&args[1]).unwrap();
-    assert!(
-        (32768..=8 * 1024 * 1024).contains(&rom.len())
-            && rom.len() % 16384 == 0
-            && rom[0x143] != 0xc0
-    );
+type ProfileResult<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn read_rows(text: &str) -> ProfileResult<Vec<Row>> {
     let mut rows = Vec::new();
-    for line in fs::read_to_string(&args[2]).unwrap().lines() {
-        let line = line
-            .split("//")
-            .next()
-            .unwrap()
-            .trim()
-            .trim_end_matches(',');
+    for source in text.lines() {
+        let line = source.split_once("//").map_or(source, |(code, _)| code);
+        let line = line.trim().trim_end_matches(',');
         if line.is_empty() {
             continue;
         }
-        let mut v = line
+        let values = line
             .strip_prefix('{')
-            .unwrap()
-            .strip_suffix('}')
-            .unwrap()
-            .split(',')
-            .map(str::trim);
+            .and_then(|s| s.strip_suffix('}'))
+            .ok_or("expected a braced replay row")?;
+        let mut fields = values.split(',').map(str::trim);
         let row = Row {
-            count: v.next().unwrap().parse().unwrap(),
-            mask: v.next().unwrap().parse().unwrap(),
-            period: v.next().unwrap().parse().unwrap(),
+            count: fields.next().ok_or("missing count")?.parse()?,
+            mask: fields.next().ok_or("missing mask")?.parse()?,
+            period: fields.next().ok_or("missing period")?.parse()?,
         };
-        assert!(v.next().is_none() && row.count > 0);
+        if fields.next().is_some() || row.count == 0 {
+            return Err(format!("invalid replay row: {line}").into());
+        }
         rows.push(row);
     }
-    assert!(!rows.is_empty());
+    if rows.is_empty() {
+        return Err("empty replay".into());
+    }
+    Ok(rows)
+}
+
+fn replay() -> ProfileResult<()> {
+    let mut args = env::args_os().skip(1);
+    let rom = fs::read(args.next().ok_or("missing ROM")?)?;
+    if !(32768..=8 * 1024 * 1024).contains(&rom.len())
+        || rom.len() % 16384 != 0
+        || rom[0x143] == 0xc0
+    {
+        return Err("expected complete banks of a DMG-compatible ROM".into());
+    }
+    let route = args.next().ok_or("missing replay route")?;
+    let rows = read_rows(&fs::read_to_string(route)?)?;
+    let path = args.next().ok_or("missing counter output")?;
     COUNTS.with_borrow_mut(|c| c.resize(rom.len() * 2, 0));
+    // SAFETY: This single-owner replay keeps the checked ROM banks and parsed rows live through teardown.
     unsafe { crate::guest::gbrt::run(&rom, &rows) }
-    let mut file = BufWriter::new(fs::File::create_new(&args[3]).unwrap());
-    COUNTS.with_borrow(|counts| {
+    let mut file = BufWriter::new(fs::File::create_new(path)?);
+    COUNTS.with_borrow(|counts| -> std::io::Result<()> {
         for (index, &n) in counts.iter().enumerate() {
             if n != 0 {
-                writeln!(file, "{n} {:02x}:{:04x}", index / 32768, index % 32768).unwrap()
+                writeln!(file, "{n} {:02x}:{:04x}", index / 32768, index % 32768)?;
             }
         }
-    });
-    file.flush().unwrap();
+        file.flush()
+    })?;
+    Ok(())
+}
+
+pub fn main() {
+    if let Err(error) = replay() {
+        eprintln!("replay: {error}");
+        std::process::exit(1);
+    }
 }
 #[no_mangle]
 static mut g_joypad_buttons: u8 = 255;
