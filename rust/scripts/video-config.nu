@@ -9,6 +9,10 @@ export def enabled [key: string] {
 }
 
 export def validate-video [] {
+    if (enabled AUDIO_PREFIX) {
+        require (enabled AV_COMMANDS) "AUDIO_PREFIX requires AV_COMMANDS"
+        require (not (enabled PPU_WORKER)) "AUDIO_PREFIX requires the standard DMG clock"
+    }
     if (enabled LONG_EVENTS) { require (enabled VIDEO_EVENTS) "LONG_EVENTS requires VIDEO_EVENTS" }
     if (enabled VIDEO_EVENTS) {
         require (not (enabled PPU_WINDOW)) "Use only one CPU reservation protocol"

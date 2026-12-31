@@ -2,13 +2,23 @@
                 (&raw const (*(*ctx).ppu.cast::<GBPPU>()).framebuffer).cast(),
                 23040,
             );
+            let mut changes = [0u32; 5];
             for (y, (new, old)) in frame.chunks_exact(160).zip(previous.chunks_exact(160)).enumerate() {
                 let dirty = super::ppu::ink_changed[y / 32] & (1 << (y % 32));
+                if old != new {
+                    changes[y / 32] |= 1 << (y % 32);
+                } else if dirty != 0 {
+                    extra_rows += 1;
+                }
                 assert!(dirty != 0 || old == new, "missing dirty line {y} at row {j} slice {i}");
             }
             previous.copy_from_slice(frame);
             emit(out.write_all(frame));
-            for mask in super::ppu::ink_changed {
+            // Strict comparisons still compare every hint. The coverage
+            // mode checks each actual transition above before comparing
+            // the exact set of changed rows alongside the full image.
+            let masks = if cfg!(row_coverage) { changes } else { super::ppu::ink_changed };
+            for mask in masks {
                 emit(out.write_all(&mask.to_le_bytes()));
             }
             super::ppu::ink_changed = [0; 5];

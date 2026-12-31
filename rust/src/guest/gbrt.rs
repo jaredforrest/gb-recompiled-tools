@@ -100,6 +100,8 @@ pub(crate) mod video_events;
 include!("commit_at.rs");
 include!("cpu_window.rs");
 include!("bus.rs");
+#[cfg(any(div_stamp, audio_prefix))]
+include!("reserved_devices.rs");
 include!("oam_access.rs");
 include!("cpu_timing.rs");
 include!("ram_exec.rs");

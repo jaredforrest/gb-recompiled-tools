@@ -38,20 +38,24 @@ unsafe fn tick_general(ctx: *mut GBContext, cycles: u32) {
     trace_device_tick(ctx);
     advance_devices(ctx, system_cycles, cpu_cycles);
     let old_div = tick_divider(ctx, cpu_cycles);
+    #[cfg(audio_prefix)]
+    let (old_div, cpu_cycles, system_cycles_audio) = audio_suffix(old_div, cpu_cycles, system_cycles);
+    #[cfg(not(audio_prefix))]
+    let system_cycles_audio = system_cycles;
     #[cfg(ppu_worker)]
     let parallel = parallel_devices(ctx, system_cycles, old_div);
     #[cfg(not(ppu_worker))]
     let parallel = false;
     let overlap = !parallel && overlap_audio(ctx, system_cycles);
     if overlap {
-        advance_tick_audio(ctx, old_div, cpu_cycles, system_cycles, previous_system_cycle_remainder);
+        advance_tick_audio(ctx, old_div, cpu_cycles, system_cycles_audio, previous_system_cycle_remainder);
     }
     if !parallel && system_cycles > 0 {
         gb_sync(ctx);
     }
     stop_on_frame_or_interrupt(ctx);
     if !parallel && !overlap {
-        advance_tick_audio(ctx, old_div, cpu_cycles, system_cycles, previous_system_cycle_remainder);
+        advance_tick_audio(ctx, old_div, cpu_cycles, system_cycles_audio, previous_system_cycle_remainder);
     }
     if (*ctx).ime_pending != 0 {
         (*ctx).ime = 1;

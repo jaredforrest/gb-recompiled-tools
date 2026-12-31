@@ -57,6 +57,8 @@ unsafe extern "C" fn gbrt_read8_impl(ctx: *mut GBContext, addr: u16, trigger_oam
     if addr == 0xff44 && inside_blank(ctx) {
         return (*(*ctx).ppu.cast::<GBPPU>()).ly;
     }
+    #[cfg(div_stamp)]
+    if let Some(value) = reserved_div(ctx, addr) { return value; }
     sync_bus!(ctx, addr, address, false);
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {
         return bus_read_blocked(ctx, addr);
@@ -123,9 +125,7 @@ unsafe extern "C" fn gbrt_write8_impl(
         *(*ctx).io = value;
         return;
     }
-    // NR32 is a pure level latch. Identical writes leave the entire
-    // pending interval at one level. A change must still synchronize
-    // both clocks at the bus strobe, before the final instruction dot.
+    // Identical NR32 writes leave the pending interval at one level.
     #[cfg(any(not(audio_worker), all(audio_stream, audio_latch)))]
     if addr == 0xff1c && reserved_io(ctx) && capture_audio(ctx) != 0 {
         if same_wave_level(ctx, value) {
@@ -138,12 +138,10 @@ unsafe extern "C" fn gbrt_write8_impl(
         return;
     }
     #[cfg(video_events)]
-    if matches!(addr, 0xff42 | 0xff43 | 0xff47..=0xff4b)
-        && reserved_io(ctx)
-        && video_events::write(ctx, addr, value)
-    {
-        return;
-    }
+    if matches!(addr, 0xff42 | 0xff43 | 0xff47..=0xff4b) && reserved_io(ctx)
+        && video_events::write(ctx, addr, value) { return; }
+    #[cfg(audio_prefix)]
+    if reserved_audio(ctx, addr, value) { return; }
     sync_bus!(ctx, addr, i32::from(addr), true);
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {
         return;

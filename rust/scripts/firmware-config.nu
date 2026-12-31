@@ -10,7 +10,7 @@ export def --env common [board: bool] {
     if (enabled RASTER) {
         flag raster
         for key in [
-            VIDEO_EVENTS LONG_EVENTS
+            AUDIO_PREFIX DIV_STAMP VIDEO_EVENTS LONG_EVENTS
             CLIP_JOBS PARALLEL_ROWS LINE_EVENTS ROW_STREAM WORKER_CLIP DEADLINE_JOBS
             LOCAL_LEVEL AV_COMMANDS
             EVENT_SPAN IDLE_IRQ BLANK_BUS LATCHED_STAT STREAM_CLOCK

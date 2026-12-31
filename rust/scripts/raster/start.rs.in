@@ -8,6 +8,7 @@
     use std::io::Write;
     use std::sync::atomic::{AtomicBool, Ordering};
     static STOP: AtomicBool = AtomicBool::new(false);
+    let mut extra_rows = 0u64;
     let mut previous = [0u8; 23040];
     let mut digest = 2166136261u32;
     let mut out = std::io::BufWriter::new(std::io::stdout());

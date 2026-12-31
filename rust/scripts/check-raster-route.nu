@@ -14,7 +14,10 @@ def flags [events: bool] {
     if (enabled FUSED_LINES) { require (enabled LINE_EVENTS) 'FUSED_LINES requires LINE_EVENTS' }
     $env.AUDIO_WORKER = ($env.AUDIO_WORKER? | default '1')
     mut flags = [--cfg raster --cfg raster_worker]
+    if (enabled ROW_COVERAGE) { $flags = ($flags | append [--cfg row_coverage]) }
     if ($env.COMPILED_CART? | is-not-empty) { $flags = ($flags | append [--cfg compiled_cart]) }
+    if $events and (enabled AUDIO_PREFIX) { $flags = ($flags | append [--cfg audio_prefix]) }
+    if $events and (enabled DIV_STAMP) { $flags = ($flags | append [--cfg div_stamp]) }
     if $events and (enabled VIDEO_EVENTS) { $flags = ($flags | append [--cfg video_events]) }
     if $events and (enabled LONG_EVENTS) { $flags = ($flags | append [--cfg long_events]) }
     for name in $modes {
@@ -59,12 +62,16 @@ def execute [work: path root: path rom: path rows: path threaded: bool] {
 
 def main [baseline: path rom: path rows: path] {
     validate-video
+    if (enabled ROW_COVERAGE) {
+        require ($env.COMPILED_CART? | is-not-empty) "ROW_COVERAGE requires COMPILED_CART"
+    }
     let tmp = (mktemp -d)
     try {
         execute ($tmp | path join baseline) ($baseline | path expand) $rom $rows false
         execute ($tmp | path join threaded) ($env.FILE_PWD | path join ..) $rom $rows true
         let result = ($tmp | path join threaded result)
         ^cmp ($tmp | path join baseline result) $result
-        print $"PASS full pixel and dirty-mask and PCM stream with checkpoints (^stat -c %s $result) bytes"
+        let check = (if (enabled ROW_COVERAGE) { 'changed-row coverage' } else { 'dirty-mask' })
+        print $"PASS full pixel and ($check) and PCM stream with checkpoints (^stat -c %s $result) bytes"
     } finally { rm -rf $tmp }
 }

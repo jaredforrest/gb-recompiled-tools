@@ -1,3 +1,4 @@
+    eprintln!("unchanged rows flagged {extra_rows}");
     #[cfg(raster_worker)]
     {
         STOP.store(true, Ordering::Release);

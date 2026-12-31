@@ -90,7 +90,7 @@ fn prepare(root: &Path, cart: &Path, game: &Path, variant: Variant) -> Result<()
         scheduler/idle scheduler/span audio_registers bus_write_io tick/stable deadlines/audio";
     let extra = match variant {
         Variant::EventControl | Variant::Events | Variant::LongEvents => {
-            "cpu_window constant_poll cpu_timing deadlines video_events ppu_stat
+            "cpu_window constant_poll cpu_timing deadlines video_events ppu_stat reserved_devices
              legacy_loops counter_loop poll_loops cpu_timing/arithmetic_and_jumps oam_access oam_access_read"
         }
         _ => "",

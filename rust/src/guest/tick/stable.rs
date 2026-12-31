@@ -22,6 +22,8 @@ unsafe fn begin_clock(c: *mut GBContext) -> *mut GBContext {
 // because a guest bus write can change each one during a run.
 #[inline(always)]
 unsafe fn clock_tick(c: *mut GBContext, n: u32) -> bool {
+    #[cfg(audio_prefix)]
+    if AUDIO_PREFIX != 0 { return false; }
     if CLOCK_OWNER != c || n == 0 || n >= 4096 || halt_has_pending_work(c)
         || (*c).hdma.cpu_stall_cycles != 0 || (*c).cgb_double_speed != 0
     {
