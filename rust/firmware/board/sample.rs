@@ -1,5 +1,8 @@
 //! Optional ESP-IDF 5.4 Xtensa FreeRTOS tick sampling on the replay core.
-use super::*;
+use super::{
+    free, heap_caps_malloc, null_mut, printf, vTaskDelay, AcqRel, AtomicU32, Handle, Relaxed, Release, PRODUCER,
+    SLICE_COUNT,
+};
 extern "C" {
     static pxCurrentTCBs: [Handle; 2];
     fn esp_register_freertos_tick_hook_for_cpu(cb: unsafe extern "C" fn(), core: u32) -> i32;
@@ -9,7 +12,8 @@ const CAP: usize = 64;
 static N: AtomicU32 = AtomicU32::new(OFF);
 static PC: [AtomicU32; CAP] = [const { AtomicU32::new(0) }; CAP];
 static mut DATA: *mut u32 = null_mut();
-static mut LEN: usize = 0;
+const LEN: usize = SLICE_COUNT * 25;
+const BYTES: usize = LEN * core::mem::size_of::<u32>();
 static mut USED: usize = 0;
 static mut ROWS: usize = 0;
 
@@ -32,8 +36,8 @@ pub unsafe fn start(count: usize) {
     // paying its worst-case storage for every slice in a long replay.
     USED = 0;
     ROWS = 0;
-    LEN = count.checked_mul(25).unwrap();
-    DATA = heap_caps_malloc(LEN.checked_mul(4).unwrap(), (1 << 10) | (1 << 2)).cast();
+    assert_eq!(count, SLICE_COUNT);
+    DATA = heap_caps_malloc(BYTES, (1 << 10) | (1 << 2)).cast();
     assert!(!DATA.is_null());
     assert_eq!(esp_register_freertos_tick_hook_for_cpu(tick, 0), 0);
 }
@@ -81,7 +85,7 @@ pub unsafe fn export() {
             vTaskDelay(5);
         }
     }
-    assert_eq!(cursor, USED);
+    assert!(cursor == USED);
     printf(b"pcs_crc=%08x\n\0".as_ptr().cast(), !crc);
     free(DATA.cast());
 }

@@ -1,7 +1,10 @@
 //! Selected-slice ESP-IDF 5.4 tick sampling. Interrupt handlers access
 //! internal RAM only. Each CPU owns one lane while sampling is enabled.
 use super::super::super::ppu::raster;
-use super::*;
+use super::{
+    free, heap_caps_malloc, instruction_bus, null_mut, printf, vTaskDelay, AcqRel, Acquire, AtomicU32, Handle,
+    Relaxed, Release, PRODUCER, TARGETS, WORKER,
+};
 extern "C" {
     static pxCurrentTCBs: [Handle; 2];
     fn esp_register_freertos_tick_hook_for_cpu(cb: unsafe extern "C" fn(), core: u32) -> i32;
@@ -47,7 +50,7 @@ unsafe extern "C" fn second() {
 }
 
 pub unsafe fn start(count: usize) {
-    assert!(*TARGETS.last().unwrap() <= count);
+    assert!(TARGETS.last().is_some_and(|&last| last <= count));
     DATA = heap_caps_malloc(TARGETS.len() * WIDTH * 4, (1 << 10) | (1 << 2)).cast();
     assert!(!DATA.is_null());
     assert_eq!(esp_register_freertos_tick_hook_for_cpu(first, 0), 0);
@@ -71,7 +74,7 @@ pub unsafe fn end(index: usize) {
     if TARGETS.get(NEXT).copied() != Some(SLICE) {
         return;
     }
-    assert_eq!(index + 1, SLICE);
+    assert!(index + 1 == SLICE);
     let row = DATA.add(NEXT * WIDTH);
     let mut pos = 11;
     for (c, lane) in LEN.iter().enumerate() {

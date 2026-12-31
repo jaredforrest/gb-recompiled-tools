@@ -2,7 +2,7 @@
 //! Only the CPU publishes jobs. The consumer owns the APU, PCM sink and
 //! completed cursor while BUSY. The CPU joins before touching any of them.
 use super::{audio, state::GBContext};
-use core::sync::atomic::{AtomicU32, Ordering::*};
+use core::sync::atomic::{AtomicU32, Ordering::{AcqRel, Acquire, Relaxed, Release}};
 
 const CAPACITY: usize = if cfg!(av_commands) { 48 } else { 8 };
 const IDLE: u32 = 0;

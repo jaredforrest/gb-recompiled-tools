@@ -4,7 +4,7 @@
 use super::{blit_tiles, render_transfer, saved_lines, LineResult, Surface};
 use core::{
     ptr,
-    sync::atomic::{AtomicU32, Ordering::*},
+    sync::atomic::{AtomicU32, Ordering::{AcqRel, Acquire, Relaxed, Release}},
 };
 
 #[derive(Clone, Copy)]

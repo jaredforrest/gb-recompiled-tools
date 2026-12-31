@@ -1,5 +1,6 @@
 // Included as a child of gbrt. The parent owns the ABI and all timed operations.
 use super::*;
+use super::super::state::GB_DISPATCH_FALLBACK_PAGE_NOT_COMPILED;
 
 #[no_mangle]
 pub static mut rom_data: *const u8 = core::ptr::null();

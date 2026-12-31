@@ -6,7 +6,7 @@ use crate::{
 };
 use core::{
     ptr::{addr_of_mut, null, null_mut},
-    sync::atomic::{AtomicU32, Ordering::*},
+    sync::atomic::{AtomicU32, Ordering::{AcqRel, Acquire, Relaxed, Release}},
 };
 include!("pack.rs");
 #[cfg(pc_sample)]

@@ -1,4 +1,11 @@
-use super::state::*;
+use super::state::{
+    DmaState, GBConfig, GBContext, GBDispatchFallbackReason, GBDispatchFallbackSite,
+    GBExecutionMode, GBHostConfiguration, GBHostConfigurationContract, GBInterpreterHotspot,
+    GBJoypadState, GBPPU, GBPerformanceCounters, GBPlatformCallbacks, GBSemanticTransactionOutcome,
+    GBSemanticTransactionRangeMetadata, GB_EXECUTION_INTERPRETER, GB_MODEL_CGB, GB_MODEL_DMG,
+    HdmaState, PPU_MODE_DRAW, PPU_MODE_HBLANK, PPU_MODE_OAM, PPU_MODE_VBLANK, RtcState,
+    SerialTransfer,
+};
 include!("gbrt/platform.rs");
 pub type size_t = usize;
 pub type FILE = ();

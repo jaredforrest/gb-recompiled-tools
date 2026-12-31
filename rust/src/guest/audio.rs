@@ -1,4 +1,4 @@
-use super::state::*;
+use super::state::{AudioStats, GBContext, GB_MODEL_DMG};
 extern "C" {
     fn gb_audio_callback(ctx: *mut GBContext, left: i16, right: i16);
     static mut g_audio_stats: AudioStats;

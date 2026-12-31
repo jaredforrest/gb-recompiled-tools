@@ -1,4 +1,4 @@
-use super::state::*;
+use super::state::GBContext;
 extern "C" {
     fn gbrt_sha256(data: *const uint8_t, size: size_t, digest: *mut uint8_t);
     fn malloc(_: size_t) -> *mut ::core::ffi::c_void;

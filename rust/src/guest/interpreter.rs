@@ -1,7 +1,7 @@
 //! Single-step and fallback execution for the LR35902.
 //! Bus and tick calls can re-enter the runtime. Never hold a register
 //! borrow across a call that can execute guest hardware.
-use super::state::*;
+use super::state::{GBContext, GBPPU, GB_MODEL_DMG};
 include!("interpreter/bindings.rs");
 include!("timed_bus.rs");
 #[inline]

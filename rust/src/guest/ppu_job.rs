@@ -2,7 +2,7 @@
 //! Worker owns the PPU, raster queue and LCD interrupt effects through
 //! completion. No CPU bus access is allowed between publish and join.
 use super::{ppu, state::GBContext};
-use core::sync::atomic::{AtomicU32, Ordering::*};
+use core::sync::atomic::{AtomicU32, Ordering::{AcqRel, Acquire, Relaxed, Release}};
 
 const IDLE: u32 = 0;
 const READY: u32 = 1;

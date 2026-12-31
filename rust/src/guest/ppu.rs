@@ -1,4 +1,7 @@
-use super::state::*;
+use super::state::{
+    GBContext, GBPPU, GB_MODEL_CGB, GB_MODEL_DMG, PPUMode, PPU_MODE_DRAW, PPU_MODE_HBLANK,
+    PPU_MODE_OAM, PPU_MODE_VBLANK,
+};
 extern "C" {
     static mut gbrt_rgb_framebuffer_enabled: bool;
     fn gbrt_hdma_hblank(ctx: *mut GBContext);

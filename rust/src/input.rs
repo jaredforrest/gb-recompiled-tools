@@ -130,7 +130,7 @@ pub extern "C" fn board_event(b: &mut Button, down: bool, power: bool, live: boo
 // Only the emulator task owns this table, initialized before playback.
 #[cfg(target_arch = "xtensa")]
 mod scripted {
-    use super::*;
+    use super::{decode, encode_mask, packet};
     static mut PACKETS: [[u8; 15]; 256] = [[0; 15]; 256];
     extern "C" {
         fn report_key(raw: u8);

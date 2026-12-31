@@ -85,16 +85,12 @@ unsafe fn start_packing() {
         vTaskDelay(1);
     }
 }
+// The generator embeds ROUTE as a constant. Reject overflow when compiling the route.
+const SLICE_COUNT: usize = crate::replay::slice_count(ROUTE);
+const TRACE_BYTES: usize = SLICE_COUNT * core::mem::size_of::<Slice>();
 unsafe fn replay_route(ctx: *mut GBContext) {
-    let count = ROUTE
-        .iter()
-        .map(|r| usize::from(r.count))
-        .try_fold(0usize, usize::checked_add)
-        .unwrap();
-    let trace = heap_caps_malloc(
-        count.checked_mul(core::mem::size_of::<Slice>()).unwrap(),
-        (1 << 10) | (1 << 2),
-    );
+    let count = SLICE_COUNT;
+    let trace = heap_caps_malloc(TRACE_BYTES, (1 << 10) | (1 << 2));
     assert!(!trace.is_null());
     let mut len = 0;
     #[cfg(pc_sample)]

@@ -1,4 +1,4 @@
-use super::state::*;
+use super::state::AudioStats;
 extern "C" {
     fn printf(_: *const ::core::ffi::c_char, ...) -> ::core::ffi::c_int;
     fn snprintf(

@@ -1,8 +1,8 @@
 // This module is linked into the generated guest for host tests only.
+use super::super::state::GB_EXECUTION_GENERATED;
 use super::{
     cartridge, gb_context_create, gb_context_destroy, gb_debug_step,
-    gbrt_dispatch_fallback_tracking_enabled, GBContext, GB_EXECUTION_GENERATED,
-    GB_EXECUTION_INTERPRETER,
+    gbrt_dispatch_fallback_tracking_enabled, GBContext, GB_EXECUTION_INTERPRETER,
 };
 #[path = "chains.rs"]
 mod chains;

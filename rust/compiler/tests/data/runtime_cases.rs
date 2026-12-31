@@ -26,7 +26,7 @@ unsafe fn check_dispatch(ctx: *mut GBContext) {
     let tracking = gbrt_dispatch_fallback_tracking_enabled;
     gbrt_dispatch_fallback_tracking_enabled = true;
     (*ctx).pc = 0x200;
-    assert_eq!(gb_debug_step(ctx, GB_EXECUTION_GENERATED), 8);
+    assert_eq!(gb_debug_step(ctx, super::state::GB_EXECUTION_GENERATED), 8);
     assert_eq!(
         (
             (*ctx).pc,
@@ -61,7 +61,7 @@ unsafe fn check_dispatch(ctx: *mut GBContext) {
         for (op, expected) in [(0x04, 128), (0x05, 127)] {
             gb_write8(ctx, pc, op);
             (*ctx).pc = pc;
-            assert_eq!(gb_debug_step(ctx, GB_EXECUTION_GENERATED), 4);
+            assert_eq!(gb_debug_step(ctx, super::state::GB_EXECUTION_GENERATED), 4);
             assert_eq!(((*ctx).bc.bytes().b, (*ctx).pc), (expected, pc + 1));
         }
     }
@@ -176,7 +176,7 @@ unsafe fn check_halt_events(ctx: *mut GBContext) {
 unsafe fn check_dispatch_limits(ctx: *mut GBContext) {
     // A full diagnostics table must still accept hits on an existing site.
     (*ctx).dispatch_fallback_site_count = 0;
-    let reason = GB_DISPATCH_FALLBACK_PAGE_NOT_COMPILED;
+    let reason = super::state::GB_DISPATCH_FALLBACK_PAGE_NOT_COMPILED;
     for addr in 0..256 {
         let site = gbrt_find_or_allocate_dispatch_fallback_site(ctx, 0, addr, reason, 1);
         assert!(!site.is_null());

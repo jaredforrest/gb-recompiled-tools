@@ -18,6 +18,20 @@ impl Row {
         }
     }
 }
+/// Count all replay steps at compile time for the board trace and sampling buffers.
+pub const fn slice_count(rows: &[Row]) -> usize {
+    let mut count = 0usize;
+    let mut i = 0;
+    while i < rows.len() {
+        count = match count.checked_add(rows[i].count as usize) {
+            Some(n) => n,
+            None => panic!("replay route exceeds addressable step count"),
+        };
+        i += 1;
+    }
+    count
+}
+
 pub struct Pacer {
     deadline: i64,
     remainder: u32,
@@ -70,6 +84,17 @@ pub struct Slice {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn route_length_counts_steps_across_rows() {
+        const MAX: Row = Row {
+            count: u16::MAX,
+            mask: 2,
+            period: 1,
+        };
+        const TOTAL: usize = slice_count(&[MAX, MAX]);
+        assert_eq!(TOTAL, 131070);
+        assert_eq!(slice_count(&[]), 0);
+    }
     #[test]
     fn paced_second() {
         let mut p = Pacer::new(17);

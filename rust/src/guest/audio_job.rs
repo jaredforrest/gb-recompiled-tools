@@ -2,7 +2,7 @@
 //! The producer can keep collecting the next interval, but joins before
 //! register access, DIV reset, end of slice or another submission.
 use super::{audio, state::GBContext};
-use core::sync::atomic::{AtomicU32, Ordering::*};
+use core::sync::atomic::{AtomicU32, Ordering::{AcqRel, Acquire, Relaxed, Release}};
 
 const OFFER: u32 = 1;
 const BUSY: u32 = 2;
