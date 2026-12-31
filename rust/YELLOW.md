@@ -33,7 +33,7 @@ export OUTLINE_RESIDENT=jump WRAM_FUSION=1 FUNCTION_MODE=resident
 unset WRAM_PROFILE WRAM_LIMIT RASTER CLIP_JOBS PLAYOUT
 nu scripts/standalone.nu "$ROM" --auto "$OUT/game" "$REPLAY_ROWS"
 FRAME_TRACE=1 nu scripts/scalar-replay.nu "$ROM" "$REPLAY_ROWS" >"$OUT/host.probe"
-CLIP_JOBS=1 AUDIO_WORKER=0 bash scripts/check-raster-route "$PWD" "$ROM" "$REPLAY_ROWS"
+CLIP_JOBS=1 AUDIO_WORKER=0 nu scripts/check-raster-route.nu "$PWD" "$ROM" "$REPLAY_ROWS"
 nu scripts/run.nu "$ROM" "$OUT/game" "$OUT/sim"
 grep -q '^COMPLETE' "$OUT/sim/run.log"
 test "$(grep -c '^R ' "$OUT/host.probe")" = 84

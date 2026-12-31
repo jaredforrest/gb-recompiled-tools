@@ -1,0 +1,23 @@
+    use super::audio::samples;
+    fn emit(result: std::io::Result<()>) {
+        if let Err(error) = result {
+            eprintln!("Cannot write replay stream: {error}");
+            std::process::exit(1);
+        }
+    }
+    use std::io::Write;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static STOP: AtomicBool = AtomicBool::new(false);
+    let mut digest = 2166136261u32;
+    let mut out = std::io::BufWriter::new(std::io::stdout());
+    #[cfg(raster_worker)]
+    let task = std::thread::spawn(|| {
+        while !STOP.load(Ordering::Acquire) {
+            #[cfg(ppu_worker)]
+            super::ppu_job::consume();
+            super::ppu::raster::consume();
+            #[cfg(audio_worker)]
+            super::audio_job::consume();
+            std::hint::spin_loop();
+        }
+    });

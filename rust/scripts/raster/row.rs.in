@@ -1,0 +1,12 @@
+        snapshot(&*ctx, &mut digest);
+        emit(writeln!(
+            out,
+            "R {} {} {} {:04x} state={:08x} mono={:08x}",
+            j + 1,
+            total,
+            { samples },
+            (*ctx).pc,
+            digest,
+            { MONO }
+        )
+        );

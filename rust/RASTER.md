@@ -35,7 +35,7 @@ cargo test --locked --offline
 cargo test --locked --offline --manifest-path compiler/Cargo.toml
 nu scripts/check-raster.nu
 for r in main alternate; do
-  bash scripts/check-raster-route private/control "$ROM" "compiler/tests/data/$r.inc"
+  nu scripts/check-raster-route.nu private/control "$ROM" "compiler/tests/data/$r.inc"
 done
 export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column

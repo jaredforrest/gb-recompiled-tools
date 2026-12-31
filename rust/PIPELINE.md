@@ -65,9 +65,9 @@ export AUDIO_LATCH=1 EARLY_AUDIO=1 AUDIO_STREAM=1 AUDIO_WORKER=1 CLIP_JOBS=1
 export RASTER=1 LINE_EVENTS=1 ROW_STREAM=1 PARALLEL_ROWS=1 STREAM_CLOCK=1
 export LATCHED_STAT=1 FUSED_LINES=1 IDLE_IRQ=1 BLANK_BUS=0 PPU_WINDOW=0 PPU_WORKER=0
 nu scripts/check-raster.nu
-bash scripts/check-raster-route "$OUT/stock" "$ROM" compiler/tests/data/yellow-jp-v10.inc
+nu scripts/check-raster-route.nu "$OUT/stock" "$ROM" compiler/tests/data/yellow-jp-v10.inc
 for route in main alternate; do
-    bash scripts/check-raster-route "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"
+    nu scripts/check-raster-route.nu "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"
 done
 nu scripts/tick-profile.nu "$ROM" "$OUT/idle/game" "$OUT/rows" "$OUT/ticks"
 head -2 "$OUT/rows" >"$OUT/short"

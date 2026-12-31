@@ -43,9 +43,9 @@ for name in latch ppu window; do
     export PPU_WORKER=0 PPU_WINDOW=0
     if [[ $name != latch ]]; then export PPU_WORKER=1; fi
     if [[ $name == window ]]; then export PPU_WINDOW=1; fi
-    bash scripts/check-raster-route "$OUT/stock" "$ROM" compiler/tests/data/yellow-jp-v10.inc
+    nu scripts/check-raster-route.nu "$OUT/stock" "$ROM" compiler/tests/data/yellow-jp-v10.inc
     for route in main alternate; do
-        bash scripts/check-raster-route "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"
+        nu scripts/check-raster-route.nu "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"
     done
     nu scripts/firmware.nu "$ROM" "$OUT/game" "$OUT/$name" board
 done

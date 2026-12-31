@@ -39,10 +39,10 @@ nu scripts/check-raster.nu
 nu scripts/check-fetch.nu private/control
 for route in main alternate; do
   for mode in 0 1; do
-    AUDIO_WORKER=$mode bash scripts/check-raster-route private/control "$ROM" "compiler/tests/data/$route.inc"
+    AUDIO_WORKER=$mode nu scripts/check-raster-route.nu private/control "$ROM" "compiler/tests/data/$route.inc"
   done
 done
-bash scripts/probe-fetch private/control "$ROM" compiler/tests/data/main.inc
+nu scripts/probe-fetch.nu private/control "$ROM" compiler/tests/data/main.inc
 export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 export RASTER=1 AUDIO_WORKER=0 FUNCTION_MODE=resident
@@ -70,7 +70,7 @@ diff <(grep '^R ' private/main/run.log) <(grep '^R ' private/counters/run.log)
 grep '^F ' private/counters/run.log | cut -c3- | tr ' ' ',' >../compiled.csv
 ```
 
-Each row of compiled.csv represents one execution slice. The six fields count calls to complete_row, recalculated transfer timing on redrawn lines, adjacent-row timing hits, calls to dmg_pixels, partial-line reuse hits and bulk completions through the final dot. Other paths such as whole-row cache hits and background batches do not enter all these counters. The probe is a separate Xtensa simulation using the generated code with local deferred rendering. It checks guest checkpoints and measures path frequency. It provides no device timings. The scalar host probe in scripts/probe-fetch is useful for regression testing but its CPU commits work at different boundaries. The analysis uses only the compiled probe for coverage.
+Each row of compiled.csv represents one execution slice. The six fields count calls to complete_row, recalculated transfer timing on redrawn lines, adjacent-row timing hits, calls to dmg_pixels, partial-line reuse hits and bulk completions through the final dot. Other paths such as whole-row cache hits and background batches do not enter all these counters. The probe is a separate Xtensa simulation using the generated code with local deferred rendering. It checks guest checkpoints and measures path frequency. It provides no device timings. The scalar host probe in scripts/probe-fetch.nu is useful for regression testing but its CPU commits work at different boundaries. The analysis uses only the compiled probe for coverage.
 
 ## Results on the device
 

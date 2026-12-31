@@ -1,0 +1,12 @@
+            emit(out.write_all(core::slice::from_raw_parts(
+                (&raw const (*(*ctx).ppu.cast::<GBPPU>()).framebuffer).cast(),
+                23040,
+            ))
+            );
+            for mask in super::ppu::ink_changed {
+                emit(out.write_all(&mask.to_le_bytes()));
+            }
+            super::ppu::ink_changed = [0; 5];
+            emit(out.write_all(&*(&raw mut PCM)));
+            (*(&raw mut PCM)).clear();
+            emit(super::audio::check_tail(&mut out));

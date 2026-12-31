@@ -13,10 +13,14 @@ export def --env flag [name: string] {
     $env.CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS = $"($before) --cfg ($name | str lowercase)"
 }
 
-export def --env common [board: bool] {
+export def validate-video [] {
     if (enabled AV_COMMANDS) { require (enabled AUDIO_STREAM) "AV_COMMANDS requires AUDIO_STREAM" }
     if (enabled EVENT_SPAN) { require (enabled IDLE_IRQ) "EVENT_SPAN requires IDLE_IRQ" }
     if (enabled LOCAL_LEVEL) { require (enabled AV_COMMANDS) "LOCAL_LEVEL requires AV_COMMANDS" }
+}
+
+export def --env common [board: bool] {
+    validate-video
     if (enabled RASTER) {
         flag raster
         for key in [

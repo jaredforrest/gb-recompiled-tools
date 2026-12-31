@@ -1,0 +1,7 @@
+pub(super) unsafe fn check_tail(out: &mut impl std::io::Write) -> std::io::Result<()> {
+    for value in [ink_rate.phase, ink_rate.sum as u32, ink_rate.fill] {
+        out.write_all(&value.to_le_bytes())?;
+    }
+    let len = 2 * ink_rate.fill as usize;
+    out.write_all(core::slice::from_raw_parts((&raw const ink_block).cast(), len))
+}

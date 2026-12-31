@@ -1,0 +1,20 @@
+    #[cfg(raster_worker)]
+    {
+        STOP.store(true, Ordering::Release);
+        assert!(task.join().is_ok(), "Raster worker panicked");
+        #[cfg(ppu_worker)]
+        {
+            let (n, l, d, _) = super::ppu_job::totals();
+            eprintln!("worker ppu {n} local {l} dots {d}");
+            assert!(n > 0);
+        }
+        let (r, l) = super::ppu::raster::totals();
+        eprintln!("threaded rows {r} local {l}");
+        assert!(r > 0);
+        #[cfg(audio_worker)]
+        {
+            let (a, b, d) = super::audio_job::totals();
+            eprintln!("worker audio {a} local {b} dots {d}");
+            assert!(a > 0);
+        }
+    }

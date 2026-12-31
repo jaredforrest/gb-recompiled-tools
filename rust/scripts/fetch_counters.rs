@@ -34,11 +34,13 @@ fn renderer(mut src: String) -> io::Result<String> {
     Ok(src)
 }
 fn host(mut script: String) -> io::Result<String> {
-    let start = unique(&script, "/total += u64::from(play_slice/a")?;
-    let offset = script[start..]
-        .find('\n')
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "truncated route"))?;
-    script.insert_str(start+offset,r#" #[cfg(raster_worker)] {let counts=super::ppu::FETCH; eprintln!("FETCH {counts:?}");super::ppu::FETCH=[0;6];}"#);
+    let start = unique(&script, "emit(super::audio::check_tail(&mut out));")?;
+    script.insert_str(start, r#"
+            #[cfg(raster_worker)] {
+                let counts=super::ppu::FETCH;
+                eprintln!("FETCH {counts:?}");
+                super::ppu::FETCH=[0;6];
+            }"#);
     Ok(script)
 }
 // Expand only the instrumented includes in the disposable renderer. Reading
@@ -67,7 +69,7 @@ fn main() -> io::Result<()> {
     let source = instrument(&root.join("src/guest"))?;
     if let Some(arg) = args.next() {
         assert_eq!(arg, "--host");
-        let route = root.join("scripts/check-raster-route");
+        let route = root.join("scripts/raster/slice.rs.in");
         fs::write(&route, host(fs::read_to_string(&route)?)?)?;
     }
     fs::write(path, source)
@@ -82,6 +84,7 @@ fn missing_duplicate_and_repeated_markers_fail() {
     assert_eq!(patched.matches(" += 1;").count(), 6);
     assert!(renderer(patched).is_err());
     assert!(host("wrong route".into()).is_err());
+    assert!(host(include_str!("raster/slice.rs.in").into()).is_ok());
 }
 
 #[test]

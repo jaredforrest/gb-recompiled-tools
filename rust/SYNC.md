@@ -38,7 +38,7 @@ cargo test --locked --offline --manifest-path compiler/Cargo.toml
 nu scripts/check-fetch.nu private/control
 nu scripts/check-raster.nu
 for r in main alternate; do
-  AUDIO_WORKER=0 bash scripts/check-raster-route private/control "$ROM" "compiler/tests/data/$r.inc"
+  AUDIO_WORKER=0 nu scripts/check-raster-route.nu private/control "$ROM" "compiler/tests/data/$r.inc"
 done
 ```
 

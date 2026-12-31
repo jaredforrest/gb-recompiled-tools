@@ -21,7 +21,7 @@ git worktree add --detach private/before 554d28e
 cargo test --locked --offline
 nu scripts/check-raster.nu
 for r in main alternate; do
-  AUDIO_WORKER=0 bash scripts/check-raster-route private/before/rust "$ROM" "compiler/tests/data/$r.inc"
+  AUDIO_WORKER=0 nu scripts/check-raster-route.nu private/before/rust "$ROM" "compiler/tests/data/$r.inc"
 done
 ```
 

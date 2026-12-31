@@ -30,9 +30,9 @@ cargo test --offline --locked --test stream
 for name in queue events early; do
     if [[ $name == events ]]; then export LINE_EVENTS=1; fi
     if [[ $name == early ]]; then export EARLY_AUDIO=1; fi
-    bash scripts/check-raster-route "$OUT/stock" "$ROM" compiler/tests/data/yellow-jp-v10.inc
+    nu scripts/check-raster-route.nu "$OUT/stock" "$ROM" compiler/tests/data/yellow-jp-v10.inc
     for route in main alternate; do
-        bash scripts/check-raster-route "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"
+        nu scripts/check-raster-route.nu "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"
     done
     FLOOR_STAGE=4 nu scripts/firmware.nu "$ROM" "$OUT/game" "$OUT/$name" board
 done
