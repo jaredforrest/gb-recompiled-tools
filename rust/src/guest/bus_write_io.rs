@@ -144,6 +144,11 @@ unsafe fn bus_write_device(ctx: *mut GBContext, addr: u16, value: u8) {
         return;
     }
     if addr as i32 >= 0xff10 && addr as i32 <= 0xff3f {
+        #[cfg(all(audio_stream, av_commands))]
+        if can_queue_audio(ctx, addr) {
+            super::audio_job::command(ctx, addr, value);
+            return;
+        }
         gbrt_audio_sync(ctx);
         gb_audio_write(ctx, addr, value);
         return;
@@ -170,4 +175,16 @@ unsafe fn bus_write_device(ctx: *mut GBContext, addr: u16, value: u8) {
     }
     *(*ctx).io.offset((i32::from(addr) - 0xff00) as isize) = value;
     return;
+}
+
+// NR52 changes ownership of powered state. Keeping NR32 local also
+// lets a repeated volume write use the existing identical-value check.
+#[cfg(all(audio_stream, av_commands))]
+#[inline(always)]
+unsafe fn can_queue_audio(ctx: *mut GBContext, addr: u16) -> bool {
+    addr != 0xff26
+        && !(*ctx).apu.is_null()
+        && capture_audio(ctx) != 0
+        && (!cfg!(local_level) || addr != 0xff1c)
+        && (*ctx).audio_pending_double_speed == 0
 }

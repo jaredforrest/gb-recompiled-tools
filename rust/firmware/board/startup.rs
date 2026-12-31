@@ -175,6 +175,8 @@ unsafe fn report_workers() {
     #[cfg(audio_worker)]
     {
         let (remote, local, dots) = super::super::audio_job::totals();
+        #[cfg(av_commands)]
+        printf(b"apu_commands=%u\n\0".as_ptr().cast(), super::super::audio_job::command_count());
         printf(
             b"apu_remote=%u apu_local=%u remote_dots=%llu\n\0"
                 .as_ptr()

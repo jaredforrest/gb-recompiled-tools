@@ -10,6 +10,10 @@ enum Variant {
     Stream,
     Blank,
     Idle,
+    Commands,
+    Span,
+    Combined,
+    Guarded,
 }
 
 #[derive(clap::Args)]
@@ -66,7 +70,7 @@ fn prepare(root: &Path, cart: &Path, game: &Path) -> Result<()> {
     }
     let modules = "mod bus bus_lcd audio_stream ppu_oam ppu_line_events ppu_tick ppu_halt_line
         raster raster_stream raster_draw raster_fetch ppu_tracking ppu_pixels tick scheduler
-        scheduler/idle tick/stable deadlines/audio";
+        scheduler/idle scheduler/span audio_registers bus_write_io tick/stable deadlines/audio";
     for name in modules.split_whitespace() {
         let path = format!("src/guest/{name}.rs");
         fs::copy(root.join(&path), game.join(&path))?;
@@ -102,6 +106,16 @@ pub fn run(o: Options) -> Result<()> {
     {
         build.env(key, "1");
     }
+    use Variant::*;
+    for (key, active) in [
+        ("BLANK_BUS", matches!(o.variant, Blank)),
+        ("IDLE_IRQ", !matches!(o.variant, Stream | Blank)),
+        ("AV_COMMANDS", matches!(o.variant, Commands | Combined | Guarded)),
+        ("EVENT_SPAN", matches!(o.variant, Span | Combined | Guarded)),
+        ("LOCAL_LEVEL", matches!(o.variant, Guarded)),
+    ] {
+        build.env(key, if active { "1" } else { "0" });
+    }
     build
         .env("REPLAY_ROWS", o.rows.canonicalize()?)
         .env("DUAL_SLICES", o.slices.canonicalize()?)
@@ -109,22 +123,6 @@ pub fn run(o: Options) -> Result<()> {
         .env("GRAY_OVERLAP", "0")
         .env("PPU_WINDOW", "0")
         .env("PPU_WORKER", "0")
-        .env(
-            "BLANK_BUS",
-            if matches!(o.variant, Variant::Blank) {
-                "1"
-            } else {
-                "0"
-            },
-        )
-        .env(
-            "IDLE_IRQ",
-            if matches!(o.variant, Variant::Idle) {
-                "1"
-            } else {
-                "0"
-            },
-        )
         .arg(root.join("scripts/firmware.nu"))
         .arg(o.rom.canonicalize()?)
         .arg(game)

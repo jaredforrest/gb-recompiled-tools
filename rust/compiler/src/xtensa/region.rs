@@ -28,6 +28,9 @@ pub(super) fn eliminate(code: &mut Lines) {
     code.reverse();
 }
 impl Region {
+    pub(crate) fn needs_guard(&self) -> bool {
+        self.blocks.values().any(|block| block.guard.is_some())
+    }
     pub fn blocks_len(&self) -> usize {
         self.blocks.len()
     }
@@ -38,6 +41,15 @@ impl Region {
         entry: Site,
         allowed: impl Fn(u16) -> bool,
         avoid: impl Fn(u16) -> bool,
+    ) -> Option<Self> {
+        Self::discover_path(rom, entry, allowed, avoid, true)
+    }
+    pub(crate) fn discover_path(
+        rom: &[u8],
+        entry: Site,
+        allowed: impl Fn(u16) -> bool,
+        avoid: impl Fn(u16) -> bool,
+        require_loop: bool,
     ) -> Option<Self> {
         let mut nodes = BTreeMap::new();
         let mut todo = VecDeque::from([entry.pc]);
@@ -74,9 +86,10 @@ impl Region {
         }
         if nodes.len() < 5
             || !nodes.contains_key(&entry.pc)
-            || !nodes
-                .iter()
-                .any(|(p, n)| n.edges.iter().any(|q| q <= p && nodes.contains_key(q)))
+            || require_loop
+                && !nodes
+                    .iter()
+                    .any(|(p, n)| n.edges.iter().any(|q| q <= p && nodes.contains_key(q)))
         {
             return None;
         }

@@ -20,6 +20,20 @@ unsafe fn copy_tile_fragment(mut out: *mut u8, mut src: *const u8, mut n: u32) {
     }
 }
 
+// Keep the fetch guard in the pixel loop. Even an inline function
+// changes Xtensa register allocation here. The snapshot must come
+// from the same VRAM generation as a long run.
+#[cfg(all(av_commands, raster, parallel_rows))]
+macro_rules! queue_short_fetch {
+    ($p:ident, $ctx:ident, $count:ident) => {
+        (16..48).contains(&$count)
+            && !(*$p).window_active_line
+            && (*$p).lcdc & 1 != 0
+            && $ctx == tracked_video
+            && raster::queue_fetch($p, (*$ctx).vram, draw_scroll(&*$p), (*$p).draw_x.into(), $count)
+    };
+}
+
 #[inline]
 #[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count: u32) {
@@ -47,6 +61,10 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
         (*p).bgp,
         count,
     ) {
+        return;
+    }
+    #[cfg(all(av_commands, raster, parallel_rows))]
+    if queue_short_fetch!(p, ctx, count) {
         return;
     }
     #[cfg(all(raster, clip_jobs))]

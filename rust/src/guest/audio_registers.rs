@@ -102,6 +102,12 @@ pub unsafe extern "C" fn gb_audio_write(ctx: *mut GBContext, addr: u16, value: u
         return;
     }
     let dmg = (*ctx).config.model == GB_MODEL_DMG;
+    apply_write(ctx, apu, addr, value, dmg);
+}
+
+// Only the CPU calls this with NR52. Other writes use the supplied APU,
+// model and value. The worker has no live CPU context.
+pub(super) unsafe fn apply_write(ctx: *mut GBContext, apu: *mut GBAudio, addr: u16, value: u8, dmg: bool) {
     let power_on: bool = (*apu).nr52 as i32 & 0x80 != 0;
     if addr as i32 >= 0xff30 && addr as i32 <= 0xff3f {
         if let Some(i) = (*apu).ch3.wave_address(addr, dmg) {

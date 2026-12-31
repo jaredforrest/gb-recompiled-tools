@@ -34,3 +34,13 @@ fn dead_values_and_live_stores() {
     region::eliminate(&mut lines);
     assert_eq!(lines, ["movi a12,4", "s8i a12,a2,1"]);
 }
+
+#[test]
+fn straight_path_requires_opt_in_and_stops_before_io() {
+    let rom = [0x78, 0xb1, 0x47, 0x78, 0x4f, 0xe0, 0x40];
+    let entry = Site { pc: 0, bank: 0 };
+    assert!(Region::discover(&rom, entry, |_| true, |_| false).is_none());
+    let path = Region::discover_path(&rom, entry, |_| true, |_| false, false).unwrap();
+    assert_eq!(path.exits(), BTreeSet::from([0, 5]));
+    assert!(Region::discover_path(&rom, entry, |_| true, |pc| pc == 4, false).is_none());
+}

@@ -1,3 +1,4 @@
+include!("span.rs");
 // Fuse one guarded interrupt return and the polling branch back to HALT.
 // Decode only immutable bank zero. The untaken branch may contain
 // arbitrary code. Never cache a guest HRAM value across iterations.
@@ -104,14 +105,8 @@ unsafe fn service_idle(c: *mut GBContext, start: u32, max: u32) -> bool {
         *io.add(15) &= !mask;
         (*c).control.bytes.stopped = 0;
         s3_step_cycles = s3_step_cycles.wrapping_add(path.ticks - 20);
-        s3_tick_devices(c, path.ticks);
+        advance_idle(c, path.ticks, start, max);
         ran = true;
-        if (*c).frame_done != 0 || irq_pending(c) {
-            break;
-        }
-        let wait = gb_halt_fast_forward_cycles(c, start, max);
-        s3_halt_cycles = s3_halt_cycles.wrapping_add(wait);
-        s3_tick_devices(c, wait);
         if (*c).frame_done != 0 || *io.add(15) & *io.add(128) & 31 != mask {
             break;
         }

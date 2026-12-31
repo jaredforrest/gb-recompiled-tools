@@ -130,7 +130,7 @@ impl Emitter<'_> {
         }
         cold
     }
-    fn end(&self, ops: &[Instruction], mut n: usize, cold: bool) -> usize {
+    pub(super) fn end(&self, ops: &[Instruction], mut n: usize, cold: bool) -> usize {
         let Self {
             rom,
             weights,

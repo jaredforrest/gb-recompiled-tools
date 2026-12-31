@@ -124,12 +124,7 @@ pub(super) fn compile(
     for region in regions {
         let entry = region.entry;
         exits.extend(region.exits().into_iter().map(|pc| Site { pc, ..entry }));
-        let name = region.name();
-        let pc = entry.pc;
-        let hook = format!(
-            r#"#[cfg(target_arch="xtensa")] if (*ctx).safe_ticks!=0 && (*ctx).wram_bank==1 && (*ctx).ime_pending==0 && !gb_stop_or_step(ctx){{extern "C"{{fn {name}(ctx:*mut GBContext);}}{name}(ctx);if (*ctx).pc!={pc}{{pc=(*ctx).pc;hit=1;continue;}}}}"#
-        );
-        hooks.insert(entry, hook);
+        hooks.insert(entry, region_hook(region));
         occupied.extend(region.sites.iter().map(|&pc| Site { pc, ..entry }));
         asm.push_str(&region.assembly());
         if layout.is_none() && hooks.len() >= 64 {
@@ -154,4 +149,13 @@ pub(super) fn compile(
     }
     let (code, n) = emit_pages(rom, graph, &hooks, Some(&weights), layout, &mut asm)?;
     Ok((code, n, asm))
+}
+
+pub(super) fn region_hook(region: &xtensa::Region) -> String {
+    let entry = region.entry;
+    let name = region.name();
+    let pc = entry.pc;
+    format!(
+        r#"#[cfg(target_arch="xtensa")] if (*ctx).safe_ticks!=0 && (*ctx).wram_bank==1 && (*ctx).ime_pending==0 && !gb_stop_or_step(ctx){{extern "C"{{fn {name}(ctx:*mut GBContext);}}{name}(ctx);if (*ctx).pc!={pc}{{pc=(*ctx).pc;hit=1;continue;}}}}"#
+    )
 }

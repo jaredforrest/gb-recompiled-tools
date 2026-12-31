@@ -69,3 +69,37 @@ unsafe fn ordered(c: *mut GBContext) {
     assert_eq!((*c).halted, 1);
     gb_tick(c, 4);
 }
+
+#[cfg(event_span)]
+#[test]
+fn span_matches_two_machine_cycle_rounded_steps() {
+    let _guard = super::super::ppu::tile_tests::VIDEO.lock().unwrap();
+    unsafe {
+        let mut c: GBContext = core::mem::zeroed();
+        let mut io = [0u8; 129];
+        c.io = io.as_mut_ptr();
+        c.cycles = 12;
+        c.last_sync_cycles = 12;
+        io[IRQ_ENABLE] = 2;
+        let mut p: GBPPU = core::mem::zeroed();
+        p.mode = PPU_MODE_HBLANK;
+        p.hblank_length = 204;
+        p.lcdc = 0x91;
+        p.stat = 8;
+        for scx in 0..8 {
+            p.scx = scx;
+            for dot in 0..64 {
+                p.mode_cycles = dot;
+                let end = next_halt_deadline(&raw mut c, &p, 140, 0, 0).unwrap();
+                assert_eq!(next_halt_deadline(&raw mut c, &p, 140, 0, end+12), None);
+                p.mode_cycles += 140;
+                assert_eq!(Some(end-140), halt_to_hblank(&raw mut c, &p));
+            }
+        }
+        p.scanline = 143;
+        assert_eq!(next_halt_deadline(&raw mut c, &p, 140, 0, 0), None);
+        p.scanline = 1;
+        p.stat |= 0x40;
+        assert_eq!(next_halt_deadline(&raw mut c, &p, 140, 0, 0), None);
+    }
+}

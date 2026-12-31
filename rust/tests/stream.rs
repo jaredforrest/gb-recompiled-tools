@@ -18,6 +18,21 @@ mod gbrt {
 }
 
 mod audio {
+    #[cfg(av_commands)]
+    pub unsafe fn apply_write(
+        ctx: *mut super::state::GBContext,
+        sink: *mut Vec<(u16, u32)>,
+        addr: u16,
+        value: u8,
+        dmg: bool,
+    ) {
+        assert!(ctx.is_null() && dmg);
+        let (div, ticks) = (*sink).last().copied().unwrap();
+        assert_eq!(addr, 0xff12);
+        assert_eq!(value, div as u8);
+        assert_eq!(ticks as u16, div.wrapping_add(16384));
+        (*sink).push((addr, value.into()));
+    }
     pub unsafe fn advance_interval(
         _: *mut super::state::GBContext,
         sink: *mut Vec<(u16, u32)>,
@@ -44,18 +59,15 @@ fn intervals_are_consumed_once_in_order_across_barriers() {
         audio_pending_cpu_cycles: 0,
         audio_cycles_until_event: 0,
     };
-    let publish = |cpu: &mut state::GBContext, i: u32| unsafe {
-        cpu.audio_pending_old_div = i as u16;
-        cpu.audio_pending_cpu_cycles = 16384 + i;
-        queue::offer(cpu);
-        assert_eq!(cpu.audio_pending_cpu_cycles, 0);
-    };
     unsafe {
         for i in 0..19 {
             publish(&mut cpu, i);
         }
         queue::consume();
         queue::finish();
+        #[cfg(av_commands)]
+        assert_eq!(queue::totals(), (19, 0, 19 * 16384 + 171));
+        #[cfg(not(av_commands))]
         assert_eq!(queue::totals(), (3, 16, 3 * 16384 + 51));
     }
     let stop = AtomicBool::new(false);
@@ -76,8 +88,30 @@ fn intervals_are_consumed_once_in_order_across_barriers() {
     });
     let (remote, local, _) = unsafe { queue::totals() };
     assert_eq!(remote + local, 100_000);
-    assert_eq!(sink.len(), 100_000);
-    for (i, job) in sink.into_iter().enumerate() {
-        assert_eq!(job, (i as u16, 16384 + i as u32));
+    let mut jobs = sink.into_iter();
+    for i in 0..100_000 {
+        assert_eq!(jobs.next(), Some((i as u16, 16384 + i)));
+        if cfg!(av_commands) && i % 2 != 0 {
+            assert_eq!(jobs.next(), Some((0xff12, i & 255)));
+        }
+    }
+    assert!(jobs.next().is_none());
+    #[cfg(av_commands)]
+    assert_eq!(unsafe { queue::command_count() }, 50000);
+}
+
+fn publish(cpu: &mut state::GBContext, i: u32) {
+    unsafe {
+        cpu.audio_pending_old_div = i as u16;
+        cpu.audio_pending_cpu_cycles = 16384 + i;
+        if i % 2 == 0 {
+            queue::offer(cpu);
+        } else {
+            #[cfg(av_commands)]
+            queue::command(cpu, 0xff12, i as u8);
+            #[cfg(not(av_commands))]
+            queue::offer(cpu);
+        }
+        assert_eq!(cpu.audio_pending_cpu_cycles, 0);
     }
 }

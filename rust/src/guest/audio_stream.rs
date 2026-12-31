@@ -4,7 +4,7 @@
 use super::{audio, state::GBContext};
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
-const CAPACITY: usize = 8;
+const CAPACITY: usize = if cfg!(av_commands) { 48 } else { 8 };
 const IDLE: u32 = 0;
 const OFFER: u32 = 1;
 const BUSY: u32 = 2;
@@ -20,11 +20,15 @@ struct Interval {
     apu: *mut core::ffi::c_void,
     div: u16,
     ticks: u32,
+    #[cfg(av_commands)]
+    write: Option<(u16, u8)>,
 }
 static mut QUEUE: [Interval; CAPACITY] = [Interval {
     apu: core::ptr::null_mut(),
     div: 0,
     ticks: 0,
+    #[cfg(av_commands)]
+    write: None,
 }; CAPACITY];
 
 #[inline(always)]
@@ -33,6 +37,17 @@ pub(super) fn pending() -> bool {
 }
 
 pub(super) unsafe fn offer(ctx: *mut GBContext) {
+    enqueue(ctx, None);
+}
+
+#[cfg(av_commands)]
+pub(super) unsafe fn command(ctx: *mut GBContext, addr: u16, value: u8) {
+    debug_assert_ne!(addr, 0xff26);
+    enqueue(ctx, Some((addr, value)));
+}
+
+#[inline]
+unsafe fn enqueue(ctx: *mut GBContext, write: Option<(u16, u8)>) {
     let mut index = PUBLISHED.load(Relaxed) as usize;
     if index == CAPACITY {
         finish();
@@ -42,6 +57,8 @@ pub(super) unsafe fn offer(ctx: *mut GBContext) {
         apu: (*ctx).apu,
         div: (*ctx).audio_pending_old_div,
         ticks: (*ctx).audio_pending_cpu_cycles,
+        #[cfg(av_commands)]
+        write,
     };
     (*ctx).audio_pending_cpu_cycles = 0;
     (*ctx).audio_cycles_until_event = 0;
@@ -62,6 +79,11 @@ unsafe fn drain(remote: bool) {
             false,
             0,
         );
+        #[cfg(av_commands)]
+        if let Some((addr, value)) = job.write {
+            audio::apply_write(core::ptr::null_mut(), job.apu.cast(), addr, value, true);
+            COMMANDS += 1;
+        }
         DONE += 1;
         if remote {
             DOTS += u64::from(job.ticks);
@@ -101,4 +123,14 @@ pub(super) unsafe fn finish() {
 pub(crate) unsafe fn totals() -> (u32, u32, u64) {
     finish();
     (REMOTE, LOCAL, DOTS)
+}
+
+
+#[cfg(av_commands)]
+static mut COMMANDS: u32 = 0;
+
+#[cfg(av_commands)]
+pub(crate) unsafe fn command_count() -> u32 {
+    finish();
+    COMMANDS
 }

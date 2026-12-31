@@ -2,6 +2,7 @@ use super::*;
 
 mod arms;
 mod jump;
+mod native_paths;
 mod routing;
 use routing::{pair, partition, table};
 type Pages = BTreeMap<u32, Vec<Instruction>>;
@@ -47,6 +48,16 @@ pub(super) fn emit_pages(
         targets,
         aliases,
         compiled,
+    };
+    let expanded;
+    let emitter = if cfg!(feature = "whole-native") && emitter.profiled() {
+        expanded = emitter.native_paths(&pages, asm);
+        Emitter {
+            hooks: &expanded,
+            ..emitter
+        }
+    } else {
+        emitter
     };
     for (key, ops) in pages {
         emitter.emit_page(key, ops, asm, &mut src, &mut entries, &mut candidate);
