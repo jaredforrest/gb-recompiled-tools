@@ -194,6 +194,6 @@ pub unsafe extern "C" fn play_slice(ctx: *mut GBContext, buttons: u8) -> u32 {
 
 #[path = "alu.rs"]
 mod alu;
-use alu::*;
+use alu::{gb_add16, gb_add8, gb_and8, gb_bit, gb_cp8, gb_dec8, gb_inc8, gb_or8, gb_xor8};
 
 include!("gbrt/tests.rs");

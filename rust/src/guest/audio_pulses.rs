@@ -25,13 +25,12 @@ unsafe fn write_pulse1(ctx: *mut GBContext, apu: *mut GBAudio, addr: u16, value:
         0xff14 => {
             (*apu).ch1.nr14 = value;
             let channel = &mut (*apu).ch1;
-            write_length(
+            write_length::<64>(
                 &mut channel.length_counter,
                 &mut channel.length_enabled,
                 &mut channel.enabled,
                 value,
                 extra,
-                64,
             );
             if value as i32 & 0x80 != 0 {
                 trigger_pulse1(ctx, apu);
@@ -93,13 +92,12 @@ unsafe fn write_pulse2(ctx: *mut GBContext, apu: *mut GBAudio, addr: u16, value:
         0xff19 => {
             (*apu).ch2.nr24 = value;
             let channel = &mut (*apu).ch2;
-            write_length(
+            write_length::<64>(
                 &mut channel.length_counter,
                 &mut channel.length_enabled,
                 &mut channel.enabled,
                 value,
                 extra,
-                64,
             );
             if value as i32 & 0x80 != 0 {
                 (*apu).ch2.enabled = (*apu).ch2.nr22 as i32 & 0xf8 != 0;

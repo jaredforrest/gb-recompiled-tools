@@ -68,13 +68,12 @@ fn calc_sweep(ch: &mut Channel1) -> u16 {
 
 // Between a length edge and the following sequencer step, enabling the
 // counter immediately clocks it. A simultaneous trigger can reload it again.
-fn write_length(
+fn write_length<const MAXIMUM: i32>(
     count: &mut i32,
     enabled: &mut bool,
     playing: &mut bool,
     control: u8,
     extra: bool,
-    maximum: i32,
 ) {
     let enable = control & 0x40 != 0;
     if extra && enable && !*enabled && *count > 0 {
@@ -85,7 +84,7 @@ fn write_length(
     }
     *enabled = enable;
     if control & 0x80 != 0 && *count == 0 {
-        *count = maximum - i32::from(extra && enable);
+        *count = MAXIMUM - i32::from(extra && enable);
     }
 }
 

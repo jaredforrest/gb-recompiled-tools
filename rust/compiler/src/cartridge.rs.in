@@ -1,5 +1,27 @@
 // Included as a child of gbrt. The parent owns the ABI and all timed operations.
-use super::*;
+// Generated opcode bodies share this module with the dispatch shell.
+use super::gb_tick;
+use super::alu::{
+    gb_adc8, gb_add16, gb_add8, gb_and8, gb_bit, gb_cp8, gb_daa, gb_dec8, gb_inc8, gb_or8, gb_rl,
+    gb_rla, gb_rlc, gb_rlca, gb_rr, gb_rra, gb_rrc, gb_rrca, gb_sbc8, gb_sla, gb_sra, gb_srl,
+    gb_sub8, gb_swap, gb_xor8,
+};
+use super::{
+    GBConfig, GBContext, GB_MODEL_DMG, batch_counter, bulk_fill, bulk_find, bulk_strided,
+    gb_context_load_rom, gb_context_reset, gb_loop_copy16, gb_loop_copy8, gb_loop_poll,
+    gb_loop_stride, gb_loop_stride_compare, gb_poll_constant, gb_resolve_rom_bank,
+    gb_write8, gbrt_execute_dispatch_fallback, gbrt_execute_halt, gbrt_match_hram_bytes,
+    gbrt_timed_add_sp, gbrt_timed_bus_read8, gbrt_timed_bus_write8, gbrt_timed_call,
+    gbrt_timed_dec16, gbrt_timed_hl_read_auto, gbrt_timed_hl_write_auto, gbrt_timed_inc16,
+    gbrt_timed_jump, gbrt_timed_ld_hl_sp_n, gbrt_timed_pop16, gbrt_timed_push16, gbrt_timed_ret,
+    gbrt_timed_ret_cc, gbrt_timed_reti, gbrt_timed_rst, gbrt_try_execute_highmem_stub,
+    gbrt_try_execute_hram_stub, gbrt_try_execute_ram_stub, global_transfer, reserved_rom, s3_cpu,
+    s3_enter, s3_leave, s3_scan_pairs, s3_take, sys_rows, try_fixed_point,
+};
+#[cfg(feature = "scalar-dispatch")]
+use super::{
+    gbrt_instruction_limit, gbrt_test_breakpoint_enabled, gbrt_trace_enabled,
+};
 use super::super::state::GB_DISPATCH_FALLBACK_PAGE_NOT_COMPILED;
 
 #[no_mangle]

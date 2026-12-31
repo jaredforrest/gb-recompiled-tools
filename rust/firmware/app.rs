@@ -1,5 +1,8 @@
 //! Firmware entry shared by the simulator and the board.
-use super::*;
+use super::{
+    GBContext, GBPPU, calloc, cartridge, free, gb_context_create, gbrt_rgb_framebuffer_enabled,
+    ink_sample, printf,
+};
 use crate::replay::Row;
 use core::ffi::c_void;
 #[no_mangle]

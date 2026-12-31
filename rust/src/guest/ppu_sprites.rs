@@ -3,8 +3,7 @@ fn render_sprites_scanline(
     vram: &[u8],
     oam: &[u8],
     color: bool,
-    raw: &[u8; WIDTH],
-    priority: &[bool; WIDTH],
+    background: &BackgroundLine,
 ) {
     if p.latched_lcdc & 2 == 0 {
         return;
@@ -31,9 +30,9 @@ fn render_sprites_scanline(
             }
             // A hidden opaque sprite still masks lower priority sprites.
             claimed[x] = true;
-            if raw[x] != 0
+            if background.raw[x] != 0
                 && (!color || p.latched_lcdc & 1 != 0)
-                && (priority[x] || sprite.behind_bg)
+                && (background.priority[x] || sprite.behind_bg)
             {
                 continue;
             }

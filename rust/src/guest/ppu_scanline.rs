@@ -45,10 +45,12 @@ pub unsafe extern "C" fn ppu_render_scanline(ppu: *mut GBPPU, ctx: *mut GBContex
     } else {
         core::slice::from_raw_parts((*ctx).oam, 160)
     };
-    let mut raw = [0; WIDTH];
-    let mut priority = [false; WIDTH];
-    render_bg_scanline(&mut *ppu, vram, color, &mut raw, &mut priority);
-    render_sprites_scanline(&mut *ppu, vram, oam, color, &raw, &priority);
+    let mut background = BackgroundLine {
+        raw: [0; WIDTH],
+        priority: [false; WIDTH],
+    };
+    render_bg_scanline(&mut *ppu, vram, color, &mut background);
+    render_sprites_scanline(&mut *ppu, vram, oam, color, &background);
 }
 unsafe extern "C" fn convert_to_rgb(ppu: *mut GBPPU) {
     static mut convert_count: i32 = 0;

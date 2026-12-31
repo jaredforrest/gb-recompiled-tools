@@ -23,13 +23,12 @@ unsafe fn write_wave(ctx: *mut GBContext, apu: *mut GBAudio, addr: u16, value: u
             let ch = &mut (*apu).ch3;
             ch.nr34 = value;
             let channel = &mut (*apu).ch3;
-            write_length(
+            write_length::<256>(
                 &mut channel.length_counter,
                 &mut channel.length_enabled,
                 &mut channel.enabled,
                 value,
                 extra,
-                256,
             );
             if value & 128 != 0 {
                 channel.retrigger(dmg);
@@ -64,13 +63,12 @@ unsafe fn write_noise(ctx: *mut GBContext, apu: *mut GBAudio, addr: u16, value: 
         0xff23 => {
             (*apu).ch4.nr44 = value;
             let channel = &mut (*apu).ch4;
-            write_length(
+            write_length::<64>(
                 &mut channel.length_counter,
                 &mut channel.length_enabled,
                 &mut channel.enabled,
                 value,
                 extra,
-                64,
             );
             if value as i32 & 0x80 != 0 {
                 (*apu).ch4.enabled = (*apu).ch4.nr42 as i32 & 0xf8 != 0;

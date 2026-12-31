@@ -60,7 +60,9 @@ fn check_mode(mode: Mode) {
     fixture::copy_guest(&root.join("src/guest"), &dir).expect("copy runtime fixture");
     // Instrument the first slow step without booting peripherals. An
     // early stop makes any speculative writes to later registers visible.
-    let code = code
+    let tick_import = "use super::gb_tick;";
+    assert_eq!(code.matches(tick_import).count(), 1);
+    let code = code.replace(tick_import, "")
         + r#"
 pub static mut TIMED:u32=0;
 unsafe fn gb_tick(ctx:*mut GBContext,cost:u32){

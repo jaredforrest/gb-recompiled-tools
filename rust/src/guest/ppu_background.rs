@@ -40,13 +40,13 @@ impl ScanlineSource {
     }
 }
 
-fn render_bg_scanline(
-    p: &mut GBPPU,
-    vram: &[u8],
-    color: bool,
-    raw: &mut [u8; WIDTH],
-    priority: &mut [bool; WIDTH],
-) {
+// The sprite pass needs the original colour and tile priority before palette mapping.
+struct BackgroundLine {
+    raw: [u8; WIDTH],
+    priority: [bool; WIDTH],
+}
+
+fn render_bg_scanline(p: &mut GBPPU, vram: &[u8], color: bool, background: &mut BackgroundLine) {
     let lcdc = p.latched_lcdc;
     let window = window_visible(p, color);
     let start = usize::from(p.ly) * WIDTH;
@@ -83,8 +83,8 @@ fn render_bg_scanline(
         for screen in x..end {
             let col = sx % 8 + (screen - x) as u8;
             let pixel = tile_pixel(lo, hi, if attr & 0x20 != 0 { col } else { 7 - col });
-            raw[screen] = pixel;
-            priority[screen] = attr & 0x80 != 0;
+            background.raw[screen] = pixel;
+            background.priority[screen] = attr & 0x80 != 0;
             row[screen] = if color {
                 pixel
             } else {
