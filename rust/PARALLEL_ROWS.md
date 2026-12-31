@@ -37,7 +37,7 @@ cp src/guest/{ppu_pixels,ppu_tracking,raster,raster_draw,raster_fetch,raster_tes
 export REPLAY_ROWS="$OUT/rows" DUAL_SLICES="$OUT/slices"
 export PC_SAMPLE=1 RASTER=1 PLAYOUT=1 GRAY_OVERLAP=0
 FLOOR_STAGE=4 bash scripts/firmware "$ROM" "$OUT/parallel" "$OUT/board" board
-bash scripts/event-count "$ROM" "$OUT/parallel" "$OUT/rows" "$OUT/events"
+nu scripts/event-count.nu "$ROM" "$OUT/parallel" "$OUT/rows" "$OUT/events"
 ```
 
 These commands do not flash the device. Use the [backup and restore procedure](PLAYOUT.md) for authorized hardware testing.

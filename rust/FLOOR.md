@@ -16,7 +16,7 @@ head -51 compiler/tests/data/yellow-jp-v10.inc >"$OUT/rows"
 export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 bash scripts/floor-build "$ROM" "$GAME" "$OUT/rows" "$OUT/slices" "$OUT/build"
-bash scripts/event-count "$ROM" "$GAME" "$OUT/rows" "$OUT/events"
+nu scripts/event-count.nu "$ROM" "$GAME" "$OUT/rows" "$OUT/events"
 ```
 
 The scripts never flash a device. Use the existing [backup and restore procedure](PLAYOUT.md) with explicit authorization. Capture each board build separately through COMPLETE, including TRACE, DUAL and both CRC lines. A receiver must allow DUAL records after the frame trace. These diagnostics omit the live-input tail. Always restore and verify the original flash after testing.

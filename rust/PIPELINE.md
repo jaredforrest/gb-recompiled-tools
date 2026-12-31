@@ -69,9 +69,9 @@ bash scripts/check-raster-route "$OUT/stock" "$ROM" compiler/tests/data/yellow-j
 for route in main alternate; do
     bash scripts/check-raster-route "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"
 done
-bash scripts/tick-profile "$ROM" "$OUT/idle/game" "$OUT/rows" "$OUT/ticks"
+nu scripts/tick-profile.nu "$ROM" "$OUT/idle/game" "$OUT/rows" "$OUT/ticks"
 head -2 "$OUT/rows" >"$OUT/short"
-bash scripts/tick-sites "$ROM" "$OUT/idle/game" "$OUT/short" "$OUT/sites" 389
+nu scripts/tick-sites.nu "$ROM" "$OUT/idle/game" "$OUT/short" "$OUT/sites" 389
 ```
 
 The diagnostic SITE records contain PC, dots, scanline, internal mode, mode dots, HBlank length, IME, HALT and compiled ownership. Keep them private. The simulator is used only for attribution and guest correctness. Its elapsed times are not hardware speeds.

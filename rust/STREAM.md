@@ -77,7 +77,7 @@ To reproduce the paired counts using the current source, also copy `src/guest/bu
 head -2 "$REPLAY_ROWS" >"$OUT/burst"
 export EARLY_AUDIO=0 AUDIO_STREAM=1 LINE_EVENTS=1
 for level in 0 1; do
-    AUDIO_LATCH=$level bash scripts/event-count "$ROM" "$OUT/game" "$OUT/burst" "$OUT/probe$level"
+    AUDIO_LATCH=$level nu scripts/event-count.nu "$ROM" "$OUT/game" "$OUT/burst" "$OUT/probe$level"
 done
 ```
 
