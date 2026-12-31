@@ -1,4 +1,5 @@
-// Only repeat a complete, unchanged CPU and RAM snapshot within the same device window. A commit invalidates the sample.
+// Repeat an unchanged CPU and RAM snapshot only within the same device window.
+// A commit invalidates the sample.
 #[no_mangle]
 pub unsafe extern "C" fn try_fixed_point(c: *mut GBContext) {
     const TRACK_PC: u32 = 1;

@@ -7,7 +7,11 @@ unsafe fn json_registers(ctx: *const GBContext, file: *mut core::ffi::c_void) ->
         | (if (*ctx).f_c as i32 != 0 { 0x10 } else { 0 })) as u8;
     let written: i32 = fprintf(
         file,
-        b"{\n  \"a\": %u,\n  \"f\": %u,\n  \"b\": %u,\n  \"c\": %u,\n  \"d\": %u,\n  \"e\": %u,\n  \"h\": %u,\n  \"l\": %u,\n  \"sp\": %u,\n  \"pc\": %u,\n  \"cycles\": %u,\n  \"total_cycles\": %llu,\n  \"completed_frames\": %llu,\n  \"ly\": %u,\n  \"ppu_mode\": %u,\n  \"rtc\": {\"seconds\": %u, \"minutes\": %u, \"hours\": %u, \"day_low\": %u, \"day_high\": %u, \"cycle_remainder\": %llu, \"active\": %s},\n  \"hram_ff80_ff90\": [\0"
+        b"{\n  \"a\": %u,\n  \"f\": %u,\n  \"b\": %u,\n  \"c\": %u,\n  \"d\": %u,\n  \
+            \"e\": %u,\n  \"h\": %u,\n  \"l\": %u,\n  \"sp\": %u,\n  \"pc\": %u,\n  \"cycles\": %u,\n  \
+            \"total_cycles\": %llu,\n  \"completed_frames\": %llu,\n  \"ly\": %u,\n  \"ppu_mode\": \
+            %u,\n  \"rtc\": {\"seconds\": %u, \"minutes\": %u, \"hours\": %u, \"day_low\": %u, \
+            \"day_high\": %u, \"cycle_remainder\": %llu, \"active\": %s},\n  \"hram_ff80_ff90\": [\0"
             as *const u8 as *const ::core::ffi::c_char,
         (*ctx).af.bytes().a as i32,
         flags as i32,

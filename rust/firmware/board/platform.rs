@@ -182,5 +182,9 @@ unsafe extern "C" fn board_report(
     checkpoint(ctx, row, s);
     let misses = misses.wrapping_sub(START_BUS.0);
     let accesses = accesses.wrapping_sub(START_BUS.1);
-    printf(b"row=%u slices=%u cycles=%llu elapsed_us=%lld frames=%u late=%u peak_us=%u ticks=%u updates=%u free_min=%u imiss=%u ibus=%u\n\0".as_ptr().cast(),row,end,s.cycles,s.elapsed,s.frames,s.late,s.peak,ticks,UPDATES.load(Relaxed),esp_get_minimum_free_heap_size(),misses,accesses);
+    printf(
+        b"row=%u slices=%u cycles=%llu elapsed_us=%lld frames=%u late=%u \
+         peak_us=%u ticks=%u updates=%u free_min=%u imiss=%u ibus=%u\n\0".as_ptr().cast(),
+        row,end,s.cycles,s.elapsed,s.frames,s.late,s.peak,ticks,UPDATES.load(Relaxed),
+        esp_get_minimum_free_heap_size(),misses,accesses);
 }

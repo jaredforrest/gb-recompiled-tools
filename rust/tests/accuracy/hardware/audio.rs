@@ -45,7 +45,10 @@ impl Pair {
                 active += usize::from(a & (1 << channel) != 0);
                 if (a ^ b) & (1 << channel) != 0 {
                     if different == 0 {
-                        println!("channel={} first mismatch phase={phase} slot={slot} ref={a:02x} actual={b:02x}",channel+1);
+                        println!(
+                            "channel={} first mismatch phase={phase} slot={slot} ref={a:02x} actual={b:02x}",
+                            channel + 1
+                        );
                     }
                     different += 1;
                 }

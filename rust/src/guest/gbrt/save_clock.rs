@@ -2,10 +2,10 @@ unsafe extern "C" fn gb_context_save_rtc(ctx: *mut GBContext) -> bool {
     if ctx.is_null()
         || (*ctx).rom.is_null()
         || (*ctx).rom_size <= 0x149
-        || (*ctx).callbacks.save_rtc_data.is_none()
     {
         return false;
     }
+    let Some(save) = (*ctx).callbacks.save_rtc_data else { return false; };
     if !gb_cart_type_has_rtc(*(*ctx).rom.add(0x147)) {
         return false;
     }
@@ -27,10 +27,7 @@ unsafe extern "C" fn gb_context_save_rtc(ctx: *mut GBContext) -> bool {
     gbrt_encode_rtc_persistence(&raw mut serialized as *mut u8, &raw mut persisted);
     let mut save_id: [::core::ffi::c_char; 64] = [0; 64];
     gb_context_get_save_id(ctx, &raw mut save_id as *mut ::core::ffi::c_char);
-    let result: bool = (*ctx)
-        .callbacks
-        .save_rtc_data
-        .expect("non-null function pointer")(
+    let result = save(
         ctx,
         &raw mut save_id as *mut ::core::ffi::c_char,
         &raw mut serialized as *mut u8 as *const ::core::ffi::c_void,

@@ -23,8 +23,9 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
     let key = scratch.as_mut_ptr();
     let different = need_fresh_key(ppu, r, bg);
     let active = if different { &raw mut (*r).key } else { key };
-    update_line_key(ppu, ctx, r, active, key, bg, delta); // A valid background already failed the exact object or palette
-                                                          // comparison above. Rechecking the whole key cannot produce a hit.
+    // A valid background already failed the object or palette comparison.
+    // Rechecking the whole key cannot produce a hit.
+    update_line_key(ppu, ctx, r, active, key, bg, delta);
     if !(active == key
         && !bg
         && memcmp(

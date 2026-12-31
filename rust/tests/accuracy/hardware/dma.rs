@@ -30,7 +30,11 @@ impl Pair {
                 let actual = core::slice::from_raw_parts((*self.1).oam, 160);
                 if reference != actual {
                     if different == 0 {
-                        println!("first DMA mismatch restart={restart:?} slot={n} reference={} actual={}",reference.iter().filter(|&&b|b!=0).count(),actual.iter().filter(|&&b|b!=0).count());
+                        println!(
+                            "first DMA mismatch restart={restart:?} slot={n} reference={} actual={}",
+                            reference.iter().filter(|&&b| b != 0).count(),
+                            actual.iter().filter(|&&b| b != 0).count()
+                        );
                     }
                     different += 1;
                 }

@@ -1,5 +1,9 @@
 // This module is linked into the generated guest for host tests only.
-use super::*;
+use super::{
+    cartridge, gb_context_create, gb_context_destroy, gb_debug_step,
+    gbrt_dispatch_fallback_tracking_enabled, GBContext, GB_EXECUTION_GENERATED,
+    GB_EXECUTION_INTERPRETER,
+};
 #[path = "chains.rs"]
 mod chains;
 #[path = "compare.rs"]
@@ -86,16 +90,11 @@ unsafe fn trial(pair: &Pair, arm: &Arm, rng: &mut Random, branches: bool, trace:
     u64::from(arm.length) + u64::from(branches)
 }
 
-unsafe fn arms(pair: &Pair, branches: bool, trace: bool, fixture: bool) {
+unsafe fn arms(pair: &Pair, branches: bool, trace: bool, fixture: bool, rows: &[[u16; 6]]) {
     let mut rng = Random(187);
-    let rows = std::fs::read_to_string("expanded/arms.csv").unwrap();
     let mut steps = 0;
     let mut count = 0u64;
-    for row in rows.lines().skip(1) {
-        let columns: Vec<u16> = row.split(',').map(|x| x.parse().unwrap()).collect();
-        let [bank, source, first, join, length, selected] = columns[..] else {
-            panic!("unexpected arm {row}");
-        };
+    for &[bank, source, first, join, length, selected] in rows {
         if selected == 0 {
             continue;
         }
@@ -123,10 +122,10 @@ unsafe fn arms(pair: &Pair, branches: bool, trace: bool, fixture: bool) {
     );
 }
 
-unsafe fn sites(pair: &Pair) {
+unsafe fn sites(pair: &Pair, masks: &[u8]) {
     let mut rng = Random(997);
     let mut count = 0u64;
-    for (index, mask) in std::fs::read("100/pcs").unwrap().into_iter().enumerate() {
+    for (index, mask) in masks.iter().copied().enumerate() {
         if mask == 0 {
             continue;
         }
@@ -168,7 +167,7 @@ unsafe fn verify_fallback(pair: &Pair) {
     compare::check(a, pair.reference, false);
 }
 
-pub unsafe fn run(rom: &[u8], fixture: bool) {
+pub unsafe fn run(rom: &[u8], rows: &[[u16; 6]], masks: Option<&[u8]>) {
     let mut strips: [[crate::ppu::Strip; 12]; 12] = core::mem::zeroed();
     for (i, row) in strips.iter_mut().enumerate() {
         crate::ppu::strip_mem[i] = row.as_mut_ptr().cast();
@@ -183,9 +182,9 @@ pub unsafe fn run(rom: &[u8], fixture: bool) {
             compiled: create(),
             reference: create(),
         };
-        arms(&pair, branches, trace, fixture);
-        if branches && fixture {
-            sites(&pair);
+        arms(&pair, branches, trace, masks.is_some(), rows);
+        if let (true, Some(masks)) = (branches, masks) {
+            sites(&pair, masks);
             chains::exercise(&pair);
             verify_fallback(&pair);
         }

@@ -1,6 +1,7 @@
 // Exercise the same three straight-line examples as the legacy fusion fixture.
 // The Rust emitter links adjacent instructions while a CPU window is reserved.
-use super::*;
+use super::super::{gb_interpret, s3_cpu, s3_leave};
+use super::{cartridge, compare, Pair, Random};
 
 unsafe fn check_group(pair: &Pair, start: u16, count: usize, stop: bool) {
     let a = pair.compiled;

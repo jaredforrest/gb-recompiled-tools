@@ -1,4 +1,5 @@
-use super::*;
+use super::super::{gb_audio_state_size, gbrt_audio_sync, memcmp, GBContext, GBPPU};
+use core::mem::size_of;
 
 unsafe fn region<T>(a: *const T, b: *const T, size: usize, name: &str) {
     assert!(!a.is_null() && !b.is_null());

@@ -7,12 +7,12 @@ pub unsafe extern "C" fn gb_context_save_battery_snapshot(
     if ctx.is_null()
         || (*ctx).eram.is_null()
         || (*ctx).eram_size == 0
-        || (*ctx).callbacks.save_battery_ram.is_none()
         || data.is_null()
         || size != (*ctx).eram_size
     {
         return false;
     }
+    let Some(save) = (*ctx).callbacks.save_battery_ram else { return false; };
     if (*ctx).persistence_load_failed {
         fprintf(
             stderr,
@@ -23,10 +23,7 @@ pub unsafe extern "C" fn gb_context_save_battery_snapshot(
     }
     let mut save_id: [::core::ffi::c_char; 64] = [0; 64];
     gb_context_get_save_id(ctx, &raw mut save_id as *mut ::core::ffi::c_char);
-    let ram_result: bool = (*ctx)
-        .callbacks
-        .save_battery_ram
-        .expect("non-null function pointer")(
+    let ram_result = save(
         ctx,
         &raw mut save_id as *mut ::core::ffi::c_char,
         data as *const ::core::ffi::c_void,

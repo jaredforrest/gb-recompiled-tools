@@ -51,7 +51,9 @@ pub unsafe extern "C" fn gbrt_log_ppu_scanline(
     let (visible, irq, dots, blank, sprites) = scanline_details((*ctx).ppu.cast(), mode);
     fprintf(
         (*ctx).ppu_trace_file as *mut ::core::ffi::c_void,
-        b"[PPU-LINE] frame=%llu cyc=%u ly=%u mode=%u visible_mode=%u irq_mode=%u mode3_dots=%u hblank_dots=%u sprites=%u lcdc=%02X stat=%02X scx=%u scy=%u wx=%u wy=%u bgp=%02X obp0=%02X obp1=%02X window_line=%u window_triggered=%u\n\0"
+        b"[PPU-LINE] frame=%llu cyc=%u ly=%u mode=%u visible_mode=%u irq_mode=%u \
+            mode3_dots=%u hblank_dots=%u sprites=%u lcdc=%02X stat=%02X scx=%u scy=%u wx=%u wy=%u \
+            bgp=%02X obp0=%02X obp1=%02X window_line=%u window_triggered=%u\n\0"
             as *const u8 as *const ::core::ffi::c_char,
         frame_index as ::core::ffi::c_ulonglong,
         (*ctx).frame_cycles,

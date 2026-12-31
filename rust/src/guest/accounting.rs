@@ -23,7 +23,12 @@ pub unsafe extern "C" fn gbrt_report_performance_counters(ctx: *mut GBContext) {
     gbrt_audio_sync(ctx);
     fprintf(
         stderr,
-        b"[PERF-COUNTERS] available=0 tick_commits=%llu tick_cycles=%llu generated_safepoints=%llu direct_transitions=%llu indirect_dispatches=%llu generic_reads=%llu specialized_reads=%llu generic_writes=%llu specialized_writes=%llu interpreter_fallbacks=%llu ppu_tick_calls=%llu ppu_dots=%llu ppu_draw_dots=%llu ppu_rendered_pixels=%llu ppu_stable_spans=%llu ppu_stable_span_dots=%llu audio_samples=%llu\n\0"
+        b"[PERF-COUNTERS] available=0 tick_commits=%llu tick_cycles=%llu \
+            generated_safepoints=%llu direct_transitions=%llu indirect_dispatches=%llu \
+            generic_reads=%llu specialized_reads=%llu generic_writes=%llu specialized_writes=%llu \
+            interpreter_fallbacks=%llu ppu_tick_calls=%llu ppu_dots=%llu ppu_draw_dots=%llu \
+            ppu_rendered_pixels=%llu ppu_stable_spans=%llu ppu_stable_span_dots=%llu \
+            audio_samples=%llu\n\0"
             as *const u8 as *const ::core::ffi::c_char,
         (*ctx).performance_counters.tick_commits as ::core::ffi::c_ulonglong,
         (*ctx).performance_counters.tick_cycles as ::core::ffi::c_ulonglong,
@@ -111,7 +116,7 @@ pub unsafe extern "C" fn gbrt_note_lcd_transition(
         begin_lcd_off(ctx, old_lcdc, new_lcdc, ly, mode);
         return;
     }
-    if (*ctx).lcd_off_active != 0 {
+    let (span_cycles, span_frame_cycles) = if (*ctx).lcd_off_active != 0 {
         let span_cycles: u32 = (*ctx).cycles.wrapping_sub((*ctx).lcd_off_start_cycles);
         let span_frame_cycles: u32 = (*ctx)
             .frame_cycles
@@ -120,27 +125,15 @@ pub unsafe extern "C" fn gbrt_note_lcd_transition(
         (*ctx).last_lcd_off_span_cycles = span_cycles;
         (*ctx).frame_lcd_off_span_count = (*ctx).frame_lcd_off_span_count.wrapping_add(1);
         (*ctx).total_lcd_off_span_count = (*ctx).total_lcd_off_span_count.wrapping_add(1);
-        if gbrt_log_lcd_transitions {
-            fprintf(
-                stderr,
-                b"[LCD] ON cyc=%u frame_cycles=%u ly=%u mode=%s old=%02X new=%02X span_cycles=%u span_frame_cycles=%u frame_lcd_off_cycles=%u span_index=%llu\n\0"
-                    as *const u8 as *const ::core::ffi::c_char,
-                (*ctx).cycles,
-                (*ctx).frame_cycles,
-                ly as u32,
-                ppu_mode_name(mode as i32),
-                old_lcdc as u32,
-                new_lcdc as u32,
-                span_cycles,
-                span_frame_cycles,
-                (*ctx).frame_lcd_off_cycles,
-                (*ctx).total_lcd_off_span_count as ::core::ffi::c_ulonglong,
-            );
-        }
-    } else if gbrt_log_lcd_transitions {
+        (span_cycles, span_frame_cycles)
+    } else {
+        (0, 0)
+    };
+    if gbrt_log_lcd_transitions {
         fprintf(
             stderr,
-            b"[LCD] ON cyc=%u frame_cycles=%u ly=%u mode=%s old=%02X new=%02X span_cycles=0 span_frame_cycles=0 frame_lcd_off_cycles=%u span_index=%llu\n\0"
+            b"[LCD] ON cyc=%u frame_cycles=%u ly=%u mode=%s old=%02X new=%02X \
+                span_cycles=%u span_frame_cycles=%u frame_lcd_off_cycles=%u span_index=%llu\n\0"
                 as *const u8 as *const ::core::ffi::c_char,
             (*ctx).cycles,
             (*ctx).frame_cycles,
@@ -148,6 +141,8 @@ pub unsafe extern "C" fn gbrt_note_lcd_transition(
             ppu_mode_name(mode as i32),
             old_lcdc as u32,
             new_lcdc as u32,
+            span_cycles,
+            span_frame_cycles,
             (*ctx).frame_lcd_off_cycles,
             (*ctx).total_lcd_off_span_count as ::core::ffi::c_ulonglong,
         );

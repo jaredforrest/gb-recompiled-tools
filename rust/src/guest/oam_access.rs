@@ -66,7 +66,10 @@ unsafe fn trace_oam(
     } else {
         (*ctx).ppu as *const GBPPU
     };
-    fprintf(stderr, b"[OAM-BUG] access=%s addr=%04X model=%u ly=%u mode=%u visible=%u startup=%u dot=%u row=%s%zu cycles=%u pc=%04X\n\0".as_ptr().cast(),
+    fprintf(
+        stderr,
+        b"[OAM-BUG] access=%s addr=%04X model=%u ly=%u mode=%u visible=%u \
+         startup=%u dot=%u row=%s%zu cycles=%u pc=%04X\n\0".as_ptr().cast(),
 if write {c"write".as_ptr()} else {c"read".as_ptr()},
 address as i32, if ctx.is_null(){0}else{(*ctx).config.model as u32},
 if p.is_null(){0}else{(*p).ly as u32},

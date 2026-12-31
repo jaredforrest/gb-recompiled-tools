@@ -61,18 +61,13 @@ unsafe extern "C" fn gb_context_try_load_battery_ram(ctx: *mut GBContext) -> boo
     {
         return false;
     }
-    if (*ctx).callbacks.load_battery_ram.is_none() {
-        return false;
-    }
+    let Some(load) = (*ctx).callbacks.load_battery_ram else { return false; };
     if !gb_cart_type_has_battery(*(*ctx).rom.add(0x147)) {
         return false;
     }
     let mut save_id: [::core::ffi::c_char; 64] = [0; 64];
     gb_context_get_save_id(ctx, &raw mut save_id as *mut ::core::ffi::c_char);
-    if (*ctx)
-        .callbacks
-        .load_battery_ram
-        .expect("non-null function pointer")(
+    if load(
         ctx,
         &raw mut save_id as *mut ::core::ffi::c_char,
         (*ctx).eram as *mut ::core::ffi::c_void,
@@ -91,10 +86,7 @@ unsafe extern "C" fn gb_context_try_load_battery_ram(ctx: *mut GBContext) -> boo
     {
         let mut legacy_title: [::core::ffi::c_char; 17] = [0; 17];
         gb_context_get_rom_title(ctx, &raw mut legacy_title as *mut ::core::ffi::c_char);
-        if (*ctx)
-            .callbacks
-            .load_battery_ram
-            .expect("non-null function pointer")(
+        if load(
             ctx,
             &raw mut legacy_title as *mut ::core::ffi::c_char,
             (*ctx).eram as *mut ::core::ffi::c_void,

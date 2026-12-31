@@ -21,7 +21,8 @@ pub unsafe extern "C" fn gbrt_log_stat_irq_check(
     }
     fprintf(
         (*ctx).ppu_trace_file as *mut ::core::ffi::c_void,
-        b"[STAT-CHECK] frame=%llu cyc=%u pc=%04X bank=%u ly=%u mode=%u stat=%02X if=%02X ie=%02X reason=%s state=%X enable=%X active=%X prev=%u line=%u\n\0"
+        b"[STAT-CHECK] frame=%llu cyc=%u pc=%04X bank=%u ly=%u mode=%u stat=%02X if=%02X \
+            ie=%02X reason=%s state=%X enable=%X active=%X prev=%u line=%u\n\0"
             as *const u8 as *const ::core::ffi::c_char,
         frame_index as ::core::ffi::c_ulonglong,
         (*ctx).frame_cycles,
@@ -73,7 +74,8 @@ pub unsafe extern "C" fn gbrt_log_stat_irq_request(
     }
     fprintf(
         (*ctx).ppu_trace_file as *mut ::core::ffi::c_void,
-        b"[STAT-REQ] frame=%llu cyc=%u pc=%04X bank=%u ly=%u mode=%u stat=%02X reason=%s active=%X if_before=%02X if_after=%02X\n\0"
+        b"[STAT-REQ] frame=%llu cyc=%u pc=%04X bank=%u ly=%u mode=%u stat=%02X reason=%s \
+            active=%X if_before=%02X if_after=%02X\n\0"
             as *const u8 as *const ::core::ffi::c_char,
         frame_index as ::core::ffi::c_ulonglong,
         (*ctx).frame_cycles,
@@ -113,7 +115,8 @@ pub unsafe extern "C" fn gbrt_log_interrupt_service(
     }
     fprintf(
         (*ctx).ppu_trace_file as *mut ::core::ffi::c_void,
-        b"[IRQ-SVC] frame=%llu cyc=%u pc=%04X bank=%u sp=%04X vec=%04X name=%s bit=%02X if_before=%02X ie=%02X\n\0"
+        b"[IRQ-SVC] frame=%llu cyc=%u pc=%04X bank=%u sp=%04X vec=%04X name=%s bit=%02X \
+            if_before=%02X ie=%02X\n\0"
             as *const u8 as *const ::core::ffi::c_char,
         frame_index as ::core::ffi::c_ulonglong,
         (*ctx).frame_cycles,

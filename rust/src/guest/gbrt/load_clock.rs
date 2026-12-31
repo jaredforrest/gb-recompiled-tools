@@ -2,10 +2,10 @@ unsafe extern "C" fn gb_context_try_load_rtc(ctx: *mut GBContext) -> bool {
     if ctx.is_null()
         || (*ctx).rom.is_null()
         || (*ctx).rom_size <= 0x149
-        || (*ctx).callbacks.load_rtc_data.is_none()
     {
         return false;
     }
+    let Some(load) = (*ctx).callbacks.load_rtc_data else { return false; };
     if !gb_cart_type_has_rtc(*(*ctx).rom.add(0x147)) {
         return false;
     }
@@ -23,10 +23,7 @@ unsafe extern "C" fn gb_context_try_load_rtc(ctx: *mut GBContext) -> bool {
     let mut legacy_title: [::core::ffi::c_char; 17] = [0; 17];
     let mut loaded_id: *const ::core::ffi::c_char = &raw mut save_id as *mut ::core::ffi::c_char;
 
-    let mut loaded: bool = (*ctx)
-        .callbacks
-        .load_rtc_data
-        .expect("non-null function pointer")(
+    let mut loaded = load(
         ctx,
         &raw mut save_id as *mut ::core::ffi::c_char,
         &raw mut serialized as *mut u8 as *mut ::core::ffi::c_void,
@@ -39,10 +36,7 @@ unsafe extern "C" fn gb_context_try_load_rtc(ctx: *mut GBContext) -> bool {
             != 0
     {
         gb_context_get_rom_title(ctx, &raw mut legacy_title as *mut ::core::ffi::c_char);
-        loaded = (*ctx)
-            .callbacks
-            .load_rtc_data
-            .expect("non-null function pointer")(
+        loaded = load(
             ctx,
             &raw mut legacy_title as *mut ::core::ffi::c_char,
             &raw mut serialized as *mut u8 as *mut ::core::ffi::c_void,
@@ -76,7 +70,8 @@ unsafe fn restore_rtc(
         (*ctx).persistence_load_failed = true;
         fprintf(
             stderr,
-            b"[GBRT] Rejected RTC data for '%s': unsupported magic or version; automatic persistence overwrite suppressed\n\0"
+            b"[GBRT] Rejected RTC data for '%s': unsupported magic or version; automatic \
+                persistence overwrite suppressed\n\0"
                 as *const u8 as *const ::core::ffi::c_char,
             loaded_id,
         );

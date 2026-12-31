@@ -103,7 +103,8 @@ pub unsafe extern "C" fn audio_stats_update_buffer(
 #[no_mangle]
 pub unsafe extern "C" fn audio_stats_print() {
     printf(
-        b"[AUDIO] Rate: %.0f Hz (expected: 44100) | Generated: %u | Queued: %u | Dropped: %u | Buffer: %u/%u samples (%.1f ms) | Underruns: %u\n\0"
+        b"[AUDIO] Rate: %.0f Hz (expected: 44100) | Generated: %u | Queued: %u | Dropped: \
+            %u | Buffer: %u/%u samples (%.1f ms) | Underruns: %u\n\0"
             as *const u8 as *const ::core::ffi::c_char,
         g_audio_stats.sample_rate_actual as ::core::ffi::c_double,
         g_audio_stats.last_samples_generated,
@@ -153,7 +154,8 @@ pub unsafe extern "C" fn audio_stats_get_summary() -> *const ::core::ffi::c_char
     snprintf(
         &raw mut g_stats_buffer as *mut ::core::ffi::c_char,
         ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as size_t,
-        b"Audio: %.0f Hz | Buf: %.0f ms | Fill: %u/%u | %s\nDropped: %llu | Underruns: %llu | Drop Rate: %.2f%%\0"
+        b"Audio: %.0f Hz | Buf: %.0f ms | Fill: %u/%u | %s\nDropped: %llu | Underruns: \
+            %llu | Drop Rate: %.2f%%\0"
             as *const u8 as *const ::core::ffi::c_char,
         g_audio_stats.sample_rate_actual as ::core::ffi::c_double,
         g_audio_stats.buffer_latency_ms as ::core::ffi::c_double,

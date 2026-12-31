@@ -42,7 +42,9 @@ pub unsafe extern "C" fn gb_context_write_state_json(
 unsafe fn json_host_config(ctx: *const GBContext, file: *mut core::ffi::c_void) -> bool {
     fprintf(
             file,
-            b"],\n  \"host_configuration\": {\"present\": %s, \"applied\": %s, \"enabled\": %s, \"policy_id\": \"%s\", \"sha256\": \"%s\"},\n  \"semantic_transaction\": {\"sequence\": %llu, \"outcome\": \"%s\", \"dirty_ranges\": [\0"
+            b"],\n  \"host_configuration\": {\"present\": %s, \"applied\": %s, \
+                \"enabled\": %s, \"policy_id\": \"%s\", \"sha256\": \"%s\"},\n  \"semantic_transaction\": \
+                {\"sequence\": %llu, \"outcome\": \"%s\", \"dirty_ranges\": [\0"
                 as *const u8 as *const ::core::ffi::c_char,
             (if (*ctx).config.host_configuration.present as i32 != 0 {
                 b"true\0" as *const u8 as *const ::core::ffi::c_char
