@@ -1,7 +1,7 @@
 use super::{Path, Result, ensure, fs, geometry, trace};
 use geometry::{METRICS, Row};
 use trace::decimal;
-fn timing(rows: &[&Row], before: bool) -> String {
+fn timing(rows: &[&Row], before: bool) -> Result<String> {
     let mut work = vec![];
     let mut late = 0;
     let mut excess = 0;
@@ -19,13 +19,13 @@ fn timing(rows: &[&Row], before: bool) -> String {
     let over = work.iter().filter(|n| **n > 15000).count();
     let n = work.len();
     let mean = work.iter().sum::<u64>() as f64 / n as f64;
-    let mean = decimal(format!("{mean:.2}").parse().unwrap());
+    let mean = decimal(format!("{mean:.2}").parse()?);
     let p99 = work[(99 * n).div_ceil(100) - 1];
     let peak = work[n - 1];
-    format!(
+    Ok(format!(
         "{over},{mean},{p99},{peak},{late},{}",
         decimal(excess as f64 / 1000.0)
-    )
+    ))
 }
 fn summary(label: &str, rows: Vec<&Row>) -> Result<String> {
     let n = rows.len();
@@ -43,8 +43,8 @@ fn summary(label: &str, rows: Vec<&Row>) -> Result<String> {
     } else {
         saved[n / 2].to_string()
     };
-    let before = timing(&rows, true);
-    let after = timing(&rows, false);
+    let before = timing(&rows, true)?;
+    let after = timing(&rows, false)?;
     Ok(format!(
         "{label},{n},{targets},{rescued},{recovered},{lost},{faster},{median},{before},{after}\r\n"
     ))

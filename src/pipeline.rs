@@ -1,6 +1,6 @@
 //! Prepare a private copy of a trained cartridge and build a board image.
 //! This command has no device access.
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::process::Command;
 use std::{
@@ -128,7 +128,8 @@ pub fn run(o: Options) -> Result<()> {
         .env("FLOOR_STAGE", "4")
         .env("GRAY_OVERLAP", "0")
         .env("PPU_WINDOW", "0")
-        .env("PPU_WORKER", "0")
+        .env("PPU_WORKER", "0");
+    build
         .arg(root.join("scripts/firmware.nu"))
         .arg(o.rom.canonicalize()?)
         .arg(game)

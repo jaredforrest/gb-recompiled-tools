@@ -70,7 +70,7 @@ fn late(events: &[Event], delay: Time) -> usize {
     events.iter().filter(|e| e.finish > e.end + delay).count()
 }
 
-fn report(opts: &Options, name: &str, r: &Replay, period: Time, phase: Time, delay: Time) {
+fn report(opts: &Options, name: &str, r: &Replay, (period, phase): (Time, Time), delay: Time) {
     let d = display(&r.images, period, phase, delay);
     let published = d.eligible - d.repeats;
     let sound = opts.audio_delay_us.map_or(delay, |x| Time::from(x) * US);
@@ -112,7 +112,7 @@ fn sweep(opts: &Options, name: &str, r: &Replay) {
             let phase = period * Time::from(k) / Time::from(opts.phases);
             let required = display(&r.images, period, phase, 0).required;
             for delay in delays(opts, r, required) {
-                report(opts, name, r, period, phase, delay);
+                report(opts, name, r, (period, phase), delay);
             }
         }
     }
@@ -126,7 +126,8 @@ pub fn run(opts: Options) -> Result<()> {
         println!(concat!(
             "build,period_us,phase_us,delay_us,late_slices,late_frames,slots,",
             "missed_slots,repeats,pending_images,slice_min_us,peak_frame,panel_min_us,",
-            "audio_min_us,poll_age_us,mean_press_us,worst_press_us,late_blocks,pending_blocks,audio_delay_us,mailbox_press_us"
+            "audio_min_us,poll_age_us,mean_press_us,worst_press_us,late_blocks,pending_blocks,\
+            audio_delay_us,mailbox_press_us"
         ));
     }
     for path in &opts.logs {
@@ -148,7 +149,7 @@ pub fn run(opts: Options) -> Result<()> {
         }
         let name = path
             .file_stem()
-            .unwrap()
+            .ok_or_else(|| anyhow::anyhow!("missing name for {}", path.display()))?
             .to_string_lossy()
             .replace('"', "\"\"");
         let r = replay(&stream, Time::from(opts.overhead_us) * US, opts.observed);

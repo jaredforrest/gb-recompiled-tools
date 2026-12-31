@@ -162,7 +162,8 @@ pub fn cache(control: &Path, candidate: &Path) -> Result<()> {
     let a = windows(&left, &before)?;
     let b = windows(&right, &after[..before.len()])?;
     println!(
-        "window,before_misses,before_accesses,before_frames,before_over15,before_work_us,after_misses,after_accesses,after_frames,after_over15,after_work_us\r"
+        "window,before_misses,before_accesses,before_frames,before_over15,before_work_us,\
+            after_misses,after_accesses,after_frames,after_over15,after_work_us\r"
     );
     for (i, (x, y)) in a.iter().zip(&b).enumerate() {
         println!("{},{},{}\r", i + 1, x.csv(), y.csv());

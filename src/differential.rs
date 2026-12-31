@@ -79,7 +79,9 @@ fn compile(root: &Path) -> Result<()> {
 
 pub fn verify(args: Options) -> Result<()> {
     let bin = std::env::current_exe()?;
-    let bin = bin.parent().unwrap();
+    let bin = bin
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("missing executable directory"))?;
     let tmp = tempfile::tempdir()?;
     let root = tmp.path().canonicalize()?;
     let mode = if let (Some(cart), Some(trace), Some(budget)) =

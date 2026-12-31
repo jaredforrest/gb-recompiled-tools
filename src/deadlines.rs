@@ -15,7 +15,8 @@ pub struct Options {
     #[arg(long)]
     require_all: bool,
 }
-pub const HEADER: &str = "frame,window,first,last,dots,budget_us,before_us,after_us,saved_us,pack_before_us,pack_after_us,margin_us,status";
+pub const HEADER: &str = "frame,window,first,last,dots,budget_us,before_us,after_us,saved_us,\
+            pack_before_us,pack_after_us,margin_us,status";
 pub const PROFILE: &str = ",rom_fetches,distinct_sites,halt_dots,dirty_rows";
 #[derive(Clone, Copy)]
 pub struct Pair {
@@ -70,7 +71,12 @@ fn add_profile(rows: &mut [Pair], text: &str, stream: &[Slice]) -> Result<()> {
     for (row, [rom, distinct]) in rows.iter_mut().zip(sites) {
         let group = &samples[row.after.first - 1..row.after.last];
         let halt = group.iter().map(|s| s[3]).sum();
-        row.profile = Some([rom, distinct, halt, group.last().unwrap()[4]]);
+        row.profile = Some([
+            rom,
+            distinct,
+            halt,
+            group.last().ok_or_else(|| anyhow::anyhow!("empty frame"))?[4],
+        ]);
     }
     Ok(())
 }
@@ -132,7 +138,8 @@ fn report(key: &str, rows: &[Pair], limit: u64, strict: bool, field: fn(&Pair) -
     let peak = work[n - 1];
     let mean = pack as f64 / 40.0 / n as f64;
     eprintln!(
-        "{key} {under}/{n} {label} {limit} us ({pct:.3}%), {late} guest misses, mean {avg:.2}, p99 {p99}, peak {peak}, mean pack {mean:.2} us, single-slice {passed}/{normal}"
+        "{key} {under}/{n} {label} {limit} us ({pct:.3}%), {late} guest misses, mean {avg:.2}, \
+            p99 {p99}, peak {peak}, mean pack {mean:.2} us, single-slice {passed}/{normal}"
     );
 }
 pub fn run(options: Options) -> Result<()> {

@@ -74,7 +74,8 @@ pub fn run(options: Options) -> Result<()> {
         samples.push(part.to_vec());
     }
     println!(
-        "run,frames,mean_us,p99_us,under15,over_guest,ordinary_over20,pairs_over20,full_late_slices,full_panel_calls,full_dropped"
+        "run,frames,mean_us,p99_us,under15,over_guest,ordinary_over20,pairs_over20,\
+            full_late_slices,full_panel_calls,full_dropped"
     );
     for line in lines {
         println!("{line}");

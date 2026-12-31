@@ -78,17 +78,14 @@ fn row(window: u64, words: &[u8], line: &str) -> Result<Vec<Slice>> {
     let mut result = vec![];
     let mut sums = [0u64; 4];
     for item in words.as_chunks::<16>().0 {
-        let mut fields = item
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .copied()
+        let [code, work, a, b] = item.as_chunks::<4>().0 else {
+            anyhow::bail!("expected four words per trace sample");
+        };
+        let [code, work, a, b] = [*code, *work, *a, *b]
             .map(u32::from_le_bytes)
             .map(u64::from);
-        let code = fields.next().unwrap();
         let ticks = code & 0x7fff_ffff;
         let done = code >> 31;
-        let work = fields.next().unwrap();
         sums[0] += ticks;
         sums[1] += done;
         sums[2] = sums[2].max(work);
@@ -98,8 +95,8 @@ fn row(window: u64, words: &[u8], line: &str) -> Result<Vec<Slice>> {
             ticks,
             done,
             work,
-            a: fields.next().unwrap(),
-            b: fields.next().unwrap(),
+            a,
+            b,
         });
     }
     for (key, value) in ["cycles", "frames", "peak_us", "late"].iter().zip(sums) {
@@ -176,5 +173,5 @@ pub fn simulated(log: &str, host: &str) -> Result<Vec<Slice>> {
     Ok(stream)
 }
 pub fn decimal(number: f64) -> String {
-    serde_json::to_string(&number).unwrap()
+    serde_json::Value::from(number).to_string()
 }

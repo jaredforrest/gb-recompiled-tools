@@ -49,7 +49,8 @@ fn capture() -> Result<()> {
         .concat();
     let bytes = raw.iter().map(|b| format!("{b:02x}")).collect::<String>();
     let log = format!(
-        "core_khz=40000\ncore_khz=39998\nrow=1 slices=1 cycles=70224 frames=1 late=1 peak_us=17000 imiss=4 ibus=100\nTRACE 0 {bytes}\ntrace_crc={:08x} count=1\n",
+        "core_khz=40000\ncore_khz=39998\nrow=1 slices=1 cycles=70224 frames=1 late=1 \
+            peak_us=17000 imiss=4 ibus=100\nTRACE 0 {bytes}\ntrace_crc={:08x} count=1\n",
         crc32fast::hash(&raw)
     );
     let stream = board(&log)?;

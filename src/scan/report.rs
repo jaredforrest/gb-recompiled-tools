@@ -42,8 +42,7 @@ pub(super) fn select(
 
 pub(super) fn banks(
     trace: &[u8],
-    direct: &[u8],
-    candidates: &[u8],
+    (direct, candidates): (&[u8], &[u8]),
     selected: &[u8],
     added: usize,
     dir: &Path,

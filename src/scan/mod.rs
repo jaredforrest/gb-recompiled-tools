@@ -60,7 +60,7 @@ pub fn run(args: &[OsString]) -> Result<()> {
     let (direct, candidates) = analysis::scan(&rom, &trace, dir)?;
     let mut selected = trace.clone();
     let added = report::select(&rom, &trace, &mut selected, limit, dir)?;
-    report::banks(&trace, &direct, &candidates, &selected, added, dir)?;
+    report::banks(&trace, (&direct, &candidates), &selected, added, dir)?;
     fs::write(dir.join("candidates.map"), candidates)?;
     if args.len() == 4 {
         save_selection(dir, &selected)?;

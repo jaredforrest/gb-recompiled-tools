@@ -106,7 +106,8 @@ pub fn run(opts: Options) -> Result<()> {
         );
     } else {
         println!(
-            "build,frames,over15,ordinary_over20,multi,multi_over20,pairs15,pairs20,pairs_late,longest15,peak_backlog_us,peak_frame,carried_frames,ordinary_gaps_over20"
+            "build,frames,over15,ordinary_over20,multi,multi_over20,pairs15,pairs20,pairs_late,\
+            longest15,peak_backlog_us,peak_frame,carried_frames,ordinary_gaps_over20"
         );
     }
     for (name, stream) in logs {
