@@ -137,14 +137,13 @@ pub(super) fn compile(
         }
     }
     eprintln!("{} native regions", asm.matches(".global ").count());
-    trace::install(
+    exits.extend(trace::install(
         graph,
         &weights,
         &mut occupied,
         &mut hooks,
-        &mut exits,
         policy,
-    );
+    ));
     for site in exits {
         if graph.contains_key(&site) {
             hooks
@@ -152,7 +151,11 @@ pub(super) fn compile(
                 .or_insert_with(|| accelerator(window(rom, site), site.pc));
         }
     }
-    let (code, n) = emit_pages(rom, graph, &hooks, Some(&weights), layout, &mut asm)?;
+    let profile = super::emitter::Profile {
+        hooks,
+        weights: Some(&weights),
+    };
+    let (code, n) = emit_pages(rom, graph, profile, layout, &mut asm)?;
     Ok((code, n, asm))
 }
 

@@ -23,11 +23,15 @@ struct Emitter<'a> {
     aliases: Aliases,
     compiled: BTreeSet<u32>,
 }
+#[derive(Default)]
+pub(super) struct Profile<'a> {
+    pub(super) hooks: BTreeMap<Site, String>,
+    pub(super) weights: Option<&'a BTreeMap<Site, u64>>,
+}
 pub(super) fn emit_pages(
     rom: &[u8],
     graph: &Graph,
-    hooks: &BTreeMap<Site, String>,
-    weights: Option<&BTreeMap<Site, u64>>,
+    profile: Profile<'_>,
     layout: Option<&Layout>,
     asm: &mut String,
 ) -> Result<(String, usize), String> {
@@ -46,8 +50,8 @@ pub(super) fn emit_pages(
     let mut entries = BTreeMap::<u32, Vec<Instruction>>::new();
     let emitter = Emitter {
         rom,
-        hooks,
-        weights,
+        hooks: &profile.hooks,
+        weights: profile.weights,
         layout,
         mode,
         targets,
@@ -64,8 +68,8 @@ pub(super) fn emit_pages(
     } else {
         emitter
     };
-    for (key, ops) in pages {
-        emitter.emit_page(key, ops, asm, &mut src, &mut entries, &mut candidate);
+    for page in pages {
+        emitter.emit_page(page, asm, &mut src, &mut entries, &mut candidate);
     }
     if let Some(plan) = layout {
         dispatch = plan.dispatch(&entries, rom);
@@ -145,8 +149,7 @@ impl Emitter<'_> {
 impl Emitter<'_> {
     fn emit_page(
         &self,
-        key: u32,
-        ops: Vec<Instruction>,
+        (key, ops): (u32, Vec<Instruction>),
         asm: &mut String,
         src: &mut String,
         entries: &mut Pages,

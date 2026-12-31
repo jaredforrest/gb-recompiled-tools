@@ -131,7 +131,8 @@ fn polls_memory(rom: &[u8], i: Instruction) -> bool {
 /// interpreter, including an interrupt return into the middle of a run.
 pub fn generate(rom: &[u8], graph: &Graph) -> (String, usize) {
     // INVARIANT: the only emission error checks fusion counts, which require a layout.
-    emit_pages(rom, graph, &BTreeMap::new(), None, None, &mut String::new()).expect("no profile")
+    emit_pages(rom, graph, emitter::Profile::default(), None, &mut String::new())
+        .expect("no profile")
 }
 
 pub enum Policy {

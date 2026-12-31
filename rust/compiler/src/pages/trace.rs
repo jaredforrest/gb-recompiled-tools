@@ -81,9 +81,9 @@ pub(super) fn install(
     weights: &BTreeMap<Site, u64>,
     blocked: &mut BTreeSet<Site>,
     hooks: &mut BTreeMap<Site, String>,
-    exits: &mut BTreeSet<Site>,
     policy: &Policy,
-) {
+) -> BTreeSet<Site> {
+    let mut exits = BTreeSet::new();
     let mut candidates = vec![];
     for (&entry, &n) in weights {
         if n < 1000 || !graph.contains_key(&entry) {
@@ -133,4 +133,5 @@ pub(super) fn install(
             (*ctx).ime_pending==0 && !gb_stop_or_step(ctx){{{probe}'trace:{{{body}}}}}"));
     }
     eprintln!("{} instructions in cross-block paths", LIMIT - budget);
+    exits
 }
