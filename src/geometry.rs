@@ -1,9 +1,9 @@
 //! Regenerate the fixed InkBoy geometry experiment from local trace files.
-use super::*;
+use super::{Path, Result, deadlines, ensure, frames, fs, stats, trace};
 use anyhow::Context;
 use deadlines::{HEADER, PROFILE, Pair};
 use std::collections::HashSet;
-use trace::*;
+use trace::{Slice, aligned, board};
 pub const METRICS: [&str; 6] = [
     "complete_calls",
     "timing_calculated",

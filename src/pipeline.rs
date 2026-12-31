@@ -109,7 +109,7 @@ pub fn run(o: Options) -> Result<()> {
     {
         build.env(key, "1");
     }
-    use Variant::*;
+    use Variant::{Blank, Combined, Commands, Guarded, Span, Stream};
     for (key, active) in [
         ("BLANK_BUS", matches!(o.variant, Blank)),
         ("IDLE_IRQ", !matches!(o.variant, Stream | Blank)),

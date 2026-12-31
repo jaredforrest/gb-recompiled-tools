@@ -1,5 +1,5 @@
-use super::*;
-use trace::*;
+use super::{Path, Result, ensure, fs, trace};
+use trace::{DOTS, Slice, aligned, board, decimal, field, rows, simulated};
 #[derive(Clone, Copy, Default)]
 pub struct Frame {
     pub index: usize,

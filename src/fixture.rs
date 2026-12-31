@@ -1,4 +1,4 @@
-use super::*;
+use super::{Path, Result, fs};
 use std::io::Write;
 
 struct Cartridge {

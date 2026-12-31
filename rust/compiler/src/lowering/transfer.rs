@@ -1,4 +1,4 @@
-use super::*;
+use super::{Instruction, PAIR, REG};
 pub(super) fn memory(
     i: Instruction,
     step: &mut impl FnMut(String, u8) -> String,

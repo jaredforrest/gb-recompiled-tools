@@ -1,4 +1,4 @@
-use super::*;
+use super::{Path, Result, ensure, fs, geometry, trace};
 use geometry::{METRICS, Row};
 use trace::decimal;
 fn timing(rows: &[&Row], before: bool) -> String {

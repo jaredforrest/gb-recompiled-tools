@@ -1,6 +1,6 @@
 use super::run_tail::emit_tail;
 use super::fusion::memory_prefix;
-use super::*;
+use super::{plain, registers, scalar, Instruction, Layout, Mode, Write};
 #[derive(Default)]
 struct Batch {
     delta: i32,

@@ -1,5 +1,5 @@
 //! Keep the host compiler's match expressions bounded even for dense scans.
-use super::*;
+use super::{lower, BTreeMap, Instruction, Site, Write};
 
 pub fn emit(entries: impl IntoIterator<Item = Instruction>) -> (String, usize) {
     let ops: BTreeMap<_, _> = entries

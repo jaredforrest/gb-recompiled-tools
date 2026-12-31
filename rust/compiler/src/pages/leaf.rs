@@ -1,7 +1,7 @@
 //! Lower a register ALU operation followed by RET. The windowed ABI
 //! keeps ctx in a2 across callx8. a8/a9 are short-lived temporaries and
 //! a10/a11 overlap the callee's incoming a2/a3. Never cross a pending EI.
-use super::*;
+use super::{Instruction, Write};
 
 pub(super) fn emit(ops: &[Instruction], name: &str, asm: &mut String) -> bool {
     let [i, ret] = ops else { return false };

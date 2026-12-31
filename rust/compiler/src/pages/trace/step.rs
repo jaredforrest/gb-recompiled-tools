@@ -1,4 +1,4 @@
-use super::*;
+use super::{plain, Graph, Instruction, Path, Site, Write, COND, PAIR, REG};
 impl Path {
     pub(super) fn step(
         &mut self,

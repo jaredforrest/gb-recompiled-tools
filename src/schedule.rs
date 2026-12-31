@@ -1,8 +1,8 @@
 //! Offline timing replay. All recorded work stays in guest order.
-use super::*;
+use super::{PathBuf, Result, ensure, frames, fs, trace};
 mod audio;
 mod model;
-use model::*;
+use model::{Event, FRAME, PANEL, Replay, Time, US, display, mailbox, replay};
 #[cfg(test)]
 mod tests;
 

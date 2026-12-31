@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    COLUMNS, PathBuf, Result, Symbol, Write, aligned, board, category, ensure, frames, fs,
+    hex, lookup, symbols,
+};
 fn header() {
     let mut header = String::from(
         "frame,slice,baseline_us,probe_us,remote,local,partial_pixels,wait_us,draw_us,worker_us,imiss,accesses,pack_us",

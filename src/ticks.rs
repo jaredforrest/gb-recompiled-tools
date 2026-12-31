@@ -1,6 +1,6 @@
 //! Count actual synchronization intervals in a simulator tick-profile log.
 //! No host or simulated elapsed times are used for performance predictions.
-use super::*;
+use super::{PathBuf, Result, ensure, fs, trace};
 use anyhow::Context;
 use trace::numbers;
 

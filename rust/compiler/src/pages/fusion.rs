@@ -1,4 +1,4 @@
-use super::*;
+use super::{Instruction, PAIR, REG};
 // A dynamic address is guarded at run entry, before any register writes.
 // Only the first operation can use this guard. Later indirect operations
 // must start a fresh run because the pointer may have changed.

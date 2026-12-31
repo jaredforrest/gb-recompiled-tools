@@ -1,5 +1,5 @@
 //! Reconstruct measured board boundaries and independently matched host work.
-use super::*;
+use super::{Result, ensure, hex};
 use anyhow::Context;
 
 pub const DOTS: u64 = 4194304;

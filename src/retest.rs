@@ -1,6 +1,6 @@
 //! Compare repeatability without treating correlated frames as independent
 //! trials. Require identical guest timing and stage-four checkpoints.
-use super::*;
+use super::{PathBuf, Result, ensure, floor, frames, fs, trace};
 use crate::{frames::Frame, trace::field};
 use anyhow::Context;
 

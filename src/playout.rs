@@ -1,5 +1,5 @@
 //! Recover delivery delay without resetting the guest clock at scene changes.
-use super::*;
+use super::{Path, PathBuf, Result, ensure, fs, trace};
 use anyhow::Context;
 use trace::{DOTS, Slice, field};
 

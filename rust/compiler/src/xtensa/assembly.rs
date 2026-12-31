@@ -1,4 +1,4 @@
-use super::*;
+use super::{imm, Guard, Lines, Region};
 impl Region {
     pub fn assembly(&self) -> String {
         let start = self.entry.pc;

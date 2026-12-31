@@ -1,4 +1,4 @@
-use super::*;
+use super::{lower, BTreeMap, BTreeSet, Block, Lines, Node, Region, Site, VecDeque};
 // Only the scratch registers are dead at a block exit. A store reads its
 // apparent destination, so it and the instruction producing its data survive.
 pub(super) fn eliminate(code: &mut Lines) {

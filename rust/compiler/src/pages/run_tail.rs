@@ -1,4 +1,4 @@
-use super::*;
+use super::{Instruction, Write, COND};
 pub(super) fn emit_tail(out: &mut String, branch: Instruction, total: u32, guard: &str, fast: &str) {
     let cost = total + if branch.op < 0x40 { 12 } else { 16 };
     if matches!(branch.op, 0x18 | 0xc3) {

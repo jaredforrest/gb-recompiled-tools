@@ -1,6 +1,6 @@
-use super::*;
+use super::{PathBuf, Result, ensure, frames, fs, trace};
 use frames::{Frame, frames};
-use trace::*;
+use trace::{Slice, aligned, board, decimal, numbers, probe};
 
 #[derive(clap::Args)]
 pub struct Options {

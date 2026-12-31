@@ -1,4 +1,4 @@
-use super::*;
+use super::{alu, get, imm, put, Guard, Instruction, Node};
 pub(super) fn indirect(i: Instruction) -> Option<Node> {
     let o = i.op;
     let p = 5 + (o >> 4).min(2);

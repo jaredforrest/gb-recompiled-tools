@@ -1,7 +1,7 @@
-use super::*;
+use super::{PathBuf, Result, ensure, frames, fs, hex, trace};
 use std::collections::HashMap;
 use std::io::Write;
-use trace::*;
+use trace::{Slice, aligned, board};
 pub fn packets(log: &str, count: usize) -> Result<Vec<Vec<u32>>> {
     let mut rows = vec![];
     let mut crc = crc32fast::Hasher::new();

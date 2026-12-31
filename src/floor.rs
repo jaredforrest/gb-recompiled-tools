@@ -1,6 +1,6 @@
 //! Compare work on the emulation critical path. A duration includes stalls
 //! and preemption. Do not add overlapping wall times from the second core.
-use super::*;
+use super::{PathBuf, Result, ensure, frames, fs, samples, trace};
 use trace::{aligned, board, field};
 
 #[derive(clap::Args)]

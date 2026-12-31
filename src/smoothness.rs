@@ -1,6 +1,6 @@
 //! Assess work bursts independently of the firmware's pacing sleeps and rebase.
 //! Carry only unfinished work. Earlier slack cannot pay for a future stall.
-use super::*;
+use super::{PathBuf, Result, ensure, frames, fs, trace};
 use trace::{DOTS, Slice, aligned, board};
 
 #[derive(clap::Args)]
