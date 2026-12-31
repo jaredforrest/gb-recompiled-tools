@@ -23,6 +23,6 @@ check_run "$dir/counts"
 export WRAM_PROFILE="$dir/counts/sites.txt" WRAM_LIMIT=${WRAM_LIMIT:-40}
 test -s "$WRAM_PROFILE.sha256"
 nu "$root/scripts/functions.nu" "$rom" "$dir/all" "$dir/game"
-bash "$root/scripts/run" "$rom" "$dir/game" "$dir/verify"
+nu "$root/scripts/run.nu" "$rom" "$dir/game" "$dir/verify"
 check_run "$dir/verify"
 echo "Verified generated cartridge in $dir/game"

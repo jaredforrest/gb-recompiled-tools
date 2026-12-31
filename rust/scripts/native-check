@@ -14,5 +14,5 @@ test -s "$3/paths"
 cat "$3/declarations" >>"$file"
 sed -e '/NATIVE_PATHS/ {s/NATIVE_PATHS\];$//;p;r '"$3/paths" -e 'a ];
 d;}' "$root/compiler/src/oracle.rs.in" >>"$file"
-NATIVE_TEST=1 bash "$root/scripts/run" "$2" "$3" "$3/sim"
+NATIVE_TEST=1 nu "$root/scripts/run.nu" "$2" "$3" "$3/sim"
 grep 'Checked .*native paths' "$3/sim/run.log"

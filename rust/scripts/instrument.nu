@@ -12,7 +12,7 @@ export def --env prepare [cart: path rows: path out: path] {
 export def simulate [rom: path out: path flags: string] {
     let before = ($env.CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS? | default '')
     $env.CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS = $"($before) ($flags)"
-    bash ($env.FILE_PWD | path join run) $rom ($out | path join cart) ($out | path join run)
+    nu ($env.FILE_PWD | path join run.nu) $rom ($out | path join cart) ($out | path join run)
 }
 
 export def check [out: path tag: string per_slice: int] {

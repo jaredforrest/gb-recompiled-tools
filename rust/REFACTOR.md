@@ -20,8 +20,8 @@ cargo test --offline --locked --release --test state --test devices --test alu -
 cargo test --offline --locked --manifest-path compiler/Cargo.toml
 rustc --edition 2021 --test scripts/image-diff.rs -o private/image-tests
 private/image-tests
-bash scripts/refactor-build "$OLD" "$ROM" "$SYMS" private/before
-bash scripts/refactor-build "$PWD" "$ROM" "$SYMS" private/after
+nu scripts/refactor-build.nu "$OLD" "$ROM" "$SYMS" private/before
+nu scripts/refactor-build.nu "$PWD" "$ROM" "$SYMS" private/after
 nu scripts/check-refactor.nu private/before private/after private/comparison
 ```
 

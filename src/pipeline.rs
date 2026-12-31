@@ -94,7 +94,7 @@ pub fn run(o: Options) -> Result<()> {
     let game = out.join("game");
     prepare(&root, &o.irq_crate, &game)?;
     let board = out.join("board");
-    let mut build = Command::new("bash");
+    let mut build = Command::new("nu");
     for key in "RASTER CLIP_JOBS PARALLEL_ROWS ROW_STREAM FUSED_LINES STREAM_CLOCK LINE_EVENTS
         LATCHED_STAT PC_SAMPLE PLAYOUT AUDIO_STREAM AUDIO_WORKER AUDIO_LATCH EARLY_AUDIO
         CART_PSRAM INTERNAL_HISTORY FAST_PACK HOT_IRAM SHARE_ROWS"
@@ -125,7 +125,7 @@ pub fn run(o: Options) -> Result<()> {
                 "0"
             },
         )
-        .arg(root.join("scripts/firmware"))
+        .arg(root.join("scripts/firmware.nu"))
         .arg(o.rom.canonicalize()?)
         .arg(game)
         .arg(&board)

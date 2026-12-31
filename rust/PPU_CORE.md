@@ -47,7 +47,7 @@ for name in latch ppu window; do
     for route in main alternate; do
         bash scripts/check-raster-route "$OUT/stock" "$RED" "compiler/tests/data/$route.inc"
     done
-    bash scripts/firmware "$ROM" "$OUT/game" "$OUT/$name" board
+    nu scripts/firmware.nu "$ROM" "$OUT/game" "$OUT/$name" board
 done
 ```
 

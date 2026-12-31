@@ -29,9 +29,9 @@ diff -qr private/control private/zero
 WRAM_LIMIT=40 nu scripts/functions.nu "$ROM" private/training private/game
 diff -qr private/control/xtensa private/game/xtensa
 unset WRAM_PROFILE
-bash scripts/firmware "$ROM" private/game private/board board
+nu scripts/firmware.nu "$ROM" private/game private/board board
 for r in main alternate; do
-  REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
+  REPLAY_ROWS="compiler/tests/data/$r.inc" nu scripts/run.nu "$ROM" private/game "private/$r"
 done
 nu scripts/check-replay.nu "$ROM" private
 bash scripts/sim-wram "$ROM" private/game private/counters

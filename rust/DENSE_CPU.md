@@ -38,9 +38,9 @@ bash private/trainer/scripts/standalone "$ROM" "$SYMS" private/training
 bash private/control/rust/scripts/functions "$ROM" private/training private/baseline
 WRAM_FUSION=1 nu scripts/functions.nu "$ROM" private/training private/game
 diff -qr private/baseline/xtensa private/game/xtensa
-bash scripts/firmware "$ROM" private/game private/board board
+nu scripts/firmware.nu "$ROM" private/game private/board board
 for r in main alternate; do
-  REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
+  REPLAY_ROWS="compiler/tests/data/$r.inc" nu scripts/run.nu "$ROM" private/game "private/$r"
 done
 nu scripts/check-replay.nu "$ROM" private
 bash scripts/sim-wram "$ROM" private/game private/counters

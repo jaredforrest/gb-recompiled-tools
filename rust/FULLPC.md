@@ -40,12 +40,12 @@ cargo test --locked --offline --manifest-path compiler/Cargo.toml
 git worktree add --detach private/reference ddf1b43
 bash private/reference/scripts/standalone "$ROM" "$SYMS" private/training
 bash private/reference/scripts/firmware "$ROM" private/training private/control board
-PC_SAMPLE=1 bash scripts/firmware "$ROM" private/training private/profile board
+PC_SAMPLE=1 nu scripts/firmware.nu "$ROM" private/training private/profile board
 nu scripts/functions.nu "$ROM" private/training private/game
 diff -qr private/training/xtensa private/game/xtensa
-bash scripts/firmware "$ROM" private/game private/board board
+nu scripts/firmware.nu "$ROM" private/game private/board board
 for r in main alternate;do
-  REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
+  REPLAY_ROWS="compiler/tests/data/$r.inc" nu scripts/run.nu "$ROM" private/game "private/$r"
 done
 nu scripts/check-replay.nu "$ROM" private
 ```

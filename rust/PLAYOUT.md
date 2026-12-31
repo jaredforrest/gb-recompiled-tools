@@ -16,9 +16,9 @@ export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,col
 export OUTLINE_RESIDENT=jump WRAM_FUSION=1 WRAM_LIMIT=40 FUNCTION_MODE=resident
 nu scripts/check-raster.nu
 nu scripts/functions.nu "$ROM" private/training private/game
-bash scripts/firmware "$ROM" private/game private/board board
+nu scripts/firmware.nu "$ROM" private/game private/board board
 for r in main alternate; do
-  REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
+  REPLAY_ROWS="compiler/tests/data/$r.inc" nu scripts/run.nu "$ROM" private/game "private/$r"
 done
 nu scripts/check-replay.nu "$ROM" private
 ```

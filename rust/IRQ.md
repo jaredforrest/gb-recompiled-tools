@@ -21,7 +21,7 @@ cp src/guest/{scheduler,interrupts}.rs "$dest/"
 cp src/guest/scheduler/{edges,edge_tests,halt}.rs "$dest/scheduler/"
 export REPLAY_ROWS="$OUT/rows" DUAL_SLICES="$OUT/slices"
 export PC_SAMPLE=1 RASTER=1 CLIP_JOBS=1 PLAYOUT=1 AUDIO_WORKER=0 GRAY_OVERLAP=0
-FLOOR_STAGE=4 bash scripts/firmware "$ROM" "$OUT/candidate" "$OUT/board" board
+FLOOR_STAGE=4 nu scripts/firmware.nu "$ROM" "$OUT/candidate" "$OUT/board" board
 nu scripts/event-count.nu "$ROM" "$OUT/candidate" "$OUT/rows" "$OUT/events"
 ```
 

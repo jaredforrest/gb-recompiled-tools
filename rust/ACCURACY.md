@@ -53,7 +53,7 @@ Use the environment and private inputs described in README.md and REFACTOR.md. T
 
 ```bash
 mkdir -p private
-bash scripts/refactor-build "$PWD" "$ROM" "$SYMS" private/corrected
+nu scripts/refactor-build.nu "$PWD" "$ROM" "$SYMS" private/corrected
 for route in main alternate; do
   nu scripts/scalar-replay.nu "$ROM" "compiler/tests/data/$route.inc" >"private/$route.scalar"
   grep -qx COMPLETE <(tr -d '\r' <"private/corrected/$route/run.log")
@@ -75,7 +75,7 @@ rustc --edition 2021 scripts/check.rs -o private/check
 status=0
 for route in main alternate; do
   REPLAY_ROWS="$PWD/compiler/tests/data/$route.inc" \
-    bash scripts/run "$ROM" private/control/game "private/control/$route"
+    nu scripts/run.nu "$ROM" private/control/game "private/control/$route"
   private/check "private/control/$route/run.log" "private/corrected/$route/run.log" || status=$?
 done
 test "$status" -eq 0

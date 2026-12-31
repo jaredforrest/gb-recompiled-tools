@@ -40,9 +40,9 @@ git worktree add --detach private/reference 419e1ac
 bash private/reference/scripts/standalone "$ROM" "$SYMS" private/training
 nu scripts/functions.nu "$ROM" private/training private/game
 diff -qr private/training/xtensa private/game/xtensa
-bash scripts/firmware "$ROM" private/game private/board board
+nu scripts/firmware.nu "$ROM" private/game private/board board
 for r in main alternate;do
-  REPLAY_ROWS="compiler/tests/data/$r.inc" bash scripts/run "$ROM" private/game "private/$r"
+  REPLAY_ROWS="compiler/tests/data/$r.inc" nu scripts/run.nu "$ROM" private/game "private/$r"
 done
 nu scripts/check-replay.nu "$ROM" private
 ```

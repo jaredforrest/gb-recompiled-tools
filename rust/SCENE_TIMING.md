@@ -14,7 +14,7 @@ cargo run --locked -- playout yellow.trace yellow-window.trace
 cargo run --locked -- playout red.trace red-window.trace
 ```
 
-For a private build set `GRAY_OVERLAP=1` when invoking `scripts/firmware` with `PLAYOUT=1`. The option is off by default because Red missed deadlines with this combination. Follow [Yellow training](YELLOW.md) and [paced output](PLAYOUT.md). Yellow was retrained with the automatic entry-point selection and 40 WRAM sites. Red reused the preceding generated cartridge with the new CPU window and memory helpers. Both used the same board code. Keep generated sources and flash images private.
+For a private build set `GRAY_OVERLAP=1` when invoking `scripts/firmware.nu` with `PLAYOUT=1`. The option is off by default because Red missed deadlines with this combination. Follow [Yellow training](YELLOW.md) and [paced output](PLAYOUT.md). Yellow was retrained with the automatic entry-point selection and 40 WRAM sites. Red reused the preceding generated cartridge with the new CPU window and memory helpers. Both used the same board code. Keep generated sources and flash images private.
 
 ## What changed
 

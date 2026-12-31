@@ -52,9 +52,9 @@ Set ESP_RUST to the bin directory of the Espressif Rust installation. Set QEMU t
 export ESP_RUST=/absolute/path/esp/bin
 export QEMU=/absolute/path/qemu-system-xtensa
 export IDF_COMPONENT_MANAGER=0
-bash scripts/run "$ROM" private/game private/main
+nu scripts/run.nu "$ROM" private/game private/main
 REPLAY_ROWS="$PWD/compiler/tests/data/alternate.inc" \
-  bash scripts/run "$ROM" private/game private/alternate
+  nu scripts/run.nu "$ROM" private/game private/alternate
 bash scripts/native-check private/game "$ROM" private/oracle
 ```
 
@@ -68,7 +68,7 @@ Use Waveshare ESP32-S3 ePaper 1.54 V2 drivers. INK_DRIVERS must contain componen
 export INK_DRIVERS=/absolute/path/hardware-dependencies
 manifest="$PWD/firmware/board/drivers.sha256"
 (cd "$INK_DRIVERS" && sha256sum --check --quiet "$manifest")
-bash scripts/firmware "$ROM" private/game private/board board
+nu scripts/firmware.nu "$ROM" private/game private/board board
 nu scripts/audit.nu private/board
 ```
 

@@ -7,9 +7,9 @@ A frame ends at frame_done. A scheduler slice can end earlier, especially during
 Use the toolchain, drivers, private inputs and storage precautions in README.md. Create a fresh private/game using scripts/standalone. For a comparison with the tagged measurements, export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column before the builds. Both switches default to zero. Keep the ROM, symbol file, training and controller rows identical.
 
 ```bash
-FAST_PACK=0 INTERNAL_HISTORY=0 bash scripts/firmware "$ROM" private/game private/control board
-FAST_PACK=1 INTERNAL_HISTORY=0 bash scripts/firmware "$ROM" private/game private/pack board
-FAST_PACK=0 INTERNAL_HISTORY=1 bash scripts/firmware "$ROM" private/game private/history board
+FAST_PACK=0 INTERNAL_HISTORY=0 nu scripts/firmware.nu "$ROM" private/game private/control board
+FAST_PACK=1 INTERNAL_HISTORY=0 nu scripts/firmware.nu "$ROM" private/game private/pack board
+FAST_PACK=0 INTERNAL_HISTORY=1 nu scripts/firmware.nu "$ROM" private/game private/history board
 nu scripts/audit.nu private/control private/pack private/history
 cargo test --locked --manifest-path ../Cargo.toml trace_tests
 ```
@@ -26,7 +26,7 @@ The decoder checks reported clocks, record order, CRC, count, per-window dots, c
 
 ## Offline
 
-Use the main and alternate logs from scripts/refactor-build. Run from this revision with the same ROM. The probe uses the scalar runtime's frame boundaries and checks the fast dirty-row packer against full reference packing at every completed frame, rotating all three buffers. It does not model concurrent scheduling.
+Use the main and alternate logs from scripts/refactor-build.nu. Run from this revision with the same ROM. The probe uses the scalar runtime's frame boundaries and checks the fast dirty-row packer against full reference packing at every completed frame, rotating all three buffers. It does not model concurrent scheduling.
 
 ```bash
 set -eu
@@ -48,7 +48,7 @@ umask 077
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 nu scripts/standalone.nu "$ROM" "$SYMS" private/game
 FAST_PACK=1 SHARE_ROWS=1 HOT_IRAM=1 CART_PSRAM=1 INTERNAL_HISTORY=1 \
-  bash scripts/firmware "$ROM" private/game private/combined board
+  nu scripts/firmware.nu "$ROM" private/game private/combined board
 nu scripts/audit.nu private/combined
 xtensa-esp32s3-elf-nm -SnC private/combined/out/inkgb_rust.elf >private/symbols
 ```
@@ -89,9 +89,9 @@ for mode in standard compact; do
   mkdir "private/$mode"
   game="private/$mode/game"
   FUNCTION_MODE=$mode nu scripts/standalone.nu "$ROM" "$SYMS" "$game" compiler/tests/data/main.inc
-  REPLAY_ROWS=compiler/tests/data/main.inc bash scripts/firmware "$ROM" "$game" "private/$mode/board" board
+  REPLAY_ROWS=compiler/tests/data/main.inc nu scripts/firmware.nu "$ROM" "$game" "private/$mode/board" board
   for route in main alternate; do
-    REPLAY_ROWS="compiler/tests/data/$route.inc" bash scripts/run "$ROM" "$game" "private/$mode/$route"
+    REPLAY_ROWS="compiler/tests/data/$route.inc" nu scripts/run.nu "$ROM" "$game" "private/$mode/$route"
   done
   nu scripts/check-replay.nu "$ROM" "private/$mode"
 done
@@ -100,4 +100,4 @@ cargo run --quiet --locked --manifest-path ../Cargo.toml -- deadlines private/st
   --probe private/main.probe --require-all >private/paired.csv
 ```
 
-The final command requires two separate measured board logs. The QEMU logs produced by scripts/run cannot substitute for these. Inspect both complete serial recordings and validate their CRCs before interpreting the comparison. A nonzero exit alone does not establish a performance miss. Look for the explicit miss count and completed CSV. Invalid inputs also fail.
+The final command requires two separate measured board logs. The QEMU logs produced by scripts/run.nu cannot substitute for these. Inspect both complete serial recordings and validate their CRCs before interpreting the comparison. A nonzero exit alone does not establish a performance miss. Look for the explicit miss count and completed CSV. Invalid inputs also fail.

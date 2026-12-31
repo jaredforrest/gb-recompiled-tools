@@ -34,11 +34,11 @@ unset WRAM_PROFILE WRAM_LIMIT RASTER CLIP_JOBS PLAYOUT
 nu scripts/standalone.nu "$ROM" --auto "$OUT/game" "$REPLAY_ROWS"
 FRAME_TRACE=1 nu scripts/scalar-replay.nu "$ROM" "$REPLAY_ROWS" >"$OUT/host.probe"
 CLIP_JOBS=1 AUDIO_WORKER=0 bash scripts/check-raster-route "$PWD" "$ROM" "$REPLAY_ROWS"
-bash scripts/run "$ROM" "$OUT/game" "$OUT/sim"
+nu scripts/run.nu "$ROM" "$OUT/game" "$OUT/sim"
 grep -q '^COMPLETE' "$OUT/sim/run.log"
 test "$(grep -c '^R ' "$OUT/host.probe")" = 84
 diff -u <(grep '^R ' "$OUT/host.probe") <(grep '^R ' "$OUT/sim/run.log" | tr -d '\r')
-RASTER=1 CLIP_JOBS=1 AUDIO_WORKER=0 PLAYOUT=1 bash scripts/firmware "$ROM" "$OUT/game" "$OUT/board" board
+RASTER=1 CLIP_JOBS=1 AUDIO_WORKER=0 PLAYOUT=1 nu scripts/firmware.nu "$ROM" "$OUT/game" "$OUT/board" board
 ```
 
 The commands stop at a cross-build. The 40 MHz board test uses a flash-mapped cartridge, the original drivers and the same 18 ms video and 45 ms audio scheduling targets as Red. See [PLAYOUT.md](PLAYOUT.md) for backup and restoration requirements.
@@ -83,7 +83,7 @@ export REPLAY_ROWS="$PWD/compiler/tests/data/yellow-jp-v10.inc"
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS=-Zlocation-detail=file,column
 export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 WRAM_LIMIT=40 bash scripts/train-resident "$ROM" --auto "$REPLAY_ROWS" "$OUT"
-RASTER=1 CLIP_JOBS=1 AUDIO_WORKER=0 PLAYOUT=1 bash scripts/firmware "$ROM" "$OUT/game" "$OUT/board" board
+RASTER=1 CLIP_JOBS=1 AUDIO_WORKER=0 PLAYOUT=1 nu scripts/firmware.nu "$ROM" "$OUT/game" "$OUT/board" board
 ```
 
 Use a matching symbol file in place of `--auto` when one is available. Automatic discovery still needs an appropriate training route. Input and generated files must stay private. The build neither connects to a board nor writes flash.

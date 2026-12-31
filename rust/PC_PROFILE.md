@@ -11,7 +11,7 @@ export CART_PSRAM=1 INTERNAL_HISTORY=1 FAST_PACK=1 HOT_IRAM=1 SHARE_ROWS=1
 export CARGO_TARGET_XTENSA_ESP32S3_NONE_ELF_RUSTFLAGS="-Zlocation-detail=file,column"
 FUNCTION_MODE=compact nu scripts/standalone.nu "$ROM" "$SYMS" private/compact
 head -28 compiler/tests/data/main.inc | sed '$c{250,1,14},' >private/prefix.inc
-REPLAY_ROWS=private/prefix.inc PC_SAMPLE=1 bash scripts/firmware "$ROM" private/compact private/profile board
+REPLAY_ROWS=private/prefix.inc PC_SAMPLE=1 nu scripts/firmware.nu "$ROM" private/compact private/profile board
 xtensa-esp-elf-nm -nSC private/profile/out/inkgb_rust.elf >private/profile.nm
 IDF_TOOLS_PATH="$PWD/private/tools" python3 "$IDF_PATH/tools/idf_tools.py" install esp-rom-elfs
 xtensa-esp-elf-nm -nSC private/tools/tools/esp-rom-elfs/20241011/esp32s3_rev0_rom.elf >>private/profile.nm
@@ -28,7 +28,7 @@ From the resident revision with the same exports, leave PC_SAMPLE and REPLAY_ROW
 
 ```bash
 FUNCTION_MODE=resident nu scripts/standalone.nu "$ROM" "$SYMS" private/resident
-bash scripts/firmware "$ROM" private/resident private/board board
+nu scripts/firmware.nu "$ROM" private/resident private/board board
 cargo run --quiet --locked --manifest-path ../Cargo.toml -- deadlines private/compact.log private/resident.log --require-all >private/paired.csv
 ```
 
