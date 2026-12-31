@@ -38,6 +38,8 @@ unsafe fn draw(end: usize) {
                 u32::from(row.right),
             );
         } else {
+            #[cfg(worker_clip)]
+            let row = resolve_clip(row, &*key);
             // The pixel-only specialization has no access to live CPU or PPU state.
             render_transfer::<false, true>(
                 surface,
@@ -51,3 +53,6 @@ unsafe fn draw(end: usize) {
     }
     DONE = end;
 }
+
+#[cfg(worker_clip)]
+include!("raster_bounds.rs");

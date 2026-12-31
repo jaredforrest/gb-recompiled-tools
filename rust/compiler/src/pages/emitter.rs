@@ -8,6 +8,7 @@ use crate::text::SourceText;
 mod arms;
 mod jump;
 mod native_paths;
+mod persistent;
 mod routing;
 use routing::{pair, partition, table};
 type Pages = BTreeMap<u32, Vec<Instruction>>;
@@ -25,6 +26,7 @@ struct Emitter<'a> {
 }
 #[derive(Default)]
 pub(super) struct Profile<'a> {
+    pub(super) regions: &'a [&'a xtensa::Region],
     pub(super) hooks: BTreeMap<Site, String>,
     pub(super) weights: Option<&'a BTreeMap<Site, u64>>,
 }
@@ -72,11 +74,18 @@ pub(super) fn emit_pages(
         emitter.emit_page(page, asm, &mut src, &mut entries, &mut candidate);
     }
     if let Some(plan) = layout {
+        if plan.persistent() {
+            plan.emit_persistent(profile.regions, rom, &entries, asm);
+        }
         dispatch = plan.dispatch(&entries, rom);
         // Page templates return a progress flag for unknown entries. Body
         // lookups already checked the entry, so the optimized ABI is void.
         src = src.replace("return 1;", "return;").replace("hit=1;", "");
     }
+    verify_candidates(layout, candidate)?;
+    Ok((dispatch + &src, count))
+}
+fn verify_candidates(layout: Option<&Layout>, candidate: usize) -> Result<(), String> {
     if let Some(mask) = layout.and_then(|l| l.fusion.as_ref()) {
         if mask.len() != candidate {
             return Err(format!(
@@ -85,7 +94,7 @@ pub(super) fn emit_pages(
             ));
         }
     }
-    Ok((dispatch + &src, count))
+    Ok(())
 }
 impl Emitter<'_> {
     fn name(&self, key: u32) -> String {
@@ -137,11 +146,15 @@ impl Emitter<'_> {
     }
     fn header(&self, fun: &str, src: &mut String) {
         if self.layout.is_some() {
-            src.emit_line(format_args!("#[no_mangle] #[inline(never)] unsafe extern \"C\" fn {fun}(ctx:*mut \
-                GBContext){{let mut pc=(*ctx).pc;'page:loop{{match pc{{"));
+            src.emit_line(format_args!(
+                "#[no_mangle] #[inline(never)] unsafe extern \"C\" fn {fun}(ctx:*mut \
+                GBContext){{let mut pc=(*ctx).pc;'page:loop{{match pc{{"
+            ));
         } else {
-            src.emit_line(format_args!("#[inline(never)] unsafe fn {fun}(ctx:*mut GBContext,mut pc:u16,\
-                depth:u8)->i32 {{let mut hit=0;'page:loop{{match pc{{"));
+            src.emit_line(format_args!(
+                "#[inline(never)] unsafe fn {fun}(ctx:*mut GBContext,mut pc:u16,\
+                depth:u8)->i32 {{let mut hit=0;'page:loop{{match pc{{"
+            ));
         }
     }
 }
@@ -159,8 +172,10 @@ impl Emitter<'_> {
         self.leaf(&ops, &fun, asm, src);
         if self.layout.is_some() && ops.len() == 1 && ops[0].op == 0xc9 {
             entries.insert(key, ops);
-            src.emit_line(format_args!("#[no_mangle] #[inline(never)] unsafe extern \"C\" fn {fun}(ctx:*mut \
-                GBContext){{gbrt_timed_ret(ctx);}}"));
+            src.emit_line(format_args!(
+                "#[no_mangle] #[inline(never)] unsafe extern \"C\" fn {fun}(ctx:*mut \
+                GBContext){{gbrt_timed_ret(ctx);}}"
+            ));
             return;
         }
         let start = src.len();

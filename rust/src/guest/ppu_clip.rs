@@ -38,6 +38,7 @@ unsafe fn update_line_key(
 
 #[inline(always)]
 unsafe fn line_clip(
+    _y: u8,
     r: *mut LineResult,
     active: *mut LineKey,
     key: *mut LineKey,
@@ -49,6 +50,9 @@ unsafe fn line_clip(
         && (*key).bgp as i32 == (*r).key.bgp as i32
         && ((*key).lcdc as i32 & 0x20 == 0 || (*key).wy_trigger == 0 || (*key).wx as i32 > 166)
     {
+        #[cfg(all(worker_clip, raster))]
+        return raster::queue_bounds(_y, &(*r).key);
+        #[cfg(not(all(worker_clip, raster)))]
         return sprite_bounds(r, key);
     }
     (0, 160)

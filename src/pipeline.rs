@@ -1,6 +1,6 @@
 //! Prepare a private copy of a trained cartridge and build a board image.
 //! This command has no device access.
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use sha2::{Digest, Sha256};
 use std::process::Command;
 use std::{
@@ -17,6 +17,9 @@ enum Variant {
     Span,
     Combined,
     Guarded,
+    WorkerClip,
+    Deadline,
+    Balanced,
 }
 
 #[derive(clap::Args)]
@@ -71,8 +74,15 @@ fn prepare(root: &Path, cart: &Path, game: &Path) -> Result<()> {
     if cart.join("xtensa").exists() {
         copy_tree(&cart.join("xtensa"), &game.join("xtensa"))?;
     }
+    // Keep the generated cartridge module attached to the current slice driver.
+    let driver = fs::read_to_string(root.join("src/guest/gbrt.rs"))?;
+    fs::write(
+        game.join("src/guest/gbrt.rs"),
+        format!("{driver}\n#[path=\"cartridge.rs\"] mod cartridge;\n"),
+    )?;
     let modules = "mod bus bus_lcd audio_stream ppu_oam ppu_line_events ppu_tick ppu_halt_line
-        raster raster_stream raster_draw raster_fetch ppu_tracking ppu_pixels tick scheduler
+        raster raster_stream raster_draw raster_fetch raster_bounds raster_deadline raster_clips
+        ppu_line ppu_clip ppu_tracking ppu_pixels tick scheduler
         scheduler/idle scheduler/span audio_registers bus_write_io tick/stable deadlines/audio";
     for name in modules.split_whitespace() {
         let path = format!("src/guest/{name}.rs");
@@ -102,26 +112,7 @@ pub fn run(o: Options) -> Result<()> {
     prepare(&root, &o.irq_crate, &game)?;
     let board = out.join("board");
     let mut build = Command::new("nu");
-    for key in "RASTER CLIP_JOBS PARALLEL_ROWS ROW_STREAM FUSED_LINES STREAM_CLOCK LINE_EVENTS
-        LATCHED_STAT PC_SAMPLE PLAYOUT AUDIO_STREAM AUDIO_WORKER AUDIO_LATCH EARLY_AUDIO
-        CART_PSRAM INTERNAL_HISTORY FAST_PACK HOT_IRAM SHARE_ROWS"
-        .split_whitespace()
-    {
-        build.env(key, "1");
-    }
-    use Variant::{Blank, Combined, Commands, Guarded, Span, Stream};
-    for (key, active) in [
-        ("BLANK_BUS", matches!(o.variant, Blank)),
-        ("IDLE_IRQ", !matches!(o.variant, Stream | Blank)),
-        (
-            "AV_COMMANDS",
-            matches!(o.variant, Commands | Combined | Guarded),
-        ),
-        ("EVENT_SPAN", matches!(o.variant, Span | Combined | Guarded)),
-        ("LOCAL_LEVEL", matches!(o.variant, Guarded)),
-    ] {
-        build.env(key, if active { "1" } else { "0" });
-    }
+    configure(&mut build, o.variant);
     build
         .env("REPLAY_ROWS", o.rows.canonicalize()?)
         .env("DUAL_SLICES", o.slices.canonicalize()?)
@@ -155,5 +146,33 @@ fn slice_order_and_bounds() {
     assert!(validate(rows, "1\n4\n7").is_ok());
     for bad in ["", "0", "7\n6", "3\n3", "8"] {
         assert!(validate(rows, bad).is_err());
+    }
+}
+
+fn configure(build: &mut Command, variant: Variant) {
+    for key in "RASTER CLIP_JOBS PARALLEL_ROWS ROW_STREAM FUSED_LINES STREAM_CLOCK LINE_EVENTS
+        LATCHED_STAT PC_SAMPLE PLAYOUT AUDIO_STREAM AUDIO_WORKER AUDIO_LATCH EARLY_AUDIO
+        CART_PSRAM INTERNAL_HISTORY FAST_PACK HOT_IRAM SHARE_ROWS"
+        .split_whitespace()
+    {
+        build.env(key, "1");
+    }
+    use Variant::{
+        Balanced, Blank, Combined, Commands, Deadline, Guarded, Span, Stream, WorkerClip,
+    };
+    let guarded = matches!(variant, Guarded | Balanced | Deadline | WorkerClip);
+    for (key, active) in [
+        ("BLANK_BUS", matches!(variant, Blank)),
+        ("IDLE_IRQ", !matches!(variant, Stream | Blank)),
+        (
+            "AV_COMMANDS",
+            guarded || matches!(variant, Commands | Combined),
+        ),
+        ("EVENT_SPAN", guarded || matches!(variant, Span | Combined)),
+        ("LOCAL_LEVEL", guarded),
+        ("WORKER_CLIP", matches!(variant, WorkerClip | Balanced)),
+        ("DEADLINE_JOBS", matches!(variant, Deadline | Balanced)),
+    ] {
+        build.env(key, if active { "1" } else { "0" });
     }
 }

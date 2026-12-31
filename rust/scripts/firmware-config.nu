@@ -14,6 +14,8 @@ export def --env flag [name: string] {
 }
 
 export def validate-video [] {
+    if (enabled DEADLINE_JOBS) { require (enabled ROW_STREAM) "DEADLINE_JOBS requires ROW_STREAM" }
+    if (enabled WORKER_CLIP) { require (enabled PARALLEL_ROWS) "WORKER_CLIP requires PARALLEL_ROWS" }
     if (enabled AV_COMMANDS) { require (enabled AUDIO_STREAM) "AV_COMMANDS requires AUDIO_STREAM" }
     if (enabled EVENT_SPAN) { require (enabled IDLE_IRQ) "EVENT_SPAN requires IDLE_IRQ" }
     if (enabled LOCAL_LEVEL) { require (enabled AV_COMMANDS) "LOCAL_LEVEL requires AV_COMMANDS" }
@@ -24,7 +26,8 @@ export def --env common [board: bool] {
     if (enabled RASTER) {
         flag raster
         for key in [
-            CLIP_JOBS PARALLEL_ROWS LINE_EVENTS ROW_STREAM LOCAL_LEVEL AV_COMMANDS
+            CLIP_JOBS PARALLEL_ROWS LINE_EVENTS ROW_STREAM WORKER_CLIP DEADLINE_JOBS
+            LOCAL_LEVEL AV_COMMANDS
             EVENT_SPAN IDLE_IRQ BLANK_BUS LATCHED_STAT STREAM_CLOCK
         ] {
             if (enabled $key) { flag $key }

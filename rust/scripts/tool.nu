@@ -9,7 +9,9 @@ def --wrapped main [...args: string] {
         'word' => [--features word-dispatch]
         _ => { if $env.WRAM_FUSION? == '1' { [--features wram-fusion] } else { [] } }
     }
-    let features = if $env.REGISTER_PATHS? == "1" {
+    let features = if $env.PERSIST_NATIVE? == "1" {
+        [--features persistent-native]
+    } else if $env.REGISTER_PATHS? == "1" {
         [--features register-paths]
     } else if $env.WHOLE_NATIVE? == "1" {
         [--features whole-native]

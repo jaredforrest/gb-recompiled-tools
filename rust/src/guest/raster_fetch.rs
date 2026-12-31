@@ -79,6 +79,10 @@ unsafe fn paint_fetch(row: Row) {
     let y = usize::from(row.y.wrapping_add(row.scy));
     let vram = (&raw const MIRROR).cast::<u8>();
     let map = usize::from(super::get_bg_tilemap_addr(job.lcdc) - 0x8000) + (y >> 3) * 32;
+    #[cfg(all(worker_clip, clip_jobs))]
+    if row.right - row.left < 48 {
+        return fetch_fragment(row, job, vram, map, y);
+    }
     let column = usize::from(job.scroll >> 3);
     let mut words = [0u16; 21];
     for (i, word) in words.iter_mut().enumerate() {

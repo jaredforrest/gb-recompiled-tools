@@ -166,6 +166,8 @@ include!("transfer_loops.rs");
 /// The generated program owns the context and runs on one emulation task.
 #[no_mangle]
 pub unsafe extern "C" fn play_slice(ctx: *mut GBContext, buttons: u8) -> u32 {
+    #[cfg(all(deadline_jobs, row_stream, raster_worker))]
+    super::ppu::raster::begin_slice();
     g_joypad_buttons = 0xf0 | (!buttons & 15);
     g_joypad_dpad = !(buttons >> 4);
     if (*ctx).frame_done != 0 {

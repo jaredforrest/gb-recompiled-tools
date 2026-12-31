@@ -155,6 +155,11 @@ unsafe fn dump_trace(trace: Handle, count: usize) {
 }
 
 unsafe fn report_workers() {
+    #[cfg(all(deadline_jobs, row_stream, raster_worker))]
+    {
+        let (urgent, relaxed) = super::super::ppu::raster::batches();
+        printf(b"urgent_batches=%u relaxed_batches=%u\n\0".as_ptr().cast(), urgent, relaxed);
+    }
     #[cfg(raster_worker)]
     {
         let (remote, local) = super::super::ppu::raster::totals();

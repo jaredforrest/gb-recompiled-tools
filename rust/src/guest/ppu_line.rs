@@ -33,7 +33,7 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
             ::core::mem::size_of::<LineKey>() as usize,
         ) == 0)
     {
-        let (left, right) = line_clip(r, active, key, bg);
+        let (left, right) = line_clip((*ppu).ly, r, active, key, bg);
         if active == key {
             (*r).key = key.read();
         }

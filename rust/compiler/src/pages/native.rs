@@ -126,17 +126,21 @@ pub(super) fn compile(
     }
     let automatic = discover(rom, loops, &mut occupied, &hooks);
     regions.extend(&automatic);
-    for region in regions {
+    for &region in &regions {
         let entry = region.entry;
         exits.extend(region.exits().into_iter().map(|pc| Site { pc, ..entry }));
         hooks.insert(entry, region_hook(region));
         occupied.extend(region.sites.iter().map(|&pc| Site { pc, ..entry }));
-        asm.push_str(&region.assembly());
+        if !layout.is_some_and(Layout::persistent) {
+            asm.push_str(&region.assembly());
+        }
         if layout.is_none() && hooks.len() >= 64 {
             break;
         }
     }
-    eprintln!("{} native regions", asm.matches(".global ").count());
+    if !asm.is_empty() {
+        eprintln!("{} native regions", asm.matches(".global ").count());
+    }
     exits.extend(trace::install(
         graph,
         &weights,
@@ -152,6 +156,7 @@ pub(super) fn compile(
         }
     }
     let profile = super::emitter::Profile {
+        regions: &regions,
         hooks,
         weights: Some(&weights),
     };

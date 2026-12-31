@@ -55,6 +55,11 @@ pub(super) unsafe fn queue_clip(
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
 unsafe fn paint_clip(row: Row) {
     let clip = &SHORT[usize::from(row.slot) - EXTRA - 1];
+    paint_planes(row, clip);
+}
+
+#[inline(always)]
+unsafe fn paint_planes(row: Row, clip: &Clip) {
     let table = super::quartets(clip.palette.into());
     let mut out = OUTPUT.add(160 * usize::from(row.y) + usize::from(row.left));
     let mut skip = u32::from(clip.skip);
