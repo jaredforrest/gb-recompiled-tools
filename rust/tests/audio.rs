@@ -1,8 +1,6 @@
 //! Synthetic APU vectors. The two mixers share process-wide output state.
-#[allow(warnings)]
 #[path = "../src/guest/state.rs"]
 mod state;
-#[allow(warnings)]
 mod audio {
     include!("../src/guest/audio.rs");
     pub unsafe fn block(c: *mut GBContext, a: *mut GBAudio, dots: u32) {

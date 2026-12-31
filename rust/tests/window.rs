@@ -1,6 +1,5 @@
 //! Differential test of DMG mode-2 batching against ordinary 456-dot advances.
 //! Run as a standalone test. The platform callbacks below are not used on DMG.
-#![allow(warnings)]
 #[path = "../src/guest/ppu.rs"]
 mod gpu;
 #[path = "../src/guest/state.rs"]

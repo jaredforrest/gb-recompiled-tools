@@ -17,5 +17,16 @@ lto = "fat"
 [profile.dev]
 panic = "abort"
 
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(hot_iram)', 'cfg(cart_psram)', 'cfg(pc_sample)', 'cfg(playout)', 'cfg(driver_stats)'] }
+# The firmware and host probes select these modes with rustc --cfg.
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = [
+    'cfg(audio_latch)', 'cfg(audio_stream)', 'cfg(audio_worker)', 'cfg(av_commands)',
+    'cfg(blank_bus)', 'cfg(cart_psram)', 'cfg(clip_jobs)', 'cfg(driver_stats)',
+    'cfg(dual_probe)', 'cfg(early_audio)', 'cfg(event_span)', 'cfg(fetch_edges)',
+    'cfg(floor_probe)', 'cfg(fused_lines)', 'cfg(halt_check)', 'cfg(hot_iram)',
+    'cfg(idle_irq)', 'cfg(latched_stat)', 'cfg(line_events)', 'cfg(parallel_rows)',
+    'cfg(pc_sample)', 'cfg(playout)', 'cfg(ppu_window)', 'cfg(ppu_worker)',
+    'cfg(raster)', 'cfg(raster_check)', 'cfg(raster_worker)', 'cfg(row_stream)',
+    'cfg(split_draw)', 'cfg(stat_check)', 'cfg(stream_clock)', 'cfg(sync_edges)',
+]

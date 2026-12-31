@@ -1,4 +1,3 @@
-#![allow(warnings)]
 mod state;
 mod audio;
 mod audio_stats;
