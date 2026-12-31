@@ -1,6 +1,6 @@
 // Recognized delay and fill loops consume 40 T cycles per taken iteration. Leave the final branch to the guest.
 unsafe fn batch_counter(c: *mut GBContext, fill: i32) {
-    s3_commit(c);
+    commit_at!(c, app::barriers::COUNTER);
     let p: *mut GBPPU = (*c).ppu as *mut GBPPU;
     let count: u32 = (if fill != 0 {
         i32::from((*c).bc.word)

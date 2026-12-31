@@ -15,6 +15,9 @@ pub struct Options {
     /// Also report frames above 15 ms in every one of the first N logs.
     #[arg(long)]
     cohort: Option<usize>,
+    /// Write one frame number per slice, zero outside the intersection of all logs.
+    #[arg(long)]
+    barrier_frames: Option<PathBuf>,
 }
 
 fn pair_count(rows: &[Frame], threshold: u64) -> usize {
@@ -75,6 +78,9 @@ pub fn run(options: Options) -> Result<()> {
         let part = &frames[first..end];
         lines.push(format!("{},{},{}", i + 1, summary(part), playback(&text)?));
         samples.push(part.to_vec());
+    }
+    if let Some(path) = options.barrier_frames {
+        export_selection(&samples, base.len(), path)?;
     }
     if let Some(n) = options.cohort {
         report_cohort(&samples, n)?;
@@ -156,4 +162,35 @@ fn cohort_tracks_recoveries_and_external_misses_separately() {
         (10000, false),
     ];
     assert_eq!(cohort_totals(samples.into_iter()), (45000, 1, 1));
+}
+
+fn export_selection(runs: &[Vec<Frame>], count: usize, path: PathBuf) -> Result<()> {
+    use std::io::Write;
+    let mut ids = vec![0; count];
+    for (i, f) in runs[0].iter().enumerate() {
+        if runs.iter().all(|run| run[i].work > 15_000) {
+            ids[f.first - 1..f.last].fill(f.index);
+        }
+    }
+    ensure!(ids.iter().any(|&id| id != 0), "empty selection");
+    let mut output = std::io::BufWriter::new(fs::File::create_new(path)?);
+    for id in ids {
+        writeln!(output, "{id}")?;
+    }
+    output.flush()?;
+    Ok(())
+}
+
+#[test]
+fn selection_keeps_all_slices_and_excludes_exact_deadlines() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("selection");
+    let mut a = Frame { index: 4, first: 5, last: 7, work: 15001, ..Frame::default() };
+    let b = Frame { index: 5, first: 8, last: 8, ..a };
+    let first = vec![a, b];
+    a.work = 16000;
+    let second = vec![a, Frame { work: 15000, ..b }];
+    export_selection(&[first, second], 8, path.clone())?;
+    assert_eq!(fs::read_to_string(path)?, "0\n0\n0\n0\n4\n4\n4\n0\n");
+    Ok(())
 }

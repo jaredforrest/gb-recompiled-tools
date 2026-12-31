@@ -74,6 +74,7 @@ fn prepare(root: &Path, cart: &Path, game: &Path, variant: Variant) -> Result<()
         fs::copy(cart.join(name), game.join(name))?;
     }
     copy_tree(&cart.join("src"), &game.join("src"))?;
+    fs::copy(root.join("src/replay.rs"), game.join("src/replay.rs"))?;
     if cart.join("xtensa").exists() {
         copy_tree(&cart.join("xtensa"), &game.join("xtensa"))?;
     }
@@ -83,13 +84,14 @@ fn prepare(root: &Path, cart: &Path, game: &Path, variant: Variant) -> Result<()
         game.join("src/guest/gbrt.rs"),
         format!("{driver}\n#[path=\"cartridge.rs\"] mod cartridge;\n"),
     )?;
-    let modules = "mod bus bus_lcd audio_stream ppu_oam ppu_line_events ppu_tick ppu_halt_line
+    let modules = "mod commit_at bus bus_lcd audio_stream ppu_oam ppu_line_events ppu_tick ppu_halt_line
         raster raster_stream raster_draw raster_fetch raster_bounds raster_deadline raster_clips
         ppu_line ppu_clip ppu_tracking ppu_pixels tick scheduler
         scheduler/idle scheduler/span audio_registers bus_write_io tick/stable deadlines/audio";
     let extra = match variant {
         Variant::EventControl | Variant::Events | Variant::LongEvents => {
-            "cpu_window constant_poll cpu_timing deadlines video_events ppu_stat"
+            "cpu_window constant_poll cpu_timing deadlines video_events ppu_stat
+             legacy_loops counter_loop poll_loops cpu_timing/arithmetic_and_jumps oam_access oam_access_read"
         }
         _ => "",
     };

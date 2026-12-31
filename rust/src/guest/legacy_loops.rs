@@ -1,7 +1,7 @@
 // Legacy cartridge-specific entry points. Keep their PC and stack guards separate from generic loop recognition.
 #[no_mangle]
 pub unsafe extern "C" fn fold(c: *mut GBContext, battle: i32) {
-    s3_commit(c);
+    commit_at!(c, app::barriers::FOLD);
     let p: *const GBPPU = (*c).ppu as *const GBPPU;
     if wrong_fold_entry(c, p, battle)
         || loop_cpu_blocked(c)
@@ -55,7 +55,7 @@ pub unsafe extern "C" fn s3_startup(c: *mut GBContext, fill: i32) {
     {
         batch_counter(c, fill);
     } else {
-        s3_commit(c)
+        commit_at!(c, app::barriers::STARTUP)
     }
 }
 

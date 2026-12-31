@@ -4,7 +4,7 @@ use super::state::{
     GBJoypadState, GBPPU, GBPerformanceCounters, GBPlatformCallbacks, GBSemanticTransactionOutcome,
     GBSemanticTransactionRangeMetadata, GB_EXECUTION_INTERPRETER, GB_MODEL_CGB, GB_MODEL_DMG,
     HdmaState, PPU_MODE_DRAW, PPU_MODE_HBLANK, PPU_MODE_OAM, PPU_MODE_VBLANK, RtcState,
-    SerialTransfer,
+    SerialTransfer, GB_DISPATCH_FALLBACK_PAGE_NOT_COMPILED,
 };
 include!("gbrt/platform.rs");
 pub type size_t = usize;
@@ -97,6 +97,7 @@ include!("video_access.rs");
 #[cfg(video_events)]
 #[path = "video_events.rs"]
 pub(crate) mod video_events;
+include!("commit_at.rs");
 include!("cpu_window.rs");
 include!("bus.rs");
 include!("oam_access.rs");

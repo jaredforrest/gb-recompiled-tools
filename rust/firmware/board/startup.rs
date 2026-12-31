@@ -95,6 +95,8 @@ unsafe fn replay_route(ctx: *mut GBContext) {
     let mut len = 0;
     #[cfg(pc_sample)]
     sample::start(count);
+    #[cfg(barrier_probe)]
+    barriers::start(count);
     ink_replay(
         ctx,
         0,
@@ -113,6 +115,8 @@ unsafe fn replay_route(ctx: *mut GBContext) {
         playout_report();
     }
     game_audio_set_playing(false);
+    #[cfg(barrier_probe)]
+    barriers::report();
     dump_trace(trace, count);
     free(trace);
     #[cfg(pc_sample)]

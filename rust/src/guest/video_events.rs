@@ -189,6 +189,11 @@ pub(super) unsafe fn join(c: *mut GBContext) {
     HIGH.store(0, Relaxed);
 }
 
+#[cfg(barrier_probe)]
+pub(crate) unsafe fn blocked() -> u32 {
+    BLOCKED
+}
+
 pub(crate) unsafe fn totals() -> (u32, u32, u64, u32, u32, u32) {
     (REMOTE, LOCAL, DOTS, WRITES, EPOCHS, BLOCKED)
 }

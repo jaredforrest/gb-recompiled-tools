@@ -13,13 +13,13 @@ macro_rules! reserved_vram {
     };
 }
 macro_rules! sync_bus {
-    ($ctx:ident, $addr:ident, $address:expr) => {{
+    ($ctx:ident, $addr:ident, $address:expr, $write:expr) => {{
         if s3_cpu.owner == $ctx
             && (u32::from($addr).wrapping_sub(0x8000) < 0x4000
                 || $address >= 0xfe00 && ($address < 0xff80 || $address == 0xffff))
         {
             if $address >= 0xa000 || (*$ctx).safe_ticks == 0 || !s3_cpu.vram_safe {
-                s3_commit($ctx);
+                commit_at!($ctx, app::barriers::bus($addr, $write));
             }
         }
     }};
@@ -57,7 +57,7 @@ unsafe extern "C" fn gbrt_read8_impl(ctx: *mut GBContext, addr: u16, trigger_oam
     if addr == 0xff44 && inside_blank(ctx) {
         return (*(*ctx).ppu.cast::<GBPPU>()).ly;
     }
-    sync_bus!(ctx, addr, address);
+    sync_bus!(ctx, addr, address, false);
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {
         return bus_read_blocked(ctx, addr);
     }
@@ -144,7 +144,7 @@ unsafe extern "C" fn gbrt_write8_impl(
     {
         return;
     }
-    sync_bus!(ctx, addr, i32::from(addr));
+    sync_bus!(ctx, addr, i32::from(addr), true);
     if gb_oam_dma_blocks_cpu_addr(ctx, addr) {
         return;
     }

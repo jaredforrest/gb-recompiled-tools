@@ -126,7 +126,7 @@ pub unsafe extern "C" fn gbrt_timed_ret_cc(ctx: *mut GBContext) {
 #[no_mangle]
 pub unsafe extern "C" fn gbrt_timed_reti(ctx: *mut GBContext) {
     gbrt_timed_ret(ctx);
-    s3_commit(ctx);
+    commit_at!(ctx, app::barriers::RETI);
     (*ctx).ime = 1;
     (*ctx).ime_pending = 0;
     if *(*ctx).io.add(0xf) as i32 & *(*ctx).io.add(0x80) as i32 & 0x1f != 0 {

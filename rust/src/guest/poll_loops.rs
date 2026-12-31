@@ -1,7 +1,7 @@
 // Wait for LY without passing the target line. Leave the last comparison to the guest.
 #[no_mangle]
 pub unsafe extern "C" fn s3_poll_ly(ctx: *mut GBContext) {
-    s3_commit(ctx);
+    commit_at!(ctx, app::barriers::POLL);
     let p: *const GBPPU = (*ctx).ppu as *const GBPPU;
     if poll_line_unavailable(ctx, p)
         || (*ctx).config.model != GB_MODEL_DMG

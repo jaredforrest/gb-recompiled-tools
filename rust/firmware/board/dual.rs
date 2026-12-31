@@ -63,6 +63,8 @@ unsafe fn counters() -> [u32; 8] {
 }
 pub unsafe fn begin() {
     SLICE += 1;
+    #[cfg(barrier_probe)]
+    super::barriers::select(SLICE);
     if TARGETS.get(NEXT).copied() == Some(SLICE) {
         BASE = counters();
         for lane in &LEN {
@@ -113,7 +115,7 @@ pub unsafe fn export() {
     free(DATA.cast());
 }
 
-fn encode(chunk: &[u32], crc: &mut u32) -> [u8; 129] {
+pub(super) fn encode(chunk: &[u32], crc: &mut u32) -> [u8; 129] {
     let mut hex = [0u8; 129];
     for (j, &x) in chunk.iter().enumerate() {
         for b in x.to_le_bytes() {

@@ -36,7 +36,7 @@ unsafe extern "C" fn gbrt_trigger_oam_bug_read(ctx: *mut GBContext, address: u16
     if (address as i32) < 0xfe00 || address as i32 >= 0xff00 {
         return;
     }
-    s3_commit(ctx);
+    commit_at!(ctx, app::barriers::OAM_READ);
     let mut row: size_t = 0;
     let row_valid: bool = gbrt_dmg_accessed_oam_row(ctx, &raw mut row) as bool;
     trace_oam(ctx, address, row, row_valid, false);

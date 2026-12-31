@@ -38,6 +38,15 @@ export def --env board [fw: path ext: path hash: string] {
     }
     audio
     pacing $fw $ext
+    if ($env.BARRIER_FRAMES? | is-not-empty) {
+        require ((enabled VIDEO_EVENTS) and ($env.FLOOR_STAGE? == '4')) 'Need stage 4 with events'
+        let frames = (open --raw $env.BARRIER_FRAMES | lines | each {|x| $x | into int })
+        require ($frames | any {|x| $x > 0 }) 'Empty frame selection'
+        ^echo $"const BARRIER_MAP: &[u32] = &[($frames | str join ',')];" out>> route.rs
+        ^echo '#[path="barriers.rs"] pub(crate) mod barriers;' out>> route.rs
+        cp ($fw | path join barriers.rs) .
+        flag barrier_probe
+    }
     if ($env.DUAL_SLICES? | is-not-empty) {
         require ((enabled PC_SAMPLE) and (enabled RASTER)) 'Dual probes require PC_SAMPLE and RASTER'
         ^echo 'const TARGETS: &[usize] = &[' out>> route.rs

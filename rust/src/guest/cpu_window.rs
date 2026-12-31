@@ -29,7 +29,7 @@ unsafe extern "C" fn s3_commit(c: *mut GBContext) {
 #[inline]
 unsafe extern "C" fn s3_leave(c: *mut GBContext) {
     if s3_cpu.owner == c {
-        s3_commit(c);
+        commit_at!(c, app::barriers::LEAVE);
         s3_cpu.owner = core::ptr::null_mut();
     }
 }
@@ -114,7 +114,7 @@ pub unsafe extern "C" fn gb_tick(c: *mut GBContext, n: u32) {
         }
         let pending_ime = (*c).ime_pending;
         (*c).ime_pending = 0;
-        s3_commit(c);
+        commit_at!(c, app::barriers::LIMIT);
         (*c).ime_pending = pending_ime;
         s3_tick_devices(c, n);
         (*c).safe_ticks = s3_window(c);
