@@ -1,6 +1,7 @@
 use super::{
-    accelerator, control, keep_boundary, window, Emitter, Instruction, Layout, Mode, Pages, Write,
+    accelerator, control, keep_boundary, window, Emitter, Instruction, Layout, Mode, Pages,
 };
+use crate::pages::text::SourceText;
 // A short chain keeps all original entry PCs and side exits. A jump
 // to a later member can bypass the function's large switch. Back edges
 // and exits to any other PC always re-enter the normal dispatch loop.
@@ -20,7 +21,7 @@ fn stitch(src: &mut String, chain: &mut Vec<Arm>) {
             if i != 0 {
                 src.push('|');
             }
-            write!(src, "{}", arm.pc).unwrap();
+            src.emit(format_args!("{}", arm.pc));
         }
         src.push_str("=>{");
         for arm in chain.iter() {
@@ -34,7 +35,7 @@ fn stitch(src: &mut String, chain: &mut Vec<Arm>) {
                 .strip_suffix("}\n")
                 .unwrap()
                 .replace("continue;", "break 'step;");
-            writeln!(src, "if pc=={}{{{hooks}'step:{{{step}}}}}", arm.pc).unwrap();
+            src.emit_line(format_args!("if pc=={}{{{hooks}'step:{{{step}}}}}", arm.pc));
         }
         src.push_str("continue 'page;}\n");
     }
@@ -112,9 +113,9 @@ impl Emitter<'_> {
             .cloned()
             .unwrap_or_else(|| accelerator(window(rom, first.site), pc));
         if layout.is_some() {
-            writeln!(src, "{pc}=>{{").unwrap();
+            src.emit_line(format_args!("{pc}=>{{"));
         } else {
-            writeln!(src, "{pc}=>{{{hook}").unwrap();
+            src.emit_line(format_args!("{pc}=>{{{hook}"));
         }
         // A cold entry keeps its scalar continuation. For hot runs
         // only, amortize event guards across adjacent operations.
@@ -125,7 +126,8 @@ impl Emitter<'_> {
                 .unwrap_or(0)
                 < 100;
         if cold || matches!(mode, Mode::Compact | Mode::Resident) {
-            src.push_str("use self::{cold_advance as advance,cold_jump as jump,cold_load as load,cold_store as store};");
+            src.push_str("use self::{cold_advance as advance,cold_jump as jump,cold_load as load,cold_store \
+                as store};");
         }
         if layout.is_some() {
             src.push_str(&hook);
@@ -169,13 +171,13 @@ fn finish(layout: Option<&Layout>, src: &mut String, rare: String, hot: Vec<u16>
             let arms = rare
                 .replace("return 1;", "return None;")
                 .replace("return;", "return None;");
-            writeln!(src,r#"_=>{{
+            src.emit_line(format_args!(r#"_=>{{
                     #[cold] #[inline(never)] unsafe fn rare(ctx:*mut GBContext,mut pc:u16)->Option<u16>{{
                         'page:loop{{match pc{{{arms}
                         {targets}=>return Some(pc),_=>return None,}}pc=(*ctx).pc;}}
                     }}
                     match rare(ctx,pc){{Some(next)=>{{pc=next;continue;}},None=>return,}}
-                }} }}pc=(*ctx).pc; }} }}"#).unwrap();
+                }} }}pc=(*ctx).pc; }} }}"#));
         }
     } else {
         src.push_str("_=>return hit,} hit=1;pc=(*ctx).pc; } }\n");

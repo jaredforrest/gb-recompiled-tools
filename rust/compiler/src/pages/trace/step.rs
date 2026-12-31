@@ -1,4 +1,5 @@
-use super::{plain, Graph, Instruction, Path, Site, Write, COND, PAIR, REG};
+use super::{plain, Graph, Instruction, Path, Site, COND, PAIR, REG};
+use crate::pages::text::SourceText;
 impl Path {
     pub(super) fn step(
         &mut self,
@@ -31,11 +32,9 @@ impl Path {
                 let cost = self.cost + 20;
                 self.maximum = self.maximum.max(cost);
                 self.exit(&format!("({cond}) && {pop}"), site, 0);
-                writeln!(
-                    self.body,
+                self.body.emit_line(format_args!(
                     "if {cond}{{(*ctx).pc=stack_load(ctx);(*ctx).safe_ticks-={cost};return 1;}}"
-                )
-                .unwrap();
+                ));
                 (String::new(), 8)
             }
             0xc9 if !stack.is_empty() => {
@@ -63,7 +62,8 @@ impl Path {
                 (format!("{pair}={pair}.wrapping_{f}(1);"), 8)
             }
             2 | 10 | 18 | 26 | 34 | 42 | 50 | 58 | 119 | 70 | 78 | 86 | 94 | 102 | 110 | 126
-            | 134 | 142 | 150 | 158 | 166 | 174 | 182 | 190 => self.memory(site, op, pair), // A mapper change invalidates the resolved call path.
+            | 134 | 142 | 150 | 158 | 166 | 174 | 182 | 190 => self.memory(site, op, pair),
+            // A mapper change invalidates the resolved call path.
             0xea if i.value < 0x8000 => return None,
             _ => plain(i)?,
         })
@@ -75,7 +75,8 @@ impl Path {
             self.exit(&format!("{pair}.wrapping_sub(0xc000)>=8192"), site, 0);
             format!("*(*ctx).wram.add(usize::from({pair}-0xc000))={a};")
         } else {
-            self.exit(&format!("{pair}>=32768 && {pair}.wrapping_sub(0xc000)>=8192 && {pair}.wrapping_sub(0xff80)>=127"),site,0);
+            self.exit(&format!("{pair}>=32768 && {pair}.wrapping_sub(0xc000)>=8192 && \
+                {pair}.wrapping_sub(0xff80)>=127"),site,0);
             let r = usize::from(op >> 3 & 7);
             if op < 128 {
                 let dst = if op < 64 { a } else { REG[r] };
@@ -87,7 +88,7 @@ impl Path {
         };
         if matches!(op, 34 | 42 | 50 | 58) {
             let f = if op < 48 { "add" } else { "sub" };
-            write!(code, "{pair}={pair}.wrapping_{f}(1);").unwrap();
+            code.emit(format_args!("{pair}={pair}.wrapping_{f}(1);"));
         }
         (code, 8)
     }

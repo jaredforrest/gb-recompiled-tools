@@ -7,6 +7,7 @@ mod leaf;
 mod poll;
 mod registers;
 mod trace;
+mod text;
 use functions::{Layout, Mode};
 use std::collections::BTreeSet;
 type Graph = BTreeMap<Site, Instruction>;

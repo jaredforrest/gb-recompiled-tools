@@ -1,6 +1,7 @@
 //! Interprocedural paths. Any exit writes the guest PC and charges only
 //! completed work. A failed initial guard falls through to scalar code.
 use super::*;
+use crate::pages::text::SourceText;
 
 struct Path {
     entry: Site,
@@ -19,18 +20,17 @@ impl Path {
         self.exits.insert(dest);
         let pc = dest.pc;
         if cost == 0 {
-            writeln!(self.body, "if {condition}{{break 'trace;}}").unwrap();
+            self.body
+                .emit_line(format_args!("if {condition}{{break 'trace;}}"));
         } else {
             let resume = if self.entry.key() >> 9 == dest.key() >> 9 {
                 format!("pc={pc};hit=1;continue 'page;")
             } else {
                 "return 1;".into()
             };
-            writeln!(
-                self.body,
+            self.body.emit_line(format_args!(
                 "if {condition}{{(*ctx).pc={pc};(*ctx).safe_ticks-={cost};{resume}}}"
-            )
-            .unwrap();
+            ));
         }
     }
     fn build(entry: Site, graph: &Graph, blocked: &BTreeSet<Site>) -> Option<Self> {
@@ -129,7 +129,8 @@ pub(super) fn install(
         } else {
             String::new()
         };
-        hooks.insert(entry,format!("if (*ctx).safe_ticks>{maximum} && (*ctx).wram_bank==1 && (*ctx).ime_pending==0 && !gb_stop_or_step(ctx){{{probe}'trace:{{{body}}}}}"));
+        hooks.insert(entry,format!("if (*ctx).safe_ticks>{maximum} && (*ctx).wram_bank==1 && \
+            (*ctx).ime_pending==0 && !gb_stop_or_step(ctx){{{probe}'trace:{{{body}}}}}"));
     }
     eprintln!("{} instructions in cross-block paths", LIMIT - budget);
 }

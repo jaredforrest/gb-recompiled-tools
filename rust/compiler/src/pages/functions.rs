@@ -1,6 +1,7 @@
 //! Physical function ownership, independent of the source language used to
 //! discover it. All operands come from the ROM, including native hot loops.
 use super::*;
+use crate::pages::text::SourceText;
 
 /// Non-composable policies keep comparisons attributable and reproducible.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -122,8 +123,9 @@ mod parse;
 mod template;
 impl Layout {
     pub(super) fn dispatch(&self, pages: &BTreeMap<u32, Vec<Instruction>>, rom: &[u8]) -> String {
-        let (functions, lookup, chunks) = dispatch_tables(pages, rom); // Native leaves test the event budget themselves. Both this table
-                                                                       // and direct CALL edges must decline a delayed interrupt enable.
+        let (functions, lookup, chunks) = dispatch_tables(pages, rom);
+        // Native leaves test the event budget themselves. Both this table and
+        // direct CALL edges must decline a delayed interrupt enable.
         let pending = if self.mode == Mode::Leaf {
             "(*ctx).ime_pending!=0 || "
         } else {
@@ -177,7 +179,7 @@ fn dispatch_tables(
     let mut lookup = vec![0usize; rom.len() / 128];
     let mut chunks = vec![[0u16; 128]];
     for (index, (&key, ops)) in pages.iter().enumerate() {
-        write!(functions, "{},", symbol(Site::from_key(key))).unwrap();
+        functions.emit(format_args!("{},", symbol(Site::from_key(key))));
         for op in ops {
             let slot = usize::from(op.site.bank) * 16384 + usize::from(op.site.pc % 16384);
             let row = &mut lookup[slot >> 7];

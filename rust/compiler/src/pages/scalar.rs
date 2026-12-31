@@ -1,4 +1,5 @@
-use super::{lower_with, profile_lower, Instruction, Mode, Write, COND, PAIR, REG};
+use super::{lower_with, profile_lower, Instruction, Mode, COND, PAIR, REG};
+use crate::pages::text::SourceText;
 fn writes(i: Instruction) -> bool {
     matches!(i.op,0x02|0x12|0x22|0x32|0x34..=0x36|0x70..=0x77|0xc5|0xd5|0xe5|0xf5|0xe2|0xe0|0xea)
         || (i.op == 0xcb && i.value & 7 == 6 && i.value >> 6 != 1)
@@ -8,7 +9,8 @@ pub(super) fn plain(i: Instruction) -> Option<(String, u32)> {
     let a = REG[7];
     // The fixed window stays mapped across this MBC3 bank write.
     if i.op == 0xea && i.site.pc < 0x4000 && (0x2000..0x4000).contains(&n) {
-        return Some((format!("(*ctx).rom_bank_low={a}&127;(*ctx).rom_bank=u16::from((*ctx).rom_bank_low.max(1)&63);"),16));
+        return Some((format!("(*ctx).rom_bank_low={a}&127;\
+            (*ctx).rom_bank=u16::from((*ctx).rom_bank_low.max(1)&63);"),16));
     }
     if matches!(i.op, 0xf0 | 0xe0 | 0xfa | 0xea) {
         let addr = if matches!(i.op, 0xe0 | 0xf0) {
@@ -36,7 +38,8 @@ pub(super) fn plain(i: Instruction) -> Option<(String, u32)> {
                 16,
             )
         } else {
-            ("let v=stack_load(ctx);(*ctx).af.word=v&0xfff0;(*ctx).f_z=(v>>7) as u8&1;(*ctx).f_n=(v>>6) as u8&1;(*ctx).f_h=(v>>5) as u8&1;(*ctx).f_c=(v>>4) as u8&1;".into(),12)
+            ("let v=stack_load(ctx);(*ctx).af.word=v&0xfff0;(*ctx).f_z=(v>>7) as u8&1;(*ctx).f_n=(v>>6) as \
+                u8&1;(*ctx).f_h=(v>>5) as u8&1;(*ctx).f_c=(v>>4) as u8&1;".into(),12)
         });
     }
     if matches!(i.op, 0xc5 | 0xd5 | 0xe5) {
@@ -62,12 +65,10 @@ fn end_check(i: Instruction) -> String {
             && !matches!(i.op, 0xe0 | 0xe2)
             && !(i.op == 0xea && i.value >= 0x8000)
         {
-            write!(
-                guard,
+            guard.emit(format_args!(
                 "if ((*ctx).rom_bank_low&127).max(1)&63!={}{{return 1;}}",
                 i.site.bank
-            )
-            .unwrap();
+            ));
         }
     }
     guard
@@ -94,13 +95,17 @@ fn raw(i: Instruction, mode: Mode) -> String {
         }
         0xc0 | 0xc8 | 0xd0 | 0xd8 => {
             let cond = COND[usize::from(op >> 3 & 3)];
-            format!("if {cond}{{if (*ctx).sp.wrapping_sub(0xc000)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,20){{(*ctx).pc=stack_load(ctx);}}else{{gbrt_timed_ret_cc(ctx);}}return 1;}}jump(ctx,{next},8);")
+            format!("if {cond}{{if (*ctx).sp.wrapping_sub(0xc000)<=8190 && (*ctx).wram_bank==1 && \
+                reserve(ctx,20){{(*ctx).pc=stack_load(ctx);}}else{{gbrt_timed_ret_cc(ctx);}}return 1;}}\
+                jump(ctx,{next},8);")
         }
         0xcd => {
-            format!("if (*ctx).sp.wrapping_sub(0xc002)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,24){{stack_store(ctx,{next});(*ctx).pc={0};}}else{{gbrt_timed_call(ctx,{0},{next});}}",i.value)
+            format!("if (*ctx).sp.wrapping_sub(0xc002)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,\
+                24){{stack_store(ctx,{next});(*ctx).pc={0};}}else{{gbrt_timed_call(ctx,{0},{next});}}",i.value)
         }
         0xc9 => {
-            String::from("if (*ctx).sp.wrapping_sub(0xc000)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,16){(*ctx).pc=stack_load(ctx);}else{gbrt_timed_ret(ctx);}")
+            String::from("if (*ctx).sp.wrapping_sub(0xc000)<=8190 && (*ctx).wram_bank==1 && reserve(ctx,\
+                16){(*ctx).pc=stack_load(ctx);}else{gbrt_timed_ret(ctx);}")
         }
 _=>access(i,mode)}
 }
@@ -130,7 +135,9 @@ fn access(i: Instruction, mode: Mode) -> String {
         0x80..=0xbf if src.is_empty() => {
             let name =
                 ["add", "adc", "sub", "sbc", "and", "xor", "or", "cp"][usize::from((op >> 3) & 7)];
-            format!("let x={hl};if x.wrapping_sub(0xc000)<8192 && (*ctx).wram_bank==1 && reserve(ctx,8){{gb_{name}8(ctx,*(*ctx).wram.add(usize::from(x-0xc000)));}}else{{gb_{name}8(ctx,gbrt_timed_bus_read8(ctx,{hl},7));}}(*ctx).pc={next};")
+            format!("let x={hl};if x.wrapping_sub(0xc000)<8192 && (*ctx).wram_bank==1 && reserve(ctx,\
+                8){{gb_{name}8(ctx,*(*ctx).wram.add(usize::from(x-0xc000)));}}else{{gb_{name}8(ctx,\
+                gbrt_timed_bus_read8(ctx,{hl},7));}}(*ctx).pc={next};")
         }
         _ => profile_lower(i)
             .unwrap()

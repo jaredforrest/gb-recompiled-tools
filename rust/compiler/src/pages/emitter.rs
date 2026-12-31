@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::text::SourceText;
 
 mod arms;
 mod jump;
@@ -99,15 +100,13 @@ impl Emitter<'_> {
             })
             && leaf::emit(ops, fun, asm)
         {
-            writeln!(
-                src,
+            src.emit_line(format_args!(
                 r#"#[cfg(target_arch="xtensa")] extern "C" {{fn {fun}(ctx:*mut GBContext);}}
 #[cfg(target_arch="xtensa")] const _:()={{
 assert!(core::mem::offset_of!(GBContext,control.stop_or_step)==24);
 }};
 #[cfg(not(target_arch="xtensa"))]"#
-            )
-            .unwrap();
+            ));
         }
     }
 }
@@ -130,9 +129,11 @@ impl Emitter<'_> {
     }
     fn header(&self, fun: &str, src: &mut String) {
         if self.layout.is_some() {
-            writeln!(src,r#"#[no_mangle] #[inline(never)] unsafe extern "C" fn {fun}(ctx:*mut GBContext){{let mut pc=(*ctx).pc;'page:loop{{match pc{{"#).unwrap();
+            src.emit_line(format_args!("#[no_mangle] #[inline(never)] unsafe extern \"C\" fn {fun}(ctx:*mut \
+                GBContext){{let mut pc=(*ctx).pc;'page:loop{{match pc{{"));
         } else {
-            writeln!(src,"#[inline(never)] unsafe fn {fun}(ctx:*mut GBContext,mut pc:u16,depth:u8)->i32 {{let mut hit=0;'page:loop{{match pc{{").unwrap();
+            src.emit_line(format_args!("#[inline(never)] unsafe fn {fun}(ctx:*mut GBContext,mut pc:u16,\
+                depth:u8)->i32 {{let mut hit=0;'page:loop{{match pc{{"));
         }
     }
 }
@@ -151,7 +152,8 @@ impl Emitter<'_> {
         self.leaf(&ops, &fun, asm, src);
         if self.layout.is_some() && ops.len() == 1 && ops[0].op == 0xc9 {
             entries.insert(key, ops);
-            writeln!(src,r#"#[no_mangle] #[inline(never)] unsafe extern "C" fn {fun}(ctx:*mut GBContext){{gbrt_timed_ret(ctx);}}"#).unwrap();
+            src.emit_line(format_args!("#[no_mangle] #[inline(never)] unsafe extern \"C\" fn {fun}(ctx:*mut \
+                GBContext){{gbrt_timed_ret(ctx);}}"));
             return;
         }
         let start = src.len();

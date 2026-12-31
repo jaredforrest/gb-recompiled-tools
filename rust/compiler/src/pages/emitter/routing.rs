@@ -1,6 +1,5 @@
-use super::{
-    profile_lower, Aliases, BTreeMap, BTreeSet, Graph, Layout, Pages, Site, Targets, Write,
-};
+use super::{profile_lower, Aliases, BTreeMap, BTreeSet, Graph, Layout, Pages, Site, Targets};
+use crate::pages::text::SourceText;
 pub(super) fn partition(graph: &Graph, layout: Option<&Layout>) -> (Pages, usize, Targets) {
     let mut pages: BTreeMap<u32, Vec<_>> = BTreeMap::new();
     let mut count = 0;
@@ -59,19 +58,21 @@ pub(super) fn pair(graph: &Graph, pages: &mut Pages, aliases: &mut Aliases) {
 pub(super) fn table(rom: &[u8], pages: &Pages, aliases: &Aliases) -> String {
     // Physical bank and a 512-byte CPU page form a dense table index.
     // Depth three caps the number of simultaneously live page frames at four.
-    let mut dispatch = String::from("#[no_mangle] pub unsafe extern \"C\" fn extra_rom(ctx:*mut GBContext,bank:u32,addr:u32)->i32{type Page=unsafe fn(*mut GBContext,u16,u8)->i32;static TABLE:&[Option<Page>]=&[");
+    let mut dispatch = String::from("#[no_mangle] pub unsafe extern \"C\" fn extra_rom(ctx:*mut GBContext,\
+        bank:u32,addr:u32)->i32{type Page=unsafe fn(*mut GBContext,u16,u8)->i32;static TABLE:&[Option<Page>]=&[");
     for bank in 0..rom.len() / 16384 {
         for slot in 0..32 {
             let key = bank * 128 + slot + if bank == 0 { 0 } else { 32 };
             let key = key as u32;
             let key = aliases.get(&key).copied().unwrap_or(key);
             if pages.contains_key(&key) {
-                write!(dispatch, "Some(page_{key}),").unwrap()
+                dispatch.emit(format_args!("Some(page_{key}),"))
             } else {
                 dispatch.push_str("None,")
             }
         }
     }
-    dispatch.push_str("];if (*ctx).halt_bug!=0||bank==0&&addr>=16384{return 0} let idx=(bank<<5)|((addr>>9)&31);if let Some(Some(f))=TABLE.get(idx as usize){f(ctx,addr as u16,3)}else{0}}");
+    dispatch.push_str("];if (*ctx).halt_bug!=0||bank==0&&addr>=16384{return 0} let \
+        idx=(bank<<5)|((addr>>9)&31);if let Some(Some(f))=TABLE.get(idx as usize){f(ctx,addr as u16,3)}else{0}}");
     dispatch
 }

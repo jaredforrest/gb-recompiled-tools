@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::text::SourceText;
 impl Layout {
     pub(super) fn compile(
         &self,
@@ -13,15 +14,16 @@ impl Layout {
         for (&pc, &offset) in &self.ram {
             let name = symbol(Site { bank: 0, pc });
             let value = rom[offset + 1];
-            writeln!(code,r#"#[no_mangle] #[inline(never)] unsafe fn {name}(ctx:*mut GBContext)->bool{{
+            code.emit_line(format_args!(r#"#[no_mangle] #[inline(never)] unsafe fn {name}(ctx:*mut GBContext)->bool{{
                 s3_leave(ctx);
                 if (*ctx).halt_bug!=0 || gbrt_match_hram_bytes(ctx,{pc},rom_data.add({offset}),10)==0{{return false}}
                 (*ctx).af.bytes_mut().a={value};
                 (*ctx).pc={};gb_tick(ctx,8);
                 if !gb_stop_or_step(ctx){{gbrt_try_execute_hram_stub(ctx,(*ctx).pc);}}
                 true
-            }}"#,pc+2).unwrap();
-            template=template.replace("} else if gbrt_try_execute_hram_stub", &format!("}} else if pc=={pc} && {name}(ctx) {{if gb_stop_or_step(ctx){{break;}}continue;}} else if gbrt_try_execute_hram_stub"));
+            }}"#,pc+2));
+            template=template.replace("} else if gbrt_try_execute_hram_stub", &format!("}} else if pc=={pc} \
+                && {name}(ctx) {{if gb_stop_or_step(ctx){{break;}}continue;}} else if gbrt_try_execute_hram_stub"));
         }
         Ok((template + &code, n, asm))
     }

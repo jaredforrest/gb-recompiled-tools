@@ -59,7 +59,9 @@ fn install_calls(rom: &[u8], graph: &Graph, occupied: &mut BTreeSet<Site>) -> Ho
             if (128..255).contains(n) {
                 let slot = n - 128;
                 let next = i.next();
-                hooks.insert(i.site,format!("if (*ctx).sp.wrapping_sub(0xc002)<=8190 && (*ctx).wram_bank==1 && *(*ctx).hram.add({slot})==0 && reserve(ctx,60){{stack_store(ctx,{next});(*ctx).sp+=2;(*ctx).af.bytes_mut().a=0;gb_and8(ctx,0);(*ctx).pc={next};pc={next};hit=1;continue;}}"));
+                hooks.insert(i.site,format!("if (*ctx).sp.wrapping_sub(0xc002)<=8190 && (*ctx).wram_bank==1 \
+                    && *(*ctx).hram.add({slot})==0 && reserve(ctx,60){{stack_store(ctx,{next});(*ctx).sp+=2;\
+                    (*ctx).af.bytes_mut().a=0;gb_and8(ctx,0);(*ctx).pc={next};pc={next};hit=1;continue;}}"));
                 occupied.insert(i.site);
             }
         }
@@ -156,6 +158,8 @@ pub(super) fn region_hook(region: &xtensa::Region) -> String {
     let name = region.name();
     let pc = entry.pc;
     format!(
-        r#"#[cfg(target_arch="xtensa")] if (*ctx).safe_ticks!=0 && (*ctx).wram_bank==1 && (*ctx).ime_pending==0 && !gb_stop_or_step(ctx){{extern "C"{{fn {name}(ctx:*mut GBContext);}}{name}(ctx);if (*ctx).pc!={pc}{{pc=(*ctx).pc;hit=1;continue;}}}}"#
+        "#[cfg(target_arch=\"xtensa\")] if (*ctx).safe_ticks!=0 && (*ctx).wram_bank==1 && \
+            (*ctx).ime_pending==0 && !gb_stop_or_step(ctx){{extern \"C\"{{fn {name}(ctx:*mut GBContext);\
+            }}{name}(ctx);if (*ctx).pc!={pc}{{pc=(*ctx).pc;hit=1;continue;}}}}"
     )
 }

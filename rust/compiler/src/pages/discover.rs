@@ -1,6 +1,7 @@
 //! Recover function ownership from an unordered set of banked code symbols.
 //! A symbol is a hard boundary. Never guess which bank a fixed-ROM jump selects.
 use super::*;
+use crate::pages::text::SourceText;
 pub fn discover(rom: &[u8], symbols: &str) -> Result<String, String> {
     trained(rom, symbols, None)
 }
@@ -19,9 +20,9 @@ pub fn trained(rom: &[u8], symbols: &str, counts: Option<&str>) -> Result<String
     }
     let mut map = String::new();
     for (s, pcs) in owners {
-        write!(map, "fn {:02x}:{:04x}", s.bank, s.pc).unwrap();
+        map.emit(format_args!("fn {:02x}:{:04x}", s.bank, s.pc));
         for pc in pcs {
-            write!(map, " {pc:04x}").unwrap()
+            map.emit(format_args!(" {pc:04x}"))
         }
         map.push('\n');
     }
@@ -32,7 +33,7 @@ pub fn trained(rom: &[u8], symbols: &str, counts: Option<&str>) -> Result<String
         let (Some((offset, _)), None) = (matches.next(), matches.next()) else {
             return Err("missing or ambiguous DMA source".into());
         };
-        writeln!(map, "dma {pc:04x} {offset}").unwrap();
+        map.emit_line(format_args!("dma {pc:04x} {offset}"));
     }
     functions::validate(rom, &map)?;
     Ok(map)
@@ -172,7 +173,7 @@ pub fn sampled_symbols(rom: &[u8], counts: &str) -> Result<String, String> {
     }
     let mut symbols = String::new();
     for site in roots {
-        writeln!(symbols, "{:02x}:{:04x}", site.bank, site.pc).unwrap();
+        symbols.emit_line(format_args!("{:02x}:{:04x}", site.bank, site.pc));
     }
     Ok(symbols)
 }

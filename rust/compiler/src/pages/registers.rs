@@ -2,6 +2,7 @@
 //! event window. Registers commit only at the single exit. No bus helpers
 //! or side exits are permitted here. LLVM assigns physical Xtensa registers.
 use super::*;
+use crate::pages::text::SourceText;
 const NAMES: [&str; 12] = [
     "b", "c", "d", "e", "h", "l", "", "a", "z", "n", "half", "carry",
 ];
@@ -27,7 +28,7 @@ impl Locals {
     }
     fn set(&mut self, r: usize, value: &str) {
         self.writes |= 1 << r;
-        write!(self.code, "{}={value};", NAMES[r]).unwrap();
+        self.code.emit(format_args!("{}={value};", NAMES[r]));
     }
     fn op(&mut self, i: Instruction) -> Option<()> {
         let o = i.op;
@@ -93,7 +94,7 @@ impl Locals {
             self.set(7, &at)
         } else {
             let a = self.read(7);
-            write!(self.code, "{at}={a};").unwrap();
+            self.code.emit(format_args!("{at}={a};"));
         }
         Some(())
     }
@@ -129,7 +130,8 @@ impl Locals {
             } else {
                 "0"
             };
-            write!(self.code,"let rhs:u8={value};let wide=(a as u16).wrapping_{op}(rhs as u16).wrapping_{op}({cin} as u16);").unwrap();
+            self.code.emit(format_args!("let rhs:u8={value};let wide=(a as u16).wrapping_{op}(rhs as \
+                u16).wrapping_{op}({cin} as u16);"));
             self.set(8, "u8::from(wide as u8==0)");
             self.set(9, if sub { "1" } else { "0" });
             self.set(10, "((a^rhs^(wide as u8))>>4)&1");
@@ -168,15 +170,15 @@ pub(super) fn lower(run: &[Instruction]) -> Option<String> {
     let mut out = String::new();
     for (r, name) in NAMES.iter().enumerate() {
         if locals.reads & (1 << r) != 0 {
-            write!(out, "let mut {name}:u8={};", field(r)).unwrap();
+            out.emit(format_args!("let mut {name}:u8={};", field(r)));
         } else if locals.writes & (1 << r) != 0 {
-            write!(out, "let mut {name}:u8;").unwrap();
+            out.emit(format_args!("let mut {name}:u8;"));
         }
     }
     out.push_str(&locals.code);
     for (r, name) in NAMES.iter().enumerate() {
         if locals.writes & (1 << r) != 0 {
-            write!(out, "{}={name};", field(r)).unwrap();
+            out.emit(format_args!("{}={name};", field(r)));
         }
     }
     Some(out)

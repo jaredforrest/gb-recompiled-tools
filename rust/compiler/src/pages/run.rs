@@ -1,6 +1,7 @@
-use super::run_tail::emit_tail;
 use super::fusion::memory_prefix;
-use super::{plain, registers, scalar, Instruction, Layout, Mode, Write};
+use super::run_tail::emit_tail;
+use super::{plain, registers, scalar, Instruction, Layout, Mode};
+use crate::pages::text::SourceText;
 #[derive(Default)]
 struct Batch {
     delta: i32,
@@ -98,13 +99,11 @@ impl Batch {
             }
         }
         if low < 0 || high > 0 {
-            write!(
-                guard,
+            guard.emit(format_args!(
                 "(*ctx).sp.wrapping_sub({})<={} && ",
                 0xc000 - low,
                 8192 + low - high
-            )
-            .unwrap();
+            ));
             ram = true;
         }
         if ram {
@@ -113,12 +112,10 @@ impl Batch {
         if let Some(branch) = tail {
             emit_tail(out, branch, total, &guard, &fast);
         } else {
-            writeln!(
-                out,
+            out.emit_line(format_args!(
                 "if {guard}reserve(ctx,{total}){{{fast}(*ctx).pc={};}}else{{",
                 run[run.len() - 1].next()
-            )
-            .unwrap();
+            ));
         }
     }
 }

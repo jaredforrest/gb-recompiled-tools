@@ -1,7 +1,8 @@
 //! Lower a register ALU operation followed by RET. The windowed ABI
 //! keeps ctx in a2 across callx8. a8/a9 are short-lived temporaries and
 //! a10/a11 overlap the callee's incoming a2/a3. Never cross a pending EI.
-use super::{Instruction, Write};
+use super::Instruction;
+use crate::pages::text::SourceText;
 
 pub(super) fn emit(ops: &[Instruction], name: &str, asm: &mut String) -> bool {
     let [i, ret] = ops else { return false };
@@ -13,8 +14,7 @@ pub(super) fn emit(ops: &[Instruction], name: &str, asm: &mut String) -> bool {
     let op = ["add", "adc", "sub", "sbc", "and", "xor", "or", "cp"][(i.op >> 3 & 7) as usize];
     let pc = ret.site.pc;
     let l = format!(".L{name}");
-    writeln!(
-        asm,
+    asm.emit_line(format_args!(
         r#".pushsection .text.{name},"ax",@progbits
 .align 4
 .literal_position
@@ -59,7 +59,6 @@ retw.n
 .end no-transform
 .size {name},.-{name}
 .popsection"#
-    )
-    .unwrap();
+    ));
     true
 }
