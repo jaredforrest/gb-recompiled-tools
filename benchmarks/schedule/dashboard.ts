@@ -21,7 +21,8 @@ type Sample = [
   number,
   number,
 ]
-declare const data: Record<string, Sample[]>
+declare const INSERT_ROWS: Record<string, Sample[]>
+const data = INSERT_ROWS
 const el = (id: string) => document.getElementById(id) as HTMLInputElement,
   ms = (n: number) => (n / 1000).toFixed(2) + ' ms'
 const subset = () =>

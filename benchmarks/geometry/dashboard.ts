@@ -1,5 +1,6 @@
 type Sample = [number, string, number, number, number, number, number, number, number, string, number]
-declare const data: Sample[]
+declare const DATA_HERE: Sample[]
+const data = DATA_HERE
 const el = (id: string) => document.getElementById(id) as HTMLSelectElement,
   ms = (t: number) => (t / 1000).toFixed(3)
 for (const s of new Set(data.map((r) => r[1]))) el('area').add(new Option(s, s))

@@ -1,34 +1,122 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>InkBoy · Dual-core rendering at 40 MHz</title>
-<style>
-*{box-sizing:border-box}body{margin:auto;max-width:1170px;padding:4vw 3vw;color:#15383c;background:#f6f7f3;font:16px/1.5 system-ui}h1{line-height:1.1;font-size:clamp(30px,5vw,54px);letter-spacing:-.045em;margin:12px 0}
-h2{margin:30px 0 8px;letter-spacing:-.03em}small{color:#416469;font-weight:700;letter-spacing:.11em}p{max-width:82ch}.scroll{overflow:auto;border:1px solid #cad6d3;border-radius:9px;background:white}table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{text-align:right;border-bottom:1px solid #e0e9e6;padding:9px 12px}th{background:#ecf1ef}th:first-child,td:first-child{text-align:left;font-weight:650}tr:last-child td{border:none}.miss{color:#983421;background:#fff1e7}.good{color:#046554;background:#e6f6ef}.bar{width:150px;display:inline-block;border-radius:3px;background:#f6d7be;vertical-align:middle;margin-right:9px;overflow:hidden}.bar i{display:block;height:9px;background:#107968}select,button{font:inherit;padding:8px;border:1px solid #8ca7a0;border-radius:5px;background:white;color:inherit}button{cursor:pointer}label{display:inline-grid;font-size:14px;gap:4px;margin:6px 8px 4px 0;font-weight:600}#status{font-size:14px}details{margin:15px 0}summary{cursor:pointer}.muted{color:#486566;font-size:14px}
-.histogram{display:grid;grid-template-columns:6em 1fr 7em;align-items:center;gap:10px;margin-bottom:9px}
-.before,.after{height:9px}.before{background:#9bafa9}.after{background:#157a64}
-</style>
-<small>INKBOY &nbsp; / &nbsp; ESP32-S3 &nbsp; / &nbsp; 40 MHz</small>
-<h1>Native CPU and scanline timing at 40 MHz</h1>
-<p>Both builds use 55 native Xtensa regions, audio on core 0 and rendering on both cores. The candidate reuses fetch timing on matching sprite rows and batches the last background pixel when safe.</p>
-<label>Frame set<select id="group"><option value="all">All frames</option><option value="persistent">1,302 persistent misses</option><option value="other">Other frames</option></select></label>
-<label>Segment<select id="area"><option value="">Full route</option></select></label>
-<label>Graphics<select id="density"><option value="any">Any</option><option value="dense">96+ dirty rows</option><option value="light">Fewer than 96</option></select></label>
-<label>Intervals<select id="interval"><option value="all">All completed frames</option><option value="single">Single slice</option><option value="multi">Multiple slices</option></select></label>
-<h2 id="heading"></h2>
-<div class="scroll"><table><thead><tr><th>Build</th><th>≤15 ms</th><th>Over</th><th>Mean ms</th><th>99th percentile ms</th><th>Worst ms</th></tr></thead><tbody id="summary"></tbody></table></div>
-<p id="change"></p>
-<h2>How far over budget?</h2>
-<div id="bars"></div>
-<p>Each bar shows the frame count in a time range for the selected group. Green shows the candidate, grey shows the baseline.</p>
-<details><summary>How to read the measurements</summary>
-<p>The target set missed 15 ms in all five earlier runs. The baseline is the fastest of those runs. The set was fixed before measuring the candidate.</p>
-<p>All work is measured on the board, including synchronous packing and display submission. Deliberate pacing and optical panel response are excluded. One ordinary Game Boy frame takes about 16.74 ms. Eleven intervals span several execution slices, typically during LCD transitions. Dirty rows and distinct instruction addresses come from the aligned host replay.</p></details>
-<h2>Frame explorer</h2>
-<label>Outcome<select id="kind"><option value="">Any</option><option value="recovered">Recovered</option><option value="lost">New miss</option><option value="over">Over in both</option><option value="held">Within in both</option></select></label>
-<label>Order<select id="order"><option value="peak">Slowest candidate</option><option value="gain">Largest saving</option><option value="loss">Largest slowdown</option><option value="number">Frame number</option></select></label>
-<p id="status" aria-live="polite"></p>
-<div class="scroll"><table><thead><tr><th>Frame</th><th>Scene</th><th>Target</th><th>Dirty rows</th><th>Sites</th><th>Baseline</th><th>Candidate</th><th>Saved</th><th>Pack¹</th></tr></thead><tbody id="list"></tbody></table></div>
-<p><button id="prev">Previous</button> <button id="next">Next</button></p>
-<p class="muted">¹ Candidate synchronous packing time. All times in milliseconds. Positive savings mean faster execution.</p>
-<script>
-const data=DATA_HERE;
-DASHBOARD_CODE
-</script></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    InkBoy · Dual-core rendering at 40 MHz
+  </title>
+  <style>
+    /*DASHBOARD_CSS*/
+  </style>
+  <small>INKBOY &nbsp; / &nbsp; ESP32-S3 &nbsp; / &nbsp; 40 MHz</small>
+  <h1>Native CPU and scanline timing at 40 MHz</h1>
+  <p>
+    Both builds use 55 native Xtensa regions, audio on core 0 and rendering on both cores. The candidate
+    reuses fetch timing on matching sprite rows and batches the last background pixel when safe.
+  </p>
+  <label
+    >Frame set<select id="group">
+      <option value="all">All frames</option>
+      <option value="persistent">1,302 persistent misses</option>
+      <option value="other">Other frames</option>
+    </select></label
+  >
+  <label
+    >Segment<select id="area">
+      <option value="">Full route</option>
+    </select></label
+  >
+  <label
+    >Graphics<select id="density">
+      <option value="any">Any</option>
+      <option value="dense">96+ dirty rows</option>
+      <option value="light">Fewer than 96</option>
+    </select></label
+  >
+  <label
+    >Intervals<select id="interval">
+      <option value="all">All completed frames</option>
+      <option value="single">Single slice</option>
+      <option value="multi">Multiple slices</option>
+    </select></label
+  >
+  <h2 id="heading"></h2>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Build</th>
+          <th>≤15 ms</th>
+          <th>Over</th>
+          <th>Mean ms</th>
+          <th>99th percentile ms</th>
+          <th>Worst ms</th>
+        </tr>
+      </thead>
+      <tbody id="summary"></tbody>
+    </table>
+  </div>
+  <p id="change"></p>
+  <h2>How far over budget?</h2>
+  <div id="bars"></div>
+  <p>
+    Each bar shows the frame count in a time range for the selected group. Green shows the candidate,
+    grey shows the baseline.
+  </p>
+  <details>
+    <summary>How to read the measurements</summary>
+    <p>
+      The target set missed 15 ms in all five earlier runs. The baseline is the fastest of those runs.
+      The set was fixed before measuring the candidate.
+    </p>
+    <p>
+      All work is measured on the board, including synchronous packing and display submission. Deliberate
+      pacing and optical panel response are excluded. One ordinary Game Boy frame takes about 16.74 ms.
+      Eleven intervals span several execution slices, typically during LCD transitions. Dirty rows and
+      distinct instruction addresses come from the aligned host replay.
+    </p>
+  </details>
+  <h2>Frame explorer</h2>
+  <label
+    >Outcome<select id="kind">
+      <option value="">Any</option>
+      <option value="recovered">Recovered</option>
+      <option value="lost">New miss</option>
+      <option value="over">Over in both</option>
+      <option value="held">Within in both</option>
+    </select></label
+  >
+  <label
+    >Order<select id="order">
+      <option value="peak">Slowest candidate</option>
+      <option value="gain">Largest saving</option>
+      <option value="loss">Largest slowdown</option>
+      <option value="number">Frame number</option>
+    </select></label
+  >
+  <p id="status" aria-live="polite"></p>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Frame</th>
+          <th>Scene</th>
+          <th>Target</th>
+          <th>Dirty rows</th>
+          <th>Sites</th>
+          <th>Baseline</th>
+          <th>Candidate</th>
+          <th>Saved</th>
+          <th>Pack¹</th>
+        </tr>
+      </thead>
+      <tbody id="list"></tbody>
+    </table>
+  </div>
+  <p><button id="prev">Previous</button> <button id="next">Next</button></p>
+  <p class="muted">
+    ¹ Candidate synchronous packing time. All times in milliseconds. Positive savings mean faster
+    execution.
+  </p>
+  <script>
+    /*DASHBOARD_CODE*/
+  </script>
+</html>

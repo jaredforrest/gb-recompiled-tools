@@ -1,0 +1,86 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #f3f4ed;
+  color: #163835;
+  font: 16px/1.5 system-ui;
+  margin: auto;
+  max-width: 1080px;
+  padding: 4%;
+}
+h1 {
+  font-size: clamp(30px, 5vw, 54px);
+  letter-spacing: -0.05em;
+  line-height: 1.08;
+  margin: 0.4em 0;
+}
+small {
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+h2 {
+  font-size: 21px;
+  margin-bottom: 6px;
+}
+.controls,
+article {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+section {
+  background: white;
+  border-radius: 12px;
+  padding: 20px;
+}
+select,
+input {
+  width: 100%;
+  accent-color: #087762;
+}
+select,
+button {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid #bacdc5;
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  background: #d2ece1;
+}
+b {
+  display: block;
+  font-size: 30px;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+svg {
+  width: 100%;
+  display: block;
+}
+p {
+  max-width: 88ch;
+}
+.note {
+  font-size: 14px;
+  color: #48645b;
+}
+#status {
+  font-weight: 700;
+}
+label {
+  font-weight: 600;
+}
+#value {
+  float: right;
+}
+output {
+  color: #075b4c;
+}

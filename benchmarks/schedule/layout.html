@@ -1,25 +1,79 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>InkBoy timing lab</title><style>
-*{box-sizing:border-box}body{background:#f3f4ed;color:#163835;font:16px/1.5 system-ui;margin:auto;max-width:1080px;padding:4%}h1{font-size:clamp(30px,5vw,54px);letter-spacing:-.05em;line-height:1.08;margin:.4em 0}small{font-weight:700;letter-spacing:.09em}h2{font-size:21px;margin-bottom:6px}
-.controls,article{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:12px;margin:20px 0}section{background:white;border-radius:12px;padding:20px}select,input{width:100%;accent-color:#087762}select,button{font:inherit;padding:8px 10px;border:1px solid #bacdc5;border-radius:8px;background:white;color:inherit}button{cursor:pointer}button:hover{background:#d2ece1}b{display:block;font-size:30px;letter-spacing:-.045em;font-variant-numeric:tabular-nums}svg{width:100%;display:block}p{max-width:88ch}.note{font-size:14px;color:#48645b}#status{font-weight:700}label{font-weight:600}#value{float:right}output{color:#075b4c}
-</style>
-<small>INKBOY　/　40 MHz　/　OFFLINE REPLAY</small>
-<h1>How much delay buys a steady picture?</h1>
-<p>Replay 26,426 recorded slices on two clocks. The work and guest timing stay fixed. Choose how long to hold completed images before their presentation deadlines.</p>
-<div class="controls">
-<label>Hardware capture<select id="build"><option value="fleck">Fleck · clipped graphics</option><option value="relay">Relay · baseline</option><option value="wordpc">WordPC · dispatch</option></select></label>
-<label>Display interval<select id="period"><option value="33334">33.334 ms · InkBoy</option><option value="33485.413">33.485 ms · two DMG frames</option></select></label>
-<label>Extra cost per slice<select id="extra"><option value="0">None</option><option value="100">0.10 ms</option><option selected value="250">0.25 ms</option><option value="500">0.50 ms</option><option value="1000">1.00 ms</option></select></label>
-</div>
-<section><label>Video delay <output id="value"></output><input aria-label="Video delay in milliseconds" id="delay" type="range" min="0" max="24" step=".25" value="18"></label>
-<button id="min">Lowest whole quarter-ms for all slices</button> <button id="reset">18 ms</button>
-<p id="status" role="status"></p>
-<svg viewBox="0 0 840 188" id="plot" role="img" aria-label="Late slices by delay, logarithmic vertical scale"></svg>
-<div class="note">Late slices on a logarithmic scale. The vertical line marks your delay. Slide right for more time to absorb overruns.</div></section>
-<article id="cards"></article>
-<section><h2>Where the delay goes</h2><p id="explain"></p><p id="sound"></p><p id="latency"></p></section>
-<p class="note">Phase zero · Audio starts 45 ms after the guest clock origin. A slot misses if the most recent due frame is unavailable. A repeat can be intentional during a guest LCD transition. Estimates omit optical panel response, driver jitter and actual game input handling. Timings are from one scripted route. All builds preserve their recorded CPU, graphics, packing and audio costs.</p>
-<script>
-const data=INSERT_ROWS
-DASHBOARD_CODE
-</script></html>
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>InkBoy timing lab</title
+  ><style>
+    /*DASHBOARD_CSS*/
+  </style>
+  <small>INKBOY　/　40 MHz　/　OFFLINE REPLAY</small>
+  <h1>How much delay buys a steady picture?</h1>
+  <p>
+    Replay 26,426 recorded slices on two clocks. The work and guest timing stay fixed. Choose how long to
+    hold completed images before their presentation deadlines.
+  </p>
+  <div class="controls">
+    <label
+      >Hardware capture<select id="build">
+        <option value="fleck">Fleck · clipped graphics</option>
+        <option value="relay">Relay · baseline</option>
+        <option value="wordpc">WordPC · dispatch</option>
+      </select></label
+    >
+    <label
+      >Display interval<select id="period">
+        <option value="33334">33.334 ms · InkBoy</option>
+        <option value="33485.413">33.485 ms · two DMG frames</option>
+      </select></label
+    >
+    <label
+      >Extra cost per slice<select id="extra">
+        <option value="0">None</option>
+        <option value="100">0.10 ms</option>
+        <option selected value="250">0.25 ms</option>
+        <option value="500">0.50 ms</option>
+        <option value="1000">1.00 ms</option>
+      </select></label
+    >
+  </div>
+  <section>
+    <label
+      >Video delay <output id="value"></output
+      ><input
+        aria-label="Video delay in milliseconds"
+        id="delay"
+        type="range"
+        min="0"
+        max="24"
+        step=".25"
+        value="18"
+    /></label>
+    <button id="min">Lowest whole quarter-ms for all slices</button> <button id="reset">18 ms</button>
+    <p id="status" role="status"></p>
+    <svg
+      viewBox="0 0 840 188"
+      id="plot"
+      role="img"
+      aria-label="Late slices by delay, logarithmic vertical scale"
+    ></svg>
+    <div class="note">
+      Late slices on a logarithmic scale. The vertical line marks your delay. Slide right for more time
+      to absorb overruns.
+    </div>
+  </section>
+  <article id="cards"></article>
+  <section>
+    <h2>Where the delay goes</h2>
+    <p id="explain"></p>
+    <p id="sound"></p>
+    <p id="latency"></p>
+  </section>
+  <p class="note">
+    Phase zero · Audio starts 45 ms after the guest clock origin. A slot misses if the most recent due
+    frame is unavailable. A repeat can be intentional during a guest LCD transition. Estimates omit
+    optical panel response, driver jitter and actual game input handling. Timings are from one scripted
+    route. All builds preserve their recorded CPU, graphics, packing and audio costs.
+  </p>
+  <script>
+    /*DASHBOARD_CODE*/
+  </script>
+</html>
