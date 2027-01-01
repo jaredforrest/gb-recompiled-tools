@@ -1,6 +1,6 @@
 # GB Recompiled tools
 
-See [the 40 MHz CPU and memory profiles](rust/ACCESS.md) for the latest InkBoy results and reproduction steps.
+See [the latest 40 MHz InkBoy CPU, audio and memory trials](rust/ADVANCE.md) for device measurements and reproduction steps.
 
 The [InkBoy Rust recompiler and runtime](rust/README.md) live in `rust/`. The [selective compilation experiment](rust/SELECTIVE.md) met the 15 ms deadline on 24,952 of 26,366 frames at 40 MHz. It remains opt-in. The [default build](rust/SYNC.md) met 24,911 deadlines. Run its build commands inside `rust/`. The [history and recovery guide](RUST_HISTORY.md) explains how to reproduce the comparison or recover any earlier experiment.
 
