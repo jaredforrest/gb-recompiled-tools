@@ -15,8 +15,9 @@ def --wrapped main [rom: path symbols: string rows: path out: path ...extra: str
     let kit = $env.FILE_PWD
     $env.REPLAY_ROWS = ($rows | path expand)
     fresh $out
-    load-env {FUNCTION_MODE: 'resident' OUTLINE_RESIDENT: 'jump' WRAM_FUSION: '1'}
-    hide-env --ignore-errors WRAM_PROFILE WRAM_SITES RASTER CLIP_JOBS AUDIO_WORKER PLAYOUT
+    let outline = if $env.OUTLINE_RESIDENT? == 'registers' { 'registers' } else { 'jump' }
+    load-env {FUNCTION_MODE: 'resident' OUTLINE_RESIDENT: $outline WRAM_FUSION: '1'}
+    hide-env --ignore-errors WRAM_PROFILE WRAM_SITES RASTER CLIP_JOBS AUDIO_WORKER PLAYOUT EARLY_MIX FAST_STACK
     let all = ($out | path join all)
     let counts = ($out | path join counts)
     let game = ($out | path join game)

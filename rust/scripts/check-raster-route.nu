@@ -3,7 +3,6 @@
 use raster/inputs.nu [setup access-counts]
 use private.nu [digest verify]
 use firmware-config.nu [enabled require validate-video]
-
 def flags [events: bool] {
     let modes = [
         CLIP_JOBS PARALLEL_ROWS LINE_EVENTS ROW_STREAM WORKER_CLIP DEADLINE_JOBS
@@ -16,6 +15,8 @@ def flags [events: bool] {
     mut flags = [--cfg raster --cfg raster_worker]
     if (enabled ROW_COVERAGE) { $flags = ($flags | append [--cfg row_coverage]) }
     if ($env.COMPILED_CART? | is-not-empty) { $flags = ($flags | append [--cfg compiled_cart]) }
+    if $events and (enabled EARLY_MIX) { $flags = ($flags | append [--cfg early_mix]) }
+    if $events and (enabled FAST_STACK) { $flags = ($flags | append [--cfg fast_stack]) }
     if $events and (enabled AUDIO_PREFIX) { $flags = ($flags | append [--cfg audio_prefix]) }
     if $events and (enabled DIV_STAMP) { $flags = ($flags | append [--cfg div_stamp]) }
     if $events and (enabled VIDEO_EVENTS) { $flags = ($flags | append [--cfg video_events]) }
@@ -47,7 +48,8 @@ def counters [work: path] {
 def execute [work: path root: path rom: path rows: path threaded: bool] {
     setup $root $work (^stat -c %s $rom | into int)
     if ($env.COMPILED_CART? | is-not-empty) {
-        let cart = ($env.COMPILED_CART | path expand)
+        let path = if $threaded { $env.COMPILED_CART } else { $env.REFERENCE_CART? | default $env.COMPILED_CART }
+        let cart = ($path | path expand)
         verify (digest $rom) $cart
         cp -f ($cart | path join src guest cartridge.rs) ($work | path join src guest cartridge.rs)
     }

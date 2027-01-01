@@ -9,6 +9,7 @@ export def enabled [key: string] {
 }
 
 export def validate-video [] {
+    if (enabled EARLY_MIX) { require (enabled AUDIO_STREAM) "EARLY_MIX requires AUDIO_STREAM" }
     if (enabled AUDIO_PREFIX) {
         require (enabled AV_COMMANDS) "AUDIO_PREFIX requires AV_COMMANDS"
         require (not (enabled PPU_WORKER)) "AUDIO_PREFIX requires the standard DMG clock"

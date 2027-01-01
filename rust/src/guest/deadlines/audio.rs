@@ -1,4 +1,10 @@
-const AUDIO_BATCH: u32 = if cfg!(audio_stream) { 16384 } else { 32768 };
+const AUDIO_BATCH: u32 = if cfg!(early_mix) {
+    8192
+} else if cfg!(audio_stream) {
+    16384
+} else {
+    32768
+};
 #[no_mangle]
 pub unsafe extern "C" fn gbrt_audio_sync(ctx: *mut GBContext) {
     #[cfg(audio_worker)]
@@ -70,7 +76,10 @@ unsafe extern "C" fn gbrt_audio_schedule(
     (*ctx).audio_pending_cpu_cycles = (*ctx).audio_pending_cpu_cycles.wrapping_add(cpu_cycles);
     if system_cycles >= (*ctx).audio_cycles_until_event {
         #[cfg(audio_worker)]
-        if !double_speed && (*ctx).audio_pending_cpu_cycles >= AUDIO_BATCH && capture_audio(ctx) != 0 {
+        if !double_speed
+            && (*ctx).audio_pending_cpu_cycles >= AUDIO_BATCH
+            && capture_audio(ctx) != 0
+        {
             super::audio_job::offer(ctx);
             return;
         }

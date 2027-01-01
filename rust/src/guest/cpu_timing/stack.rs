@@ -38,12 +38,12 @@ unsafe extern "C" fn gbrt_timed_stack_write16(
     (*ctx).sp = (*ctx).sp.wrapping_sub(1);
     gbrt_trigger_oam_bug_write(ctx, (*ctx).sp);
     gb_tick(ctx, 3);
-    gbrt_write8_impl(ctx, (*ctx).sp, (value as i32 >> 8) as u8, false);
+    stack_store(ctx, (value >> 8) as u8);
     gb_tick(ctx, 1);
     (*ctx).sp = (*ctx).sp.wrapping_sub(1);
     gbrt_trigger_oam_bug_write(ctx, (*ctx).sp);
     gb_tick(ctx, 3);
-    gbrt_write8_impl(ctx, (*ctx).sp, value as u8, false);
+    stack_store(ctx, value as u8);
     if commit_pc {
         (*ctx).pc = target_pc;
     }
@@ -72,13 +72,13 @@ unsafe extern "C" fn gbrt_timed_stack_read16(
     let low_address = (*ctx).sp;
     gbrt_trigger_oam_bug_read(ctx, low_address);
     gb_tick(ctx, 3);
-    let low: u8 = gbrt_read8_impl(ctx, low_address, false) as u8;
+    let low: u8 = stack_load(ctx, low_address);
     (*ctx).sp = (*ctx).sp.wrapping_add(1);
     gb_tick(ctx, 1);
     let high_address: u16 = (*ctx).sp;
     gbrt_trigger_oam_bug_read(ctx, high_address);
     gb_tick(ctx, 3);
-    let high: u8 = gbrt_read8_impl(ctx, high_address, false) as u8;
+    let high: u8 = stack_load(ctx, high_address);
     (*ctx).sp = (*ctx).sp.wrapping_add(1);
     let value: u16 = u16::from_le_bytes([low, high]);
     if commit_pc {
@@ -122,4 +122,47 @@ pub unsafe extern "C" fn gbrt_timed_dec16(ctx: *mut GBContext, value: *mut u16) 
     gbrt_trigger_oam_bug_write(ctx, address_bus);
     *value = (*value).wrapping_sub(1);
     gb_tick(ctx, 4);
+}
+
+// Resolve each byte after its own strobe. DMA can start between bytes.
+#[inline(always)]
+unsafe fn stack_store(ctx: *mut GBContext, value: u8) {
+    let addr = (*ctx).sp;
+    let ram = internal_ram(ctx, addr);
+    if ram.is_null() {
+        gbrt_write8_impl(ctx, addr, value, false);
+    } else {
+        *ram = value;
+    }
+}
+
+#[inline(always)]
+unsafe fn stack_load(ctx: *mut GBContext, addr: u16) -> u8 {
+    let ram = internal_ram(ctx, addr);
+    if ram.is_null() {
+        gbrt_read8_impl(ctx, addr, false)
+    } else {
+        *ram
+    }
+}
+
+// The interpreter and compiled runtime share this reservation.
+#[inline(always)]
+pub(super) unsafe fn reserve_ram(ctx: *mut GBContext, addr: u16, leading: u8) -> *mut u8 {
+    let ram = internal_ram(ctx, addr);
+    if !ram.is_null() && s3_take(ctx, u32::from(leading) + 1) {
+        ram
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+// Avoid cartridge RAM here. Probing that mapping can mutate polling state.
+#[inline(always)]
+unsafe fn internal_ram(ctx: *mut GBContext, addr: u16) -> *mut u8 {
+    if cfg!(fast_stack) && matches!(addr, 0xc000..=0xdfff | 0xff80..=0xfffe) {
+        hot_ram(ctx, addr)
+    } else {
+        core::ptr::null_mut()
+    }
 }

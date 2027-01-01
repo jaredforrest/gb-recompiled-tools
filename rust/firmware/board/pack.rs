@@ -30,9 +30,11 @@ unsafe extern "C" fn pack_task(_: Handle) {
         super::video_events::consume();
         #[cfg(ppu_worker)]
         super::super::ppu_job::consume();
+        #[cfg(all(audio_worker, early_mix))]
+        super::super::audio_job::consume();
         #[cfg(raster_worker)]
         super::super::ppu::raster::consume();
-        #[cfg(audio_worker)]
+        #[cfg(all(audio_worker, not(early_mix)))]
         super::super::audio_job::consume();
         if JOB
             .compare_exchange(OFFER, CLAIMED, Acquire, Relaxed)

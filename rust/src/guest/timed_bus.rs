@@ -8,6 +8,10 @@ unsafe extern "C" fn gbrt_timed_bus_read8(
     addr: u16,
     leading_cycles: u8,
 ) -> u8 {
+    let ram = super::gbrt::reserve_ram(ctx, addr, leading_cycles);
+    if !ram.is_null() {
+        return *ram;
+    }
     // STAT and LY sample at different points of the read machine cycle.
     if matches!(addr, 0xff41 | 0xff44) && leading_cycles >= 3 && (*ctx).config.model == GB_MODEL_DMG
     {
@@ -30,6 +34,11 @@ unsafe extern "C" fn gbrt_timed_bus_write8(
     value: u8,
     leading_cycles: u8,
 ) {
+    let ram = super::gbrt::reserve_ram(ctx, addr, leading_cycles);
+    if !ram.is_null() {
+        *ram = value;
+        return;
+    }
     if matches!(addr, 0xff40 | 0xff43 | 0xff47..=0xff49) && (*ctx).config.model == GB_MODEL_DMG {
         return dmg_lcd_write(ctx, addr, value, leading_cycles);
     }

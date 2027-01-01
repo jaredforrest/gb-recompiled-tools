@@ -5,6 +5,7 @@ def --wrapped main [...args: string] {
         '1' => [--features outline-resident]
         'all' => [--features outline-single]
         'jump' => [--features direct-tail]
+        'registers' => [--features hot-registers]
         'expanded' => [--features expanded-chain]
         'word' => [--features word-dispatch]
         _ => { if $env.WRAM_FUSION? == '1' { [--features wram-fusion] } else { [] } }

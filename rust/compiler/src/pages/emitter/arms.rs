@@ -123,7 +123,14 @@ impl Emitter<'_> {
                 .copied()
                 .unwrap_or(0)
                 < 100;
-        if cold || matches!(mode, Mode::Compact | Mode::Resident) {
+        // Let LLVM keep live guest registers across common timing guards.
+        // Bound flash growth by leaving cold and memory helpers outlined.
+        if cfg!(feature = "hot-registers")
+            && mode == Mode::Resident
+            && weights.and_then(|w| w.get(&first.site)).copied().unwrap_or(0) >= 4096
+        {
+            src.push_str("use self::{cold_load as load,cold_store as store};");
+        } else if cold || matches!(mode, Mode::Compact | Mode::Resident) {
             src.push_str("use self::{cold_advance as advance,cold_jump as jump,cold_load as load,cold_store \
                 as store};");
         }
