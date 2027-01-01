@@ -39,8 +39,8 @@ extern "C" {
         source_state_mask: u8,
         source_enable_mask: u8,
         active_source_mask: u8,
-        previous_line_state: bool,
-        current_line_state: bool,
+        previous_line_state: StatLine,
+        current_line_state: StatLine,
     );
     fn gbrt_log_stat_irq_request(
         ctx: *mut GBContext,

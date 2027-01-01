@@ -16,6 +16,27 @@ unsafe extern "C" fn update_stat_deferring_lyc_rise(ppu: *mut GBPPU, ctx: *mut G
         *(*ctx).io.add(0x41) = (*ppu).stat;
     }
 }
+/// The four enabled STAT sources share one interrupt line. Only its rising
+/// edge requests an interrupt, even if the active source changes mid-pulse.
+/// The trace callback accepts this level with the original C boolean ABI.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
+pub(super) struct StatLine(bool);
+
+impl StatLine {
+    fn from_sources(active: u8) -> Self {
+        Self(active != 0)
+    }
+
+    fn rose_from(self, previous: Self) -> bool {
+        self.0 && !previous.0
+    }
+
+    pub(super) fn asserted(self) -> bool {
+        self.0
+    }
+}
+
 #[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
 unsafe extern "C" fn check_stat_interrupt(
     ppu: *mut GBPPU,
@@ -28,9 +49,9 @@ unsafe extern "C" fn check_stat_interrupt(
     }
     let source_state_mask = stat_sources(ppu);
     let source_enable_mask = ((*ppu).stat >> 3) & 15;
-    let previous_state: bool = (*ppu).stat_irq_state;
+    let previous_state = StatLine((*ppu).stat_irq_state);
     let active_source_mask = source_state_mask & source_enable_mask;
-    let current_state = active_source_mask != 0;
+    let current_state = StatLine::from_sources(active_source_mask);
     if !(*ctx).ppu_trace_file.is_null() {
         gbrt_log_stat_irq_check(
             ctx,
@@ -45,11 +66,11 @@ unsafe extern "C" fn check_stat_interrupt(
             current_state,
         );
     }
-    if current_state as i32 != 0 && !previous_state {
+    if current_state.rose_from(previous_state) {
         #[cfg(video_events)]
         if raster::PPU_OWNER {
             super::gbrt::video_events::request_stat();
-            (*ppu).stat_irq_state = current_state;
+            (*ppu).stat_irq_state = current_state.asserted();
             return;
         }
         let if_before: u8 = *(*ctx).io.add(0xf);
@@ -68,7 +89,7 @@ unsafe extern "C" fn check_stat_interrupt(
             );
         }
     }
-    (*ppu).stat_irq_state = current_state;
+    (*ppu).stat_irq_state = current_state.asserted();
 }
 
 #[inline(always)]

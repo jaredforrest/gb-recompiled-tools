@@ -8,8 +8,8 @@ pub unsafe extern "C" fn gbrt_log_stat_irq_check(
     source_state_mask: u8,
     source_enable_mask: u8,
     active_source_mask: u8,
-    previous_line_state: bool,
-    current_line_state: bool,
+    previous_line_state: super::ppu::StatLine,
+    current_line_state: super::ppu::StatLine,
 ) {
     let frame_index: u64 = if !ctx.is_null() {
         (*ctx).completed_frames.wrapping_add(1)
@@ -41,16 +41,8 @@ pub unsafe extern "C" fn gbrt_log_stat_irq_check(
         source_state_mask as i32,
         source_enable_mask as i32,
         active_source_mask as i32,
-        if previous_line_state as i32 != 0 {
-            1
-        } else {
-            0
-        },
-        if current_line_state as i32 != 0 {
-            1
-        } else {
-            0
-        },
+        i32::from(previous_line_state.asserted()),
+        i32::from(current_line_state.asserted()),
     );
 }
 #[no_mangle]
