@@ -95,7 +95,7 @@ unsafe extern "C" fn ppu_fetch_object_dot(
             continue;
         }
         let Some((raw, flags)) =
-            object_pixel(ppu, ctx, slot, oam_entry_slot, sprite_pixel, cgb_mode)
+            object_pixel(ppu, ctx, (slot, oam_entry_slot), sprite_pixel, cgb_mode)
         else {
             continue;
         };
@@ -125,8 +125,7 @@ unsafe extern "C" fn ppu_fetch_object_dot(
 unsafe fn object_pixel(
     ppu: *const GBPPU,
     ctx: *const GBContext,
-    slot: u8,
-    oam_entry_slot: i32,
+    (slot, oam_entry_slot): (u8, i32),
     sprite_pixel: i32,
     cgb_mode: bool,
 ) -> Option<(u8, u8)> {

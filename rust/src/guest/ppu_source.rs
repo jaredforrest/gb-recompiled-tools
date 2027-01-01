@@ -1,13 +1,10 @@
 #[cfg_attr(all(target_arch = "xtensa", hot_iram), link_section = ".iram1")]
-unsafe extern "C" fn source_words(
+unsafe fn source_words(
     dst: *mut u16,
     v: *const u8,
     lcdc: u8,
-    mut map: u32,
-    x: u32,
-    y: u32,
-    pixels: u32,
-    line: u32,
+    (mut map, x, y): (u32, u32, u32),
+    (pixels, line): (u32, u32),
 ) -> u32 {
     if pixels == 0 {
         return 0;
@@ -110,26 +107,28 @@ unsafe extern "C" fn describe_line(key: *mut LineKey, p: *const GBPPU, c: *const
             &raw mut (*key).data as *mut u16,
             (*c).vram,
             (*p).lcdc,
-            get_bg_tilemap_addr((*p).lcdc) as u32,
-            (*p).scx as u32,
-            ((*p).ly as i32 + (*p).scy as i32) as u32,
-            cut,
-            (*p).ly as u32,
+            (
+                get_bg_tilemap_addr((*p).lcdc) as u32,
+                (*p).scx as u32,
+                ((*p).ly as i32 + (*p).scy as i32) as u32,
+            ),
+            (cut, (*p).ly as u32),
         );
         if cut < 160 {
             source_words(
                 (&raw mut (*key).data as *mut u16).offset(n as isize),
                 (*c).vram,
                 (*p).lcdc,
-                get_window_tilemap_addr((*p).lcdc) as u32,
-                (if ((*p).wx as i32) < 7 {
-                    7 - (*p).wx as i32
-                } else {
-                    0
-                }) as u32,
-                (*p).window_line as u32,
-                160u32.wrapping_sub(cut),
-                (*p).ly as u32,
+                (
+                    get_window_tilemap_addr((*p).lcdc) as u32,
+                    (if ((*p).wx as i32) < 7 {
+                        7 - (*p).wx as i32
+                    } else {
+                        0
+                    }) as u32,
+                    (*p).window_line as u32,
+                ),
+                (160u32.wrapping_sub(cut), (*p).ly as u32),
             );
         }
     }

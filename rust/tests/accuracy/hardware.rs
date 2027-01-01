@@ -53,12 +53,7 @@ pub unsafe fn hardware() {
             "irq" => pair.interrupts(),
             "timer" => pair.timer_irq(),
             "ppu" | "control" | "aligned" | "aligned-control" | "guest" | "guest-control" => pair
-                .display(
-                    pixels.as_mut_ptr(),
-                    mode.ends_with("control"),
-                    mode.starts_with("aligned"),
-                    mode.starts_with("guest"),
-                ),
+                .display(pixels.as_mut_ptr(), &mode),
             "bus" => pair.dma_bus(),
             "apu" => pair.audio(),
             _ => panic!("unknown mode"),

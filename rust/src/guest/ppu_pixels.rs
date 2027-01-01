@@ -69,7 +69,7 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
     }
     #[cfg(all(raster, clip_jobs))]
     if (16..48).contains(&count) && (*p).lcdc & 1 != 0
-        && raster::queue_clip(p, (*ctx).vram, map, x, y, count)
+        && raster::queue_clip(p, (*ctx).vram, map, (x, y), count)
     {
         return;
     }
@@ -89,7 +89,7 @@ unsafe extern "C" fn dmg_pixels(p: *mut GBPPU, ctx: *const GBContext, mut count:
         let first = x & 7;
         let n = count.min(8 - first);
         let out = (&raw mut (*p).framebuffer).cast::<u8>().add(dest as usize);
-        draw_fragment(p, out, lo, hi, first, n);
+        draw_fragment(p, out, (lo, hi), first, n);
         dest = dest.wrapping_add(n);
         x = x.wrapping_add(n);
         count = count.wrapping_sub(n);
@@ -116,11 +116,8 @@ unsafe fn blit_long_run(p: *mut GBPPU, ctx: *const GBContext, y: u32, count: u32
             (&raw mut (*key).data).cast(),
             (*ctx).vram,
             (*p).lcdc,
-            get_bg_tilemap_addr((*p).lcdc) as u32,
-            u32::from(scroll),
-            y,
-            160,
-            u32::from((*p).ly),
+            (get_bg_tilemap_addr((*p).lcdc) as u32, u32::from(scroll), y),
+            (160, u32::from((*p).ly)),
         );
         raster::enqueue(Surface::live(p), left, left + count, true, slot);
         return;
@@ -130,11 +127,8 @@ unsafe fn blit_long_run(p: *mut GBPPU, ctx: *const GBContext, y: u32, count: u32
         &raw mut words as *mut u16,
         (*ctx).vram,
         (*p).lcdc,
-        get_bg_tilemap_addr((*p).lcdc) as u32,
-        u32::from(scroll),
-        y,
-        160,
-        (*p).ly as u32,
+        (get_bg_tilemap_addr((*p).lcdc) as u32, u32::from(scroll), y),
+        (160, (*p).ly as u32),
     );
     #[cfg(raster)]
     raster::finish();
@@ -142,15 +136,13 @@ unsafe fn blit_long_run(p: *mut GBPPU, ctx: *const GBContext, y: u32, count: u32
         Surface::live(p),
         &raw mut words as *mut u16,
         ((*p).ly as i32 * 160) as u32,
-        u32::from(scroll & 7),
-        160,
-        left,
-        left + count,
+        (u32::from(scroll & 7), 160),
+        (left, left + count),
     );
 }
 
 #[inline(always)]
-unsafe fn draw_fragment(p: *const GBPPU, out: *mut u8, lo: u32, hi: u32, first: u32, n: u32) {
+unsafe fn draw_fragment(p: *const GBPPU, out: *mut u8, (lo, hi): (u32, u32), first: u32, n: u32) {
     if cfg!(clip_jobs) && n == 1 {
         // The requested dot needs only two bits. Do not populate an
         // entire decoded tile just to use one pixel at a transfer edge.

@@ -34,7 +34,7 @@ pub(super) unsafe fn offer(ctx: *mut GBContext) {
 
 unsafe fn render() {
     let (apu, div, cycles) = JOB;
-    audio::advance_interval(core::ptr::null_mut(), apu.cast(), div, cycles, false, 0);
+    audio::advance_interval(core::ptr::null_mut(), apu.cast(), div, cycles, (false, 0));
 }
 
 pub(crate) unsafe fn consume() {

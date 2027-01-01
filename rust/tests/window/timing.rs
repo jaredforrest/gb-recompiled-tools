@@ -5,9 +5,7 @@ use super::*;
 pub(super) unsafe fn advance(
     c: *mut GBContext,
     n: u32,
-    pass: u32,
-    scx: u8,
-    wx: u8,
+    (pass, scx, wx): (u32, u8, u8),
     batched: bool,
 ) -> Vec<u8> {
     let p = (*c).ppu.cast::<GBPPU>();
@@ -36,7 +34,7 @@ pub(super) unsafe fn advance(
     }
     if cfg!(sync_edges) {
         let mut edges = Vec::new();
-        sync_edges(c, n, pass, scx, wx, batched, &mut edges);
+        sync_edges(c, n, (pass, scx, wx), batched, &mut edges);
         return edges;
     }
     if cfg!(fetch_edges) {
@@ -56,9 +54,7 @@ pub(super) unsafe fn advance(
 unsafe fn sync_edges(
     c: *mut GBContext,
     n: u32,
-    pass: u32,
-    scx: u8,
-    wx: u8,
+    (pass, scx, wx): (u32, u8, u8),
     batched: bool,
     edges: &mut Vec<u8>,
 ) {

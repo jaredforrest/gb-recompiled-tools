@@ -104,16 +104,13 @@
                     for y in 0..256 {
                         let mut a = [0u16; 21];
                         let mut b = a;
-                        source_words(a.as_mut_ptr(), base, lcdc, 0x9800, x, y, 160, y % 144);
+                        source_words(a.as_mut_ptr(), base, lcdc, (0x9800, x, y), (160, y % 144));
                         source_words(
                             b.as_mut_ptr(),
                             base.add(8193),
                             lcdc,
-                            0x9800,
-                            x,
-                            y,
-                            160,
-                            y % 144,
+                            (0x9800, x, y),
+                            (160, y % 144),
                         );
                         assert_eq!(a, b);
                     }

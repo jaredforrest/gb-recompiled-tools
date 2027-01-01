@@ -21,8 +21,7 @@ pub(super) unsafe fn queue_clip(
     p: *mut super::GBPPU,
     vram: *const u8,
     map: u32,
-    x: u32,
-    y: u32,
+    (x, y): (u32, u32),
     count: u32,
 ) -> bool {
     if CLIP_LEN == CLIPS || (*p).ly >= 144 {

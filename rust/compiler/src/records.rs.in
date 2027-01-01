@@ -31,8 +31,7 @@ unsafe fn records(
     offsets: [usize; 3],
     bias: [u8; 2],
     selector: usize,
-    special: u8,
-    alternate: u8,
+    [special, alternate]: [u8; 2],
 ) -> bool {
     let sp = (*ctx).sp;
     if (*ctx).wram_bank != 1 || !(0xc002..=0xe000).contains(&sp) {

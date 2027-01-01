@@ -134,8 +134,7 @@ unsafe fn advance_tick_audio(
             old_div,
             cpu_cycles,
             system_cycles,
-            (*ctx).cgb_double_speed != 0,
-            previous_system_cycle_remainder,
+            ((*ctx).cgb_double_speed != 0, previous_system_cycle_remainder),
         );
     }
 }

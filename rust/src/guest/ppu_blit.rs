@@ -4,10 +4,8 @@ unsafe fn blit_tiles(
     surface: Surface,
     words: *const u16,
     dst: u32,
-    mut skip: u32,
-    mut len: u32,
-    left: u32,
-    right: u32,
+    (mut skip, mut len): (u32, u32),
+    (left, right): (u32, u32),
 ) {
     if len == 0 {
         return;
@@ -29,7 +27,7 @@ unsafe fn blit_tiles(
         origin = start;
         (*entry).start = origin;
         (*entry).tag = tag;
-        decode_strip(surface, entry, words, origin, lo, hi);
+        decode_strip(surface, entry, words, origin, (lo, hi));
     }
     if len == 160 && left == 0 && right == 160 {
         copy_view(
@@ -128,8 +126,7 @@ unsafe fn decode_strip(
     entry: *mut Strip,
     words: *const u16,
     origin: u32,
-    lo: u32,
-    hi: u32,
+    (lo, hi): (u32, u32),
 ) {
     let temp: *mut u8 =
         (&raw mut (*entry).shades as *mut u8).offset(origin.wrapping_mul(8) as isize);

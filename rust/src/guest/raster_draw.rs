@@ -32,10 +32,8 @@ unsafe fn draw(end: usize) {
                 surface,
                 (&raw const (*key).data).cast(),
                 y as u32 * 160,
-                u32::from((*key).scx & 7),
-                160,
-                u32::from(row.left),
-                u32::from(row.right),
+                (u32::from((*key).scx & 7), 160),
+                (u32::from(row.left), u32::from(row.right)),
             );
         } else {
             #[cfg(worker_clip)]
@@ -46,8 +44,7 @@ unsafe fn draw(end: usize) {
                 ptr::null_mut(),
                 ptr::null(),
                 key,
-                row.left.into(),
-                row.right.into(),
+                (row.left.into(), row.right.into()),
             );
         }
     }

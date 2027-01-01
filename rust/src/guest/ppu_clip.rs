@@ -2,9 +2,7 @@
 unsafe fn update_line_key(
     ppu: *mut GBPPU,
     ctx: *mut GBContext,
-    r: *mut LineResult,
-    active: *mut LineKey,
-    key: *mut LineKey,
+    (r, active, key): (*mut LineResult, *mut LineKey, *mut LineKey),
     bg: bool,
     delta: u32,
 ) {

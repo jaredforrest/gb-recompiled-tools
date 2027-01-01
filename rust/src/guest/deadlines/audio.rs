@@ -35,13 +35,12 @@ unsafe extern "C" fn capture_audio(c: *const GBContext) -> i32 {
     )
 }
 #[cfg_attr(target_arch = "xtensa", link_section = ".iram1")]
-unsafe extern "C" fn gbrt_audio_schedule(
+unsafe fn gbrt_audio_schedule(
     ctx: *mut GBContext,
     old_div: u16,
     cpu_cycles: u32,
     system_cycles: u32,
-    double_speed: bool,
-    system_cycle_remainder: u8,
+    (double_speed, system_cycle_remainder): (bool, u8),
 ) {
     if ctx.is_null() || (*ctx).apu.is_null() || cpu_cycles == 0 {
         return;
@@ -68,8 +67,7 @@ unsafe extern "C" fn gbrt_audio_schedule(
             old_div,
             cpu_cycles,
             system_cycles,
-            double_speed,
-            system_cycle_remainder,
+            (double_speed, system_cycle_remainder),
         );
         return;
     }

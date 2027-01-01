@@ -42,8 +42,7 @@ unsafe fn write_snapshot_payload(
     file: *mut core::ffi::c_void,
     header: *const GBSavestateFileHeader,
     core_state: *const GBSavestateCoreState,
-    apu_state: *mut core::ffi::c_void,
-    apu_state_size: usize,
+    (apu_state, apu_state_size): (*mut core::ffi::c_void, usize),
 ) -> bool {
     let sections: [(*const core::ffi::c_void, usize); 10] = [
         (header.cast(), core::mem::size_of::<GBSavestateFileHeader>()),

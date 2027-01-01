@@ -9,30 +9,7 @@ pub unsafe extern "C" fn ppu_render_scanline(ppu: *mut GBPPU, ctx: *mut GBContex
         }
         return;
     }
-    if !(*ctx).ppu_trace_file.is_null() && (*ppu).ly as i32 == 0 {
-        gbrt_log_oam_snapshot(
-            ctx,
-            b"scanline-0\0" as *const u8 as *const ::core::ffi::c_char,
-        );
-    }
-    if !(*ctx).ppu_trace_file.is_null() {
-        gbrt_log_ppu_scanline(
-            ctx,
-            (*ppu).ly,
-            (*ppu).mode as u8,
-            (*ppu).lcdc,
-            (*ppu).stat,
-            (*ppu).scx,
-            (*ppu).scy,
-            (*ppu).wx,
-            (*ppu).wy,
-            (*ppu).bgp,
-            (*ppu).obp0,
-            (*ppu).obp1,
-            (*ppu).window_line,
-            (*ppu).window_triggered,
-        );
-    }
+    trace_line(ppu, ctx);
     // The mapped banks are separate allocations from the PPU. Borrow
     // only after the trace callbacks, which can re-enter the runtime.
     let vram = if (*ctx).vram.is_null() {

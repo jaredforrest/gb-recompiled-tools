@@ -76,8 +76,7 @@ unsafe fn drain(remote: bool) {
             job.apu.cast(),
             job.div,
             job.ticks,
-            false,
-            0,
+            (false, 0),
         );
         #[cfg(av_commands)]
         if let Some((addr, value)) = job.write {

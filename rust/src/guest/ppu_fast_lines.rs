@@ -86,10 +86,8 @@ unsafe fn batch_background(
         Surface::live(ppu),
         &raw mut (*k).data as *mut u16,
         y.wrapping_mul(160),
-        ((*ppu).scx as i32 & 7) as u32,
-        160,
-        0,
-        160,
+        (((*ppu).scx as i32 & 7) as u32, 160),
+        (0, 160),
     );
     (*line).dots = (172 + ((*ppu).scx as i32 & 7)) as u16;
     (*line).window_x = 0;
@@ -147,10 +145,11 @@ unsafe fn shift_background(
         (&raw mut (*k).data as *mut u16).offset(edge as isize),
         (*ctx).vram,
         (*ppu).lcdc,
-        get_bg_tilemap_addr((*ppu).lcdc) as u32,
-        ((*ppu).scx as u32).wrapping_add(8u32.wrapping_mul(edge)),
-        y.wrapping_add((*ppu).scy as u32),
-        1,
-        y,
+        (
+            get_bg_tilemap_addr((*ppu).lcdc) as u32,
+            ((*ppu).scx as u32).wrapping_add(8u32.wrapping_mul(edge)),
+            y.wrapping_add((*ppu).scy as u32),
+        ),
+        (1, y),
     );
 }

@@ -81,7 +81,6 @@ pub unsafe extern "C" fn gb_audio_step_timed(
         apu,
         old_div,
         cpu_cycles,
-        double_speed,
-        system_cycle_remainder,
+        (double_speed, system_cycle_remainder),
     );
 }

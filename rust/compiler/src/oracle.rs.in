@@ -46,7 +46,7 @@ pub unsafe extern "C" fn verify_native(c: *mut GBContext) -> i32 {
             ran += u32::from(used != 0);
             replay_oracle(c, used);
             if !oracle_matches(c, p, used, w, h) {
-                report_mismatch(bank, pc, j, used, (*c).pc, (*p).pc);
+                report_mismatch((bank, pc), j, used, (*c).pc, (*p).pc);
                 return 3;
             }
         }
@@ -138,7 +138,7 @@ unsafe fn oracle_matches(
         && memcmp((*c).hram.cast(), h.cast(), 127) == 0
 }
 
-unsafe fn report_mismatch(bank: u16, pc: u16, j: u32, used: u32, expected: u16, actual: u16) {
+unsafe fn report_mismatch((bank, pc): (u16, u16), j: u32, used: u32, expected: u16, actual: u16) {
     printf(
         b"Mismatch %x:%x case %u cycles %u pc %x/%x\n\0"
             .as_ptr()

@@ -10,7 +10,7 @@ unsafe fn block_noise(a: *mut GBAudio, cycles: u32, phase: u32, route: u32, mix:
         };
         let mut bits: u32 = (*a).ch4.lfsr as u32;
         if noise_period <= 32 && bits < 32768 {
-            noise_short(a, cycles, phase, mix, r, noise_period, amplitude, bits);
+            noise_short(a, (cycles, phase), mix, (r, noise_period, amplitude), bits);
         } else {
             let mut edge: i32 = noise_period as i32 - (*a).ch4.accum as i32;
             let mut last: u32 = 0;
@@ -47,12 +47,9 @@ unsafe fn block_noise(a: *mut GBAudio, cycles: u32, phase: u32, route: u32, mix:
 #[inline(always)]
 unsafe fn noise_short(
     a: *mut GBAudio,
-    cycles: u32,
-    phase: u32,
+    (cycles, phase): (u32, u32),
     mix: &mut [u32],
-    r: u32,
-    noise_period: u32,
-    amplitude: u32,
+    (r, noise_period, amplitude): (u32, u32, u32),
     mut bits: u32,
 ) {
     let n = (mix.len() - 1) as u32;

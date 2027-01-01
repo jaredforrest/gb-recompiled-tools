@@ -47,17 +47,6 @@ unsafe fn advance_hblank(ppu: *mut GBPPU, ctx: *mut GBContext, mut cycles: u32) 
             return cycles;
         }
     }
-    hblank_edge(ppu, ctx, early_oam_edge, cgb_vblank_oam_edge);
-    cycles
-}
-
-#[inline(always)]
-unsafe fn hblank_edge(
-    ppu: *mut GBPPU,
-    ctx: *mut GBContext,
-    early_oam_edge: bool,
-    cgb_vblank_oam_edge: bool,
-) {
     if early_oam_edge as i32 != 0
         && (*ppu).mode_cycles == ((*ppu).hblank_length as u32).wrapping_sub(1)
     {
@@ -81,6 +70,7 @@ unsafe fn hblank_edge(
     } else {
         next_scanline(ppu, ctx);
     }
+    cycles
 }
 
 #[inline(always)]

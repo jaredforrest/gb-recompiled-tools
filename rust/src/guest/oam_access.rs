@@ -56,7 +56,7 @@ unsafe fn trace_oam(
     address: u16,
     row: size_t,
     row_valid: bool,
-    write: bool,
+    access: &core::ffi::CStr,
 ) {
     if !gbrt_trace_enabled {
         return;
@@ -70,7 +70,7 @@ unsafe fn trace_oam(
         stderr,
         b"[OAM-BUG] access=%s addr=%04X model=%u ly=%u mode=%u visible=%u \
          startup=%u dot=%u row=%s%zu cycles=%u pc=%04X\n\0".as_ptr().cast(),
-if write {c"write".as_ptr()} else {c"read".as_ptr()},
+access.as_ptr(),
 address as i32, if ctx.is_null(){0}else{(*ctx).config.model as u32},
 if p.is_null(){0}else{(*p).ly as u32},
 if p.is_null(){0}else{(*p).mode as u32},
@@ -88,7 +88,7 @@ unsafe extern "C" fn gbrt_trigger_oam_bug_write(ctx: *mut GBContext, address: u1
     commit_at!(ctx, app::barriers::OAM_WRITE);
     let mut row: size_t = 0;
     let row_valid: bool = gbrt_dmg_accessed_oam_row(ctx, &raw mut row) as bool;
-    trace_oam(ctx, address, row, row_valid, true);
+    trace_oam(ctx, address, row, row_valid, c"write");
     if !row_valid {
         return;
     }

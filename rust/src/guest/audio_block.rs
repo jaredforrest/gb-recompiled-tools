@@ -38,31 +38,11 @@ unsafe fn block_pulse1(a: *mut GBAudio, cycles: u32, phase: u32, route: u32, mix
             0
         };
         let period: i32 = (2048 - ((*a).ch1.nr13 as i32 | ((*a).ch1.nr14 as i32 & 7) << 8)) * 4;
-        let mut edge: i32 = period - (*a).ch1.timer as i32;
-        let mut pos: u32 = (*a).ch1.wave_pos as u32;
-        let mut last: u32 = 0;
-        let mut end = 0u32;
-        loop {
-            let value: u32 = if *duty_pattern.offset(pos as isize) as i32 != 0 {
-                amplitude
-            } else {
-                amplitude.wrapping_neg()
-            };
-            mix[end as usize] = mix[end as usize].wrapping_add(value.wrapping_sub(last));
-            last = value;
-            if edge > cycles as i32 {
-                break;
-            }
-            end = if edge <= 0 {
-                0
-            } else {
-                phase.wrapping_add(((edge - 1) as u32).wrapping_mul(44100)) >> 22
-            };
-            edge += period;
-            pos = pos.wrapping_add(1) & 7;
-        }
-        (*a).ch1.timer = cycles.wrapping_add(period as u32).wrapping_sub(edge as u32) as u32;
-        (*a).ch1.wave_pos = pos as i32;
+        let edge = period - (*a).ch1.timer as i32;
+        let pos = (*a).ch1.wave_pos as u32;
+        let (timer, wave_pos) = mix_pulse(mix, (cycles, phase), duty_pattern, (amplitude, period), (edge, pos));
+        (*a).ch1.timer = timer;
+        (*a).ch1.wave_pos = wave_pos;
     }
 }
 
@@ -76,31 +56,11 @@ unsafe fn block_pulse2(a: *mut GBAudio, cycles: u32, phase: u32, route: u32, mix
             0
         };
         let period: i32 = (2048 - ((*a).ch2.nr23 as i32 | ((*a).ch2.nr24 as i32 & 7) << 8)) * 4;
-        let mut edge: i32 = period - (*a).ch2.timer as i32;
-        let mut pos: u32 = (*a).ch2.wave_pos as u32;
-        let mut last: u32 = 0;
-        let mut end = 0u32;
-        loop {
-            let value: u32 = if *duty_pattern.offset(pos as isize) as i32 != 0 {
-                amplitude
-            } else {
-                amplitude.wrapping_neg()
-            };
-            mix[end as usize] = mix[end as usize].wrapping_add(value.wrapping_sub(last));
-            last = value;
-            if edge > cycles as i32 {
-                break;
-            }
-            end = if edge <= 0 {
-                0
-            } else {
-                phase.wrapping_add(((edge - 1) as u32).wrapping_mul(44100)) >> 22
-            };
-            edge += period;
-            pos = pos.wrapping_add(1) & 7;
-        }
-        (*a).ch2.timer = cycles.wrapping_add(period as u32).wrapping_sub(edge as u32) as u32;
-        (*a).ch2.wave_pos = pos as i32;
+        let edge = period - (*a).ch2.timer as i32;
+        let pos = (*a).ch2.wave_pos as u32;
+        let (timer, wave_pos) = mix_pulse(mix, (cycles, phase), duty_pattern, (amplitude, period), (edge, pos));
+        (*a).ch2.timer = timer;
+        (*a).ch2.wave_pos = wave_pos;
     }
 }
 
@@ -159,3 +119,35 @@ unsafe fn block_wave(a: *mut GBAudio, cycles: u32, phase: u32, route: u32, mix: 
 #[cfg(test)]
 #[path = "audio_block_tests.rs"]
 mod wave_block_tests;
+
+#[inline(always)]
+unsafe fn mix_pulse(
+    mix: &mut [u32],
+    (cycles, phase): (u32, u32),
+    duty_pattern: *const u8,
+    (amplitude, period): (u32, i32),
+    (mut edge, mut pos): (i32, u32),
+) -> (u32, i32) {
+    let mut last: u32 = 0;
+    let mut end = 0u32;
+    loop {
+        let value: u32 = if *duty_pattern.offset(pos as isize) as i32 != 0 {
+            amplitude
+        } else {
+            amplitude.wrapping_neg()
+        };
+        mix[end as usize] = mix[end as usize].wrapping_add(value.wrapping_sub(last));
+        last = value;
+        if edge > cycles as i32 {
+            break;
+        }
+        end = if edge <= 0 {
+            0
+        } else {
+            phase.wrapping_add(((edge - 1) as u32).wrapping_mul(44100)) >> 22
+        };
+        edge += period;
+        pos = pos.wrapping_add(1) & 7;
+    }
+    (cycles.wrapping_add(period as u32).wrapping_sub(edge as u32), pos as i32)
+}

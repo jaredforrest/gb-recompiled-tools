@@ -40,7 +40,12 @@ pub unsafe extern "C" fn ppu_reset(ppu: *mut GBPPU, ctx: *const GBContext) {
     (*ppu).opri = (if cgb_mode as i32 != 0 { 0 } else { 1 }) as u8;
     latch_scanline_registers(ppu);
     reset_scanline(ppu);
-    reset_palettes(ppu, ctx, cgb_mode, cgb_compat_mode);
+    let palette = match (cgb_mode, cgb_compat_mode) {
+        (true, _) => PaletteMode::Color,
+        (_, true) => PaletteMode::Compatibility,
+        _ => PaletteMode::Mono,
+    };
+    reset_palettes(ppu, ctx, palette);
     sync_lcd_registers(ppu, ctx);
 }
 #[inline(always)]
@@ -70,17 +75,18 @@ unsafe fn reset_scanline(ppu: *mut GBPPU) {
     (*ppu).frame_ready = false;
 }
 
+enum PaletteMode {
+    Color,
+    Compatibility,
+    Mono,
+}
+
 #[inline(always)]
-unsafe fn reset_palettes(
-    ppu: *mut GBPPU,
-    ctx: *const GBContext,
-    cgb_mode: bool,
-    cgb_compat_mode: bool,
-) {
-    if cgb_mode {
+unsafe fn reset_palettes(ppu: *mut GBPPU, ctx: *const GBContext, mode: PaletteMode) {
+    if matches!(mode, PaletteMode::Color) {
         ppu_fill_palette_ram(&raw mut (*ppu).bg_palette_ram as *mut u8, 0x7fff);
         ppu_fill_palette_ram(&raw mut (*ppu).obj_palette_ram as *mut u8, 0x7fff);
-    } else if cgb_compat_mode {
+    } else if matches!(mode, PaletteMode::Compatibility) {
         ppu_load_compatibility_palettes(ppu, ctx);
     } else {
         memset(

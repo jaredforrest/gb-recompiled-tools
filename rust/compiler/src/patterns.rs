@@ -76,8 +76,8 @@ fn simple_loop(bytes: &[u8], pc: u16) -> Option<String> {
                 && (0xc0..0xe0).contains(hi) =>
         {
             let selector = u16::from_le_bytes([*lo, *hi]) - 0xc000;
-            Some(format!("if records(ctx,[{},{},{}],[{dy},{dx}],{selector},{special},\
-                {alternate}){{(*ctx).pc={};return 1;}}",y-128,x-128,flags-128,pc+62))
+            Some(format!("if records(ctx,[{},{},{}],[{dy},{dx}],{selector},[{special},\
+                {alternate}]){{(*ctx).pc={};return 1;}}",y-128,x-128,flags-128,pc+62))
         }
         [0xd1, 0x73, ..] => rows(bytes, pc),
         _ => None,

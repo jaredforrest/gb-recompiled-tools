@@ -103,7 +103,7 @@ unsafe fn replay(wx: u8, wy: u8, lcdc: u8, scx: u8, batched: bool) -> Vec<Vec<u8
             let before = p.framebuffer;
             #[cfg(raster)]
             let before = *p.framebuffer.get();
-            let edges = timing::advance(&raw mut c, n, pass, scx, wx, batched);
+            let edges = timing::advance(&raw mut c, n, (pass, scx, wx), batched);
             #[cfg(raster)]
             raster::finish();
             results.push(timing::snapshot(&p, &io, &before, &edges));

@@ -34,8 +34,10 @@ impl Pair {
             }
         }
     }
-    unsafe fn display(&self, pixels: *const u32, control: bool, align: bool, guest: bool) {
-        self.prepare_lcd(align, guest);
+    unsafe fn display(&self, pixels: *const u32, mode: &str) {
+        let control = mode.ends_with("control");
+        let align = mode.starts_with("aligned");
+        self.prepare_lcd(mode);
         let p = (*self.1).ppu.cast::<GBPPU>();
         let mut counts = [0usize; 3];
         let mut row_counts = [0usize; 2];
@@ -70,7 +72,7 @@ impl Pair {
         );
     }
 
-    unsafe fn prepare_lcd(&self, align: bool, guest: bool) {
+    unsafe fn prepare_lcd(&self, mode: &str) {
         // Alternating nonuniform bitplanes expose fine scroll and palette changes.
         for i in 0..16 {
             self.write(0x8000 + i, if i & 1 == 0 { 0x55 } else { 0x33 });
@@ -79,7 +81,7 @@ impl Pair {
             self.write(0x9800 + i, 0);
         }
         for (a, v) in [(0xff47, 0xe4), (0xff42, 0), (0xff43, 0), (0xff40, 0x91)] {
-            if guest && a == 0xff40 {
+            if mode.starts_with("guest") && a == 0xff40 {
                 self.step(0xe0, 0x40, v);
             } else {
                 self.write(a, v);
@@ -95,7 +97,7 @@ impl Pair {
             }
             println!("line {y} rust={} slots={n}", self.read(0xff44).1);
         }
-        if align {
+        if mode.starts_with("aligned") {
             // Once only, align the start of the next mode 3 using the public STAT register.
             // Advance each machine independently through that edge then finish the line.
             let mut a = 0;

@@ -47,11 +47,8 @@ unsafe extern "C" fn span_store(c: *mut GBContext, addr: u32, p: *mut u8, x: u8)
 #[inline]
 unsafe fn interleave_bytes(
     c: *mut GBContext,
-    n: u32,
-    start: u32,
-    dst: *mut u8,
-    a: *const u8,
-    count: u32,
+    (n, start): (u32, u32),
+    (dst, a, count): (*mut u8, *const u8, u32),
     b: *const u8,
     slot: u32,
 ) {
@@ -83,11 +80,8 @@ unsafe fn interleave_bytes(
 #[inline]
 unsafe fn transfer_bytes(
     c: *mut GBContext,
-    n: u32,
-    start: u32,
-    dst: *mut u8,
-    a: *const u8,
-    count: u32,
+    (n, start): (u32, u32),
+    (dst, a, count): (*mut u8, *const u8, u32),
     kind: u32,
 ) {
     let mut index: u32 = 0;

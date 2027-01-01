@@ -63,8 +63,7 @@ unsafe fn read_replacement(
     file: *mut ::core::ffi::c_void,
     state: *mut GBDataModState,
     index: u32,
-    offset: usize,
-    size: usize,
+    (offset, size): (usize, usize),
 ) -> Result<(), GBDataModStatus> {
     let mut expected: *mut uint8_t = malloc(size) as *mut uint8_t;
     let mut replacement: *mut uint8_t = malloc(size) as *mut uint8_t;

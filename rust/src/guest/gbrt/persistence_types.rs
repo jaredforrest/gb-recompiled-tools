@@ -31,9 +31,7 @@ pub struct GBSavestateFileHeader {
     pub ppu_size: u32,
     pub apu_size: u32,
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct GBSavestateCoreState {
+super::state::timed_state! { GBSavestateCoreState {
     pub af: u16,
     pub bc: u16,
     pub de: u16,
@@ -84,23 +82,7 @@ pub struct GBSavestateCoreState {
     pub hdma: HdmaState,
     pub serial_transfer: SerialTransfer,
     pub rtc: RtcState,
-    pub cycles: u32,
-    pub total_cycles: u64,
-    pub frame_cycles: u32,
-    pub last_sync_cycles: u32,
-    pub run_cycle_budget: u32,
-    pub run_cycle_budget_start: u32,
-    pub frame_done: u8,
-    pub lcd_off_active: u8,
-    pub lcd_off_start_cycles: u32,
-    pub lcd_off_start_frame_cycles: u32,
-    pub frame_lcd_off_cycles: u32,
-    pub frame_lcd_transition_count: u32,
-    pub frame_lcd_off_span_count: u32,
-    pub last_lcd_off_span_cycles: u32,
-    pub total_lcd_off_cycles: u64,
-    pub total_lcd_transition_count: u64,
-    pub total_lcd_off_span_count: u64,
+    @timing
     pub frame_dispatch_fallbacks: u32,
     pub total_dispatch_fallbacks: u64,
     pub total_interpreter_entries: u64,
@@ -111,4 +93,4 @@ pub struct GBSavestateCoreState {
     pub last_unimplemented_addr: u16,
     pub interpreter_hotspots: [GBInterpreterHotspot; 16],
     pub completed_frames: u64,
-}
+} }

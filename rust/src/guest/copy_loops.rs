@@ -67,7 +67,7 @@ unsafe extern "C" fn loop_copy(c: *mut GBContext, wide: i32) {
     if !s3_take(c, ticks.wrapping_mul(n)) {
         return;
     }
-    copy_span(c, to, from, n, dst, src);
+    copy_span(c, to, from, n, (dst, src));
     (*c).de.word = ((*c).de.word as u32).wrapping_add(n) as u16;
     (*c).hl.word = ((*c).hl.word as u32).wrapping_add(n) as u16;
     if wide != 0 {
@@ -146,7 +146,7 @@ unsafe fn copy_dst(c: *mut GBContext, to: u32, mut n: u32) -> Option<(*mut u8, u
 }
 
 #[inline]
-unsafe fn copy_span(c: *mut GBContext, to: u32, from: u32, n: u32, dst: *mut u8, src: *const u8) {
+unsafe fn copy_span(c: *mut GBContext, to: u32, from: u32, n: u32, (dst, src): (*mut u8, *const u8)) {
     // Forward copies can consume bytes written earlier in the same loop.
     // Only disjoint WRAM writes can bypass per-byte stores.
     if to >= 0xc000 && (from.wrapping_add(n) <= to || to.wrapping_add(n) <= from) {

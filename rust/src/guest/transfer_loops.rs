@@ -42,9 +42,9 @@ pub unsafe extern "C" fn global_transfer(c: *mut GBContext, kind: u32, slot: u32
         repeat_stage = 0;
     }
     if kind == INTERLEAVE {
-        interleave_bytes(c, n, start, dst, a, count, b, slot);
+        interleave_bytes(c, (n, start), (dst, a, count), b, slot);
     } else {
-        transfer_bytes(c, n, start, dst, a, count, kind);
+        transfer_bytes(c, (n, start), (dst, a, count), kind);
     };
 }
 const CLEAR: u32 = 1;

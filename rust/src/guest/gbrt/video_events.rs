@@ -59,34 +59,8 @@ unsafe extern "C" fn gbrt_log_oam_write(
     accepted: u8,
     reason: *const ::core::ffi::c_char,
 ) {
-    let frame_index: u64 = if !ctx.is_null() {
-        (*ctx).completed_frames.wrapping_add(1)
-    } else {
-        0
-    };
-    if !gbrt_ppu_trace_enabled_for_frame(ctx, frame_index) {
-        return;
-    }
-    fprintf(
-        (*ctx).ppu_trace_file as *mut ::core::ffi::c_void,
-        b"[OAM-WRITE] frame=%llu cyc=%u pc=%04X bank=%u ly=%u mode=%u addr=%04X val=%02X accepted=%u reason=%s\n\0"
-            as *const u8 as *const ::core::ffi::c_char,
-        frame_index as ::core::ffi::c_ulonglong,
-        (*ctx).frame_cycles,
-        (*ctx).pc as i32,
-        gb_resolve_rom_bank(ctx, (*ctx).pc) as u32,
-        *(*ctx).io.add(0x44) as i32,
-        *(*ctx).io.add(0x41) as i32
-            & 0x3,
-        addr as i32,
-        value as i32,
-        accepted as i32,
-        if !reason.is_null() {
-            reason
-        } else {
-            b"-\0" as *const u8 as *const ::core::ffi::c_char
-        },
-    );
+    log_video_write(ctx, (addr, value), accepted, reason,
+        b"[OAM-WRITE] frame=%llu cyc=%u pc=%04X bank=%u ly=%u mode=%u addr=%04X val=%02X accepted=%u reason=%s\n\0");
 }
 unsafe extern "C" fn gbrt_log_dma_start(ctx: *mut GBContext, source_high: u8) {
     let frame_index: u64 = if !ctx.is_null() {
@@ -117,6 +91,17 @@ unsafe extern "C" fn gbrt_log_vram_write(
     accepted: u8,
     reason: *const ::core::ffi::c_char,
 ) {
+    log_video_write(ctx, (addr, value), accepted, reason,
+        b"[VRAM-WRITE] frame=%llu cyc=%u pc=%04X bank=%u ly=%u mode=%u addr=%04X val=%02X accepted=%u reason=%s\n\0");
+}
+
+unsafe fn log_video_write(
+    ctx: *mut GBContext,
+    (addr, value): (u16, u8),
+    accepted: u8,
+    reason: *const ::core::ffi::c_char,
+    format: &'static [u8],
+) {
     let frame_index: u64 = if !ctx.is_null() {
         (*ctx).completed_frames.wrapping_add(1)
     } else {
@@ -127,8 +112,7 @@ unsafe extern "C" fn gbrt_log_vram_write(
     }
     fprintf(
         (*ctx).ppu_trace_file as *mut ::core::ffi::c_void,
-        b"[VRAM-WRITE] frame=%llu cyc=%u pc=%04X bank=%u ly=%u mode=%u addr=%04X val=%02X accepted=%u reason=%s\n\0"
-            as *const u8 as *const ::core::ffi::c_char,
+        format.as_ptr().cast(),
         frame_index as ::core::ffi::c_ulonglong,
         (*ctx).frame_cycles,
         (*ctx).pc as i32,

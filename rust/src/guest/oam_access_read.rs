@@ -1,14 +1,7 @@
 unsafe extern "C" fn gbrt_oam_read_secondary(a: u16, b: u16, c: u16, d: u16) -> u16 {
     return (b as i32 & (a as i32 | c as i32 | d as i32) | a as i32 & c as i32 & d as i32) as u16;
 }
-unsafe extern "C" fn gbrt_oam_read_tertiary(
-    a: u16,
-    b: u16,
-    c: u16,
-    d: u16,
-    e: u16,
-    variant: u32,
-) -> u16 {
+unsafe fn gbrt_oam_read_tertiary([a, b, c, d, e]: [u16; 5], variant: u32) -> u16 {
     if variant == 1 {
         return (c as i32 | a as i32 & b as i32 & d as i32 & e as i32) as u16;
     }
@@ -19,15 +12,7 @@ unsafe extern "C" fn gbrt_oam_read_tertiary(
     return (c as i32 & (a as i32 | b as i32 | d as i32 | e as i32) | b as i32 & d as i32 & e as i32)
         as u16;
 }
-unsafe extern "C" fn gbrt_oam_read_quaternary_dmg(
-    b: u16,
-    c: u16,
-    d: u16,
-    e: u16,
-    f: u16,
-    g: u16,
-    h: u16,
-) -> u16 {
+unsafe fn gbrt_oam_read_quaternary_dmg([b, c, d, e, f, g, h]: [u16; 7]) -> u16 {
     return (e as i32
         & (h as i32 | g as i32 | !(d as i32) as u16 as i32 & f as i32 | c as i32 | b as i32)
         | c as i32 & g as i32 & h as i32) as u16;
@@ -39,7 +24,7 @@ unsafe extern "C" fn gbrt_trigger_oam_bug_read(ctx: *mut GBContext, address: u16
     commit_at!(ctx, app::barriers::OAM_READ);
     let mut row: size_t = 0;
     let row_valid: bool = gbrt_dmg_accessed_oam_row(ctx, &raw mut row) as bool;
-    trace_oam(ctx, address, row, row_valid, false);
+    trace_oam(ctx, address, row, row_valid, c"read");
     if !row_valid {
         return;
     }
@@ -96,7 +81,7 @@ unsafe fn oam_read_complex(ctx: *mut GBContext, row: size_t) {
     }
     let mut glitched: u16 = 0;
     if row == 0x40 {
-        glitched = gbrt_oam_read_quaternary_dmg(
+        glitched = gbrt_oam_read_quaternary_dmg([
             gbrt_load_oam_word((*ctx).oam, row),
             gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(4)),
             gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(6)),
@@ -104,14 +89,16 @@ unsafe fn oam_read_complex(ctx: *mut GBContext, row: size_t) {
             gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(14)),
             gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(16)),
             gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(32)),
-        );
+        ]);
     } else {
         glitched = gbrt_oam_read_tertiary(
-            gbrt_load_oam_word((*ctx).oam, row),
-            gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(4)),
-            gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(8)),
-            gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(16)),
-            gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(32)),
+            [
+                gbrt_load_oam_word((*ctx).oam, row),
+                gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(4)),
+                gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(8)),
+                gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(16)),
+                gbrt_load_oam_word((*ctx).oam, row.wrapping_sub(32)),
+            ],
             variant,
         );
     }

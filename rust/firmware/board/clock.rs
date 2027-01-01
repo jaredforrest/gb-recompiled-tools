@@ -22,7 +22,10 @@ pub(crate) unsafe fn start_clock(epoch: i64) {
 }
 pub(crate) unsafe fn timestamp(delta: u32, poll: i64) {
     POLL = poll;
-    DUE = (*(&raw mut CLOCK)).as_mut().unwrap().advance(delta);
+    let Some(clock) = (*(&raw mut CLOCK)).as_mut() else {
+        panic!("timestamp requires start_clock");
+    };
+    DUE = clock.advance(delta);
 }
 pub(crate) unsafe fn note_finish(complete: i64) {
     let lag = complete - DUE;

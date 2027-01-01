@@ -26,7 +26,7 @@ pub(crate) mod tile_tests {
                 }
                 let surface = Surface { pixels: pixels.as_mut_ptr(), ly: 0, scy: 0, bgp };
                 let skip = step % 8;
-                blit_tiles(surface, words.as_ptr(), 0, skip as u32, 160, 0, 160);
+                blit_tiles(surface, words.as_ptr(), 0, (skip as u32, 160), (0, 160));
                 assert_eq!(strip.words[..21], words);
                 for (i, &shade) in pixels.iter().enumerate() {
                     let x = i + skip;

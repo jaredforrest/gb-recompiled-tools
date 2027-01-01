@@ -6,8 +6,7 @@ pub(super) unsafe fn advance_interval(
     apu: *mut GBAudio,
     old_div: u16,
     cpu_cycles: u32,
-    double_speed: bool,
-    system_cycle_remainder: u8,
+    (double_speed, system_cycle_remainder): (bool, u8),
 ) {
     if apu.is_null() || (*apu).nr52 as i32 & 0x80 == 0 || cpu_cycles == 0 {
         return;

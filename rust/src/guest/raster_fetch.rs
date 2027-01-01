@@ -100,9 +100,7 @@ unsafe fn paint_fetch(row: Row) {
         surface,
         words.as_ptr(),
         u32::from(row.y) * 160,
-        u32::from(job.scroll & 7),
-        160,
-        row.left.into(),
-        row.right.into(),
+        (u32::from(job.scroll & 7), 160),
+        (row.left.into(), row.right.into()),
     );
 }

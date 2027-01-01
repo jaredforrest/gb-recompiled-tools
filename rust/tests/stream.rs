@@ -38,8 +38,7 @@ mod audio {
         sink: *mut Vec<(u16, u32)>,
         div: u16,
         ticks: u32,
-        double_speed: bool,
-        remainder: u8,
+        (double_speed, remainder): (bool, u8),
     ) {
         assert!(!double_speed);
         assert_eq!(remainder, 0);

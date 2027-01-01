@@ -13,8 +13,7 @@ unsafe fn render_transfer<const TIMING: bool, const PIXELS: bool>(
     p: *mut GBPPU,
     ctx: *const GBContext,
     k: *const LineKey,
-    left: u32,
-    right: u32,
+    (left, right): (u32, u32),
 ) {
     let (cut, first, penalty) = window_cut(k);
     let mut dots = if TIMING {
@@ -73,19 +72,15 @@ unsafe fn blit_layout(layout: TransferLayout, left: u32, right: u32) {
         surface,
         &raw const (*k).data as *const u16,
         base,
-        skip,
-        cut,
-        left,
-        right,
+        (skip, cut),
+        (left, right),
     );
     blit_tiles(
         surface,
         (&raw const (*k).data as *const u16).offset(bg_words as isize),
         base.wrapping_add(cut),
-        first,
-        160u32.wrapping_sub(cut),
-        0,
-        160,
+        (first, 160u32.wrapping_sub(cut)),
+        (0, 160),
     );
 }
 
@@ -145,7 +140,7 @@ unsafe fn transfer_sprites<const TIMING: bool, const PIXELS: bool>(
             break;
         }
         if TIMING {
-            dots = dots.wrapping_add(sprite_dots(p, ctx, layout, trigger, i_0, ordered_sprite));
+            dots = dots.wrapping_add(sprite_dots(p, ctx, layout, trigger, (i_0, ordered_sprite)));
         }
         if PIXELS && !((*k).lcdc as i32 & 0x2 == 0 || *s.add(2) as i32 | *s.add(3) as i32 == 0) {
             let delta: u32 = right_0.wrapping_sub(prev);
@@ -164,8 +159,7 @@ unsafe fn sprite_dots(
     ctx: *const GBContext,
     layout: TransferLayout,
     trigger: u32,
-    i_0: u32,
-    ordered_sprite: u32,
+    (i_0, ordered_sprite): (u32, u32),
 ) -> u32 {
     let TransferLayout { k, cut, first, .. } = layout;
     let mut dots = 0u32;

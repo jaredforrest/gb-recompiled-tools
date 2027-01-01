@@ -1,6 +1,35 @@
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct GBContext {
+// Live and persisted state must keep timing fields in lockstep. Expand them
+// in place so a nested repr(C) struct cannot add padding before or after them.
+macro_rules! timed_state {
+    ($name:ident { $(pub $before:ident: $first:ty,)* @timing $(pub $after:ident: $last:ty,)* }) => {
+        #[derive(Copy, Clone)]
+        #[repr(C)]
+        pub struct $name {
+            $(pub $before: $first,)*
+            pub cycles: u32,
+            pub total_cycles: u64,
+            pub frame_cycles: u32,
+            pub last_sync_cycles: u32,
+            pub run_cycle_budget: u32,
+            pub run_cycle_budget_start: u32,
+            pub frame_done: u8,
+            pub lcd_off_active: u8,
+            pub lcd_off_start_cycles: u32,
+            pub lcd_off_start_frame_cycles: u32,
+            pub frame_lcd_off_cycles: u32,
+            pub frame_lcd_transition_count: u32,
+            pub frame_lcd_off_span_count: u32,
+            pub last_lcd_off_span_cycles: u32,
+            pub total_lcd_off_cycles: u64,
+            pub total_lcd_transition_count: u64,
+            pub total_lcd_off_span_count: u64,
+            $(pub $after: $last,)*
+        }
+    };
+}
+pub(crate) use timed_state;
+
+self::timed_state! { GBContext {
     pub af: AfRegister,
     pub bc: BcRegister,
     pub de: DeRegister,
@@ -44,23 +73,7 @@ pub struct GBContext {
     pub mbc1_multicart: u8,
     pub rtc_mode: u8,
     pub rtc_reg: u8,
-    pub cycles: u32,
-    pub total_cycles: u64,
-    pub frame_cycles: u32,
-    pub last_sync_cycles: u32,
-    pub run_cycle_budget: u32,
-    pub run_cycle_budget_start: u32,
-    pub frame_done: u8,
-    pub lcd_off_active: u8,
-    pub lcd_off_start_cycles: u32,
-    pub lcd_off_start_frame_cycles: u32,
-    pub frame_lcd_off_cycles: u32,
-    pub frame_lcd_transition_count: u32,
-    pub frame_lcd_off_span_count: u32,
-    pub last_lcd_off_span_cycles: u32,
-    pub total_lcd_off_cycles: u64,
-    pub total_lcd_transition_count: u64,
-    pub total_lcd_off_span_count: u64,
+    @timing
     pub div_counter: u16,
     pub tima_reload_pending: u8,
     pub audio_pending_cpu_cycles: u32,
@@ -115,4 +128,4 @@ pub struct GBContext {
     pub trace_file: *mut ::core::ffi::c_void,
     pub trace_entries_enabled: bool,
     pub ppu_trace_file: *mut ::core::ffi::c_void,
-}
+} }

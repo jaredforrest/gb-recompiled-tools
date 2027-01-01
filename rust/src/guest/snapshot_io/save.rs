@@ -47,8 +47,7 @@ pub unsafe extern "C" fn gb_context_save_state_file(
             file,
             &raw const header,
             &raw const core_state,
-            apu_state,
-            apu_state_size,
+            (apu_state, apu_state_size),
         );
     finish_snapshot_write(file, path, apu_state, success)
 }

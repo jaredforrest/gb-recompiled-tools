@@ -73,7 +73,7 @@ fn clips_freeze_vram_and_palette_at_every_alignment() {
                     let color = super::tile_pixel(v[addr], v[addr + 1], 7 - (x % 8) as u8);
                     expected[left + i] = (p.bgp >> (2 * color)) & 3;
                 }
-                assert!(queue_clip(&raw mut p, v.as_ptr(), 0x1800, 248 + skip, 7, width));
+                assert!(queue_clip(&raw mut p, v.as_ptr(), 0x1800, (248 + skip, 7), width));
                 v.fill(0);
                 p.bgp = 0;
                 finish();
@@ -100,10 +100,10 @@ fn clip_overflow_leaves_immediate_path_and_next_frame_available() {
             (*pixels).fill(255);
             for y in 0..CLIPS {
                 p.ly = y as u8;
-                assert!(queue_clip(&raw mut p, vram.as_ptr(), 0x1800, 0, 0, 16));
+                assert!(queue_clip(&raw mut p, vram.as_ptr(), 0x1800, (0, 0), 16));
             }
             p.ly = CLIPS as u8;
-            assert!(!queue_clip(&raw mut p, vram.as_ptr(), 0x1800, 0, 0, 16));
+            assert!(!queue_clip(&raw mut p, vram.as_ptr(), 0x1800, (0, 0), 16));
             finish();
             for row in (&*pixels).chunks_exact(160).take(CLIPS) {
                 assert_eq!(&row[..16], &[3; 16]);

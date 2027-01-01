@@ -89,7 +89,7 @@ unsafe fn read_mod_entries(
         {
             return Err(GB_DATA_MOD_INVALID_ARTIFACT);
         }
-        read_replacement(context, file, state, index, offset, size)?;
+        read_replacement(context, file, state, index, (offset, size))?;
         prior_end = offset.wrapping_add(size);
         total_patch_bytes = total_patch_bytes.wrapping_add(size);
         index = index.wrapping_add(1);

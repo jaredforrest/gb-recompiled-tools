@@ -4,7 +4,7 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
     let y: u32 = (*ppu).ly as u32;
     let bit: u32 = (1) << (y & 31);
     let valid: *mut u32 = (&raw mut clean as *mut u32).offset((y >> 5) as isize);
-    let mut bg = background_is_current(ppu, ctx, r, y, valid, bit);
+    let mut bg = background_is_current(ppu, ctx, r, y, (valid, bit));
     let delta: u32 = (((*ppu).scx as i32 >> 3) - ((*r).key.scx as i32 >> 3) & 31) as u32;
     if delta != 0 && ((*ppu).lcdc as i32 & 0x1 == 0 || delta != 1 && delta != 31) {
         bg = false;
@@ -25,7 +25,7 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
     let active = if different { &raw mut (*r).key } else { key };
     // A valid background already failed the object or palette comparison.
     // Rechecking the whole key cannot produce a hit.
-    update_line_key(ppu, ctx, r, active, key, bg, delta);
+    update_line_key(ppu, ctx, (r, active, key), bg, delta);
     if !(active == key
         && !bg
         && memcmp(
@@ -38,7 +38,7 @@ unsafe extern "C" fn complete_row(ppu: *mut GBPPU, ctx: *mut GBContext, r: *mut 
         if active == key {
             (*r).key = key.read();
         }
-        paint_row(ppu, ctx, r, active, left, right);
+        paint_row(ppu, ctx, r, active, (left, right));
         return;
     }
     replay_row(ppu, r);
@@ -49,8 +49,7 @@ unsafe fn background_is_current(
     ctx: *mut GBContext,
     r: *mut LineResult,
     y: u32,
-    valid: *const u32,
-    bit: u32,
+    (valid, bit): (*const u32, u32),
 ) -> bool {
     let bg: bool = ctx == tracked_video as *mut GBContext
         && *valid & bit as u32 != 0
@@ -99,18 +98,17 @@ unsafe fn paint_row(
     ctx: *mut GBContext,
     r: *mut LineResult,
     active: *mut LineKey,
-    left: u32,
-    right: u32,
+    (left, right): (u32, u32),
 ) {
     let y = u32::from((*ppu).ly);
     ink_dirty(y);
     let surface = Surface::live(ppu);
     #[cfg(raster)]
     if !reuse_fetch_timing(ppu, &*active) {
-        render_transfer::<true, false>(surface, ppu, ctx, active, left, right);
+        render_transfer::<true, false>(surface, ppu, ctx, active, (left, right));
     }
     #[cfg(not(raster))]
-    render_transfer::<true, true>(surface, ppu, ctx, active, left, right);
+    render_transfer::<true, true>(surface, ppu, ctx, active, (left, right));
     #[cfg(raster)]
     raster::push(surface, left, right, false);
     (*r).dots = (*ppu).mode_cycles as u16;

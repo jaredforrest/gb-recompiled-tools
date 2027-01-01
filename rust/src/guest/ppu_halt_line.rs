@@ -25,7 +25,10 @@ unsafe fn halt_line(p: *mut GBPPU, c: *mut GBContext, cycles: u32) -> bool {
     let r = &raw mut saved_lines[(*p).ly as usize];
     (*r).partial = (*r).dots != 0 && !(*r).window && (*r).key.count == 0;
     (*r).dots = 0;
-    let left = straight_transfer(p, c, transfer + tail).unwrap();
+    // State already advanced into DRAW. Retrying the slow path would double-count the line.
+    let Some(left) = straight_transfer(p, c, transfer + tail) else {
+        panic!("plain halted line must complete the committed transfer");
+    };
     let mut rest = finish_draw(p, c, left);
     while rest != 0 {
         rest = tick_hblank(p, c, rest);

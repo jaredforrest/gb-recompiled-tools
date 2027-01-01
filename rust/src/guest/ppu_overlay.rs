@@ -27,9 +27,9 @@ unsafe fn paint_sprite(
         mask &= 255 >> right_0.wrapping_sub(160);
     }
     if flags & 0x80 == 0 && left_0 >= 0 && right_0 <= 160 && mask != 0 {
-        paint_opaque(layout, left_0, mask, lo, hi, pal);
+        paint_opaque(layout, left_0, mask, (lo, hi), pal);
     } else {
-        paint_clipped(layout, left_0, mask, lo, hi, pal, flags);
+        paint_clipped(layout, left_0, mask, (lo, hi), (pal, flags));
     }
     occupied
 }
@@ -57,7 +57,7 @@ unsafe fn reverse_planes(mut lo: u32, mut hi: u32) -> (u32, u32) {
 }
 
 #[inline(always)]
-unsafe fn paint_opaque(layout: TransferLayout, left_0: i32, mask: u32, lo: u32, hi: u32, pal: u32) {
+unsafe fn paint_opaque(layout: TransferLayout, left_0: i32, mask: u32, (lo, hi): (u32, u32), pal: u32) {
     let TransferLayout { surface, base, .. } = layout;
     static mut lanes: [u32; 16] = [
         0, 0x1, 0x100, 0x101, 0x10000, 0x10001, 0x10100, 0x10101, 0x1000000, 0x1000001, 0x1000100,
@@ -94,10 +94,8 @@ unsafe fn paint_clipped(
     layout: TransferLayout,
     left_0: i32,
     mut mask: u32,
-    lo: u32,
-    hi: u32,
-    pal: u32,
-    flags: u32,
+    (lo, hi): (u32, u32),
+    (pal, flags): (u32, u32),
 ) {
     let TransferLayout {
         surface,
