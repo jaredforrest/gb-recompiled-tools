@@ -98,15 +98,15 @@ pub unsafe extern "C" fn gbrt_note_unimplemented_interpreter_opcode(
     (*ctx).last_unimplemented_bank = bank;
     (*ctx).last_unimplemented_addr = addr;
 }
-#[no_mangle]
-pub unsafe extern "C" fn gbrt_note_lcd_transition(
-    ctx: *mut GBContext,
-    lcd_enabled: bool,
-    old_lcdc: u8,
-    new_lcdc: u8,
-    ly: u8,
-    mode: u8,
-) {
+use super::ppu::LcdTransition;
+pub(super) unsafe fn gbrt_note_lcd_transition(ctx: *mut GBContext, event: LcdTransition) {
+    let LcdTransition {
+        lcd_enabled,
+        old_lcdc,
+        new_lcdc,
+        ly,
+        mode,
+    } = event;
     if ctx.is_null() {
         return;
     }

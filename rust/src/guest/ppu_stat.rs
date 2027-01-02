@@ -18,7 +18,6 @@ unsafe extern "C" fn update_stat_deferring_lyc_rise(ppu: *mut GBPPU, ctx: *mut G
 }
 /// The four enabled STAT sources share one interrupt line. Only its rising
 /// edge requests an interrupt, even if the active source changes mid-pulse.
-/// The trace callback accepts this level with the original C boolean ABI.
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub(super) struct StatLine(bool);
@@ -55,15 +54,17 @@ unsafe extern "C" fn check_stat_interrupt(
     if !(*ctx).ppu_trace_file.is_null() {
         gbrt_log_stat_irq_check(
             ctx,
-            reason,
-            (*ppu).ly,
-            (*ppu).mode as u8,
-            (*ppu).stat,
-            source_state_mask,
-            source_enable_mask,
-            active_source_mask,
-            previous_state,
-            current_state,
+            StatCheck {
+                reason,
+                ly: (*ppu).ly,
+                mode: (*ppu).mode as u8,
+                stat: (*ppu).stat,
+                source_state_mask,
+                source_enable_mask,
+                active_source_mask,
+                previous_line_state: previous_state,
+                current_line_state: current_state,
+            },
         );
     }
     if current_state.rose_from(previous_state) {
@@ -79,13 +80,15 @@ unsafe extern "C" fn check_stat_interrupt(
         if !(*ctx).ppu_trace_file.is_null() {
             gbrt_log_stat_irq_request(
                 ctx,
-                reason,
-                (*ppu).ly,
-                (*ppu).mode as u8,
-                (*ppu).stat,
-                active_source_mask,
-                if_before,
-                *(*ctx).io.add(0xf),
+                StatRequest {
+                    reason,
+                    ly: (*ppu).ly,
+                    mode: (*ppu).mode as u8,
+                    stat: (*ppu).stat,
+                    active_source_mask,
+                    if_before,
+                    if_after: *(*ctx).io.add(0xf),
+                },
             );
         }
     }

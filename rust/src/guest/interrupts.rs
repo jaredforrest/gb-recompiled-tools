@@ -50,13 +50,15 @@ pub unsafe extern "C" fn gb_handle_interrupts(ctx: *mut GBContext) {
     };
     gbrt_log_interrupt_service(
         ctx,
-        name.as_ptr(),
-        vector,
-        flags,
-        enabled,
-        bit,
-        return_pc,
-        (*ctx).sp.wrapping_add(2),
+        InterruptService {
+            name: name.as_ptr(),
+            vector,
+            if_before: flags,
+            ie_reg: enabled,
+            interrupt_bit: bit,
+            pc_before: return_pc,
+            sp_before: (*ctx).sp.wrapping_add(2),
+        },
     );
     if bit != 0 {
         *(*ctx).io.add(IRQ_FLAGS) &= !bit;

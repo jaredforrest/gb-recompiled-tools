@@ -22,7 +22,7 @@ panic = "abort"
 level = "warn"
 check-cfg = [
     'cfg(early_mix)', 'cfg(fast_stack)', 'cfg(audio_prefix)', 'cfg(div_stamp)',
-    'cfg(barrier_probe)', 'cfg(video_events)', 'cfg(long_events)',
+    'cfg(barrier_probe)', 'cfg(board_firmware)', 'cfg(video_events)', 'cfg(long_events)',
     'cfg(worker_clip)', 'cfg(deadline_jobs)',
     'cfg(audio_latch)', 'cfg(audio_stream)', 'cfg(audio_worker)', 'cfg(av_commands)',
     'cfg(blank_bus)', 'cfg(cart_psram)', 'cfg(clip_jobs)', 'cfg(driver_stats)',

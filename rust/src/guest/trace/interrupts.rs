@@ -1,16 +1,16 @@
-#[no_mangle]
-pub unsafe extern "C" fn gbrt_log_stat_irq_check(
-    ctx: *mut GBContext,
-    reason: *const ::core::ffi::c_char,
-    ly: u8,
-    mode: u8,
-    stat: u8,
-    source_state_mask: u8,
-    source_enable_mask: u8,
-    active_source_mask: u8,
-    previous_line_state: super::ppu::StatLine,
-    current_line_state: super::ppu::StatLine,
-) {
+use super::ppu::StatCheck;
+pub(super) unsafe fn gbrt_log_stat_irq_check(ctx: *mut GBContext, event: StatCheck) {
+    let StatCheck {
+        reason,
+        ly,
+        mode,
+        stat,
+        source_state_mask,
+        source_enable_mask,
+        active_source_mask,
+        previous_line_state,
+        current_line_state,
+    } = event;
     let frame_index: u64 = if !ctx.is_null() {
         (*ctx).completed_frames.wrapping_add(1)
     } else {
@@ -45,17 +45,17 @@ pub unsafe extern "C" fn gbrt_log_stat_irq_check(
         i32::from(current_line_state.asserted()),
     );
 }
-#[no_mangle]
-pub unsafe extern "C" fn gbrt_log_stat_irq_request(
-    ctx: *mut GBContext,
-    reason: *const ::core::ffi::c_char,
-    ly: u8,
-    mode: u8,
-    stat: u8,
-    active_source_mask: u8,
-    if_before: u8,
-    if_after: u8,
-) {
+use super::ppu::StatRequest;
+pub(super) unsafe fn gbrt_log_stat_irq_request(ctx: *mut GBContext, event: StatRequest) {
+    let StatRequest {
+        reason,
+        ly,
+        mode,
+        stat,
+        active_source_mask,
+        if_before,
+        if_after,
+    } = event;
     let frame_index: u64 = if !ctx.is_null() {
         (*ctx).completed_frames.wrapping_add(1)
     } else {
@@ -86,9 +86,7 @@ pub unsafe extern "C" fn gbrt_log_stat_irq_request(
         if_after as i32,
     );
 }
-#[no_mangle]
-pub unsafe extern "C" fn gbrt_log_interrupt_service(
-    ctx: *mut GBContext,
+struct InterruptService {
     name: *const ::core::ffi::c_char,
     vector: u16,
     if_before: u8,
@@ -96,7 +94,17 @@ pub unsafe extern "C" fn gbrt_log_interrupt_service(
     interrupt_bit: u8,
     pc_before: u16,
     sp_before: u16,
-) {
+}
+unsafe fn gbrt_log_interrupt_service(ctx: *mut GBContext, event: InterruptService) {
+    let InterruptService {
+        name,
+        vector,
+        if_before,
+        ie_reg,
+        interrupt_bit,
+        pc_before,
+        sp_before,
+    } = event;
     let frame_index: u64 = if !ctx.is_null() {
         (*ctx).completed_frames.wrapping_add(1)
     } else {

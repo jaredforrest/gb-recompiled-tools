@@ -6,6 +6,7 @@ export def --env flag [name: string] {
 }
 
 export def --env common [board: bool] {
+    if $board { flag board_firmware }
     validate-video
     if (enabled RASTER) {
         flag raster

@@ -81,14 +81,21 @@ pub unsafe extern "C" fn ppu_write_register(
         0xff68..=0xff6b => write_palette_register(ppu, addr, value),
         _ => {}
     }
+    finish_register_write(ppu, ctx, addr, old_value);
+}
+
+#[inline(always)]
+unsafe fn finish_register_write(ppu: *mut GBPPU, ctx: *mut GBContext, addr: u16, old_value: u8) {
     mirror_register(ppu, ctx, addr);
     gbrt_log_ppu_register_write(
         ctx,
-        addr,
-        old_value,
-        ppu_read_register(ppu, addr),
-        (*ppu).ly,
-        (*ppu).mode as u8,
+        RegisterWrite {
+            addr,
+            old_value,
+            new_value: ppu_read_register(ppu, addr),
+            ly: (*ppu).ly,
+            mode: (*ppu).mode as u8,
+        },
     );
 }
 

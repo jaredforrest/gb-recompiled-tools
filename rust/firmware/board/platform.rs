@@ -1,6 +1,6 @@
 // Waveshare ESP32-S3 ePaper 1.54 V2, InkBoy component ABI.
 use crate::{
-    input::{board_event, Button},
+    input::{board_event, Button, BoardKey, PressMode},
     replay::{Slice, Stats},
     video::ink_rows,
 };
@@ -86,15 +86,6 @@ extern "C" {
     fn fast_display_pending(dev: Handle) -> u32;
     fn fast_display_update(dev: Handle, p: *const u8) -> i32;
     fn board_cycles() -> u32;
-    fn ink_replay(
-        c: *mut GBContext,
-        mode: u32,
-        route: *const Row,
-        count: usize,
-        buf: *mut Slice,
-        capacity: usize,
-        len: *mut u32,
-    ) -> u32;
     fn heap_caps_get_free_size(caps: u32) -> usize;
     fn heap_caps_malloc(bytes: usize, caps: u32) -> Handle;
     fn esp_get_minimum_free_heap_size() -> u32;
@@ -129,8 +120,8 @@ unsafe extern "C" fn board_poll() -> u8 {
         board_event(
             b,
             gpio_get_level(pin) == 0,
-            i == 1,
-            true,
+            if i == 1 { BoardKey::Power } else { BoardKey::Boot },
+            PressMode::Live,
             esp_timer_get_time(),
         );
         if b.stable {
@@ -168,13 +159,11 @@ unsafe extern "C" fn board_begin(_: u32) -> u32 {
 unsafe extern "C" fn board_live() {
     printf(b"LIVE BOOT=A PWR=B both=START\n\0".as_ptr().cast());
 }
-#[no_mangle]
-unsafe extern "C" fn board_report(
+pub(in crate::guest) unsafe fn board_report(
     ctx: *mut GBContext,
     s: &Stats,
     row: u32,
     end: u32,
-    _: u32,
     ticks: u32,
 ) {
     let (misses, accesses) = instruction_bus();

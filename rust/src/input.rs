@@ -100,8 +100,16 @@ pub struct Button {
     change: i64,
     press: i64,
 }
-#[no_mangle]
-pub extern "C" fn board_event(b: &mut Button, down: bool, power: bool, live: bool, t: i64) -> i32 {
+pub enum BoardKey {
+    Boot,
+    Power,
+}
+pub enum PressMode {
+    Live,
+    LongPress,
+}
+pub fn board_event(b: &mut Button, down: bool, key: BoardKey, mode: PressMode, t: i64) -> i32 {
+    let power = matches!(key, BoardKey::Power);
     if b.raw != down {
         b.raw = down;
         b.change = t;
@@ -115,7 +123,7 @@ pub extern "C" fn board_event(b: &mut Button, down: bool, power: bool, live: boo
             return if power { 256 } else { 1024 };
         }
     }
-    if !b.stable || b.handled || (!live && t - b.press < 700000) {
+    if !b.stable || b.handled || (matches!(mode, PressMode::LongPress) && t - b.press < 700000) {
         return 0;
     }
     b.handled = true;
@@ -172,9 +180,19 @@ mod tests {
     #[test]
     fn debounce() {
         let mut b = Button::default();
-        assert_eq!(board_event(&mut b, true, false, false, 0), 0);
-        assert_eq!(board_event(&mut b, true, false, false, 30000), 0);
-        assert_eq!(board_event(&mut b, true, false, false, 730000), 512);
-        assert_eq!(board_event(&mut b, true, false, false, 731000), 0);
+        assert_eq!(board_event(&mut b, true, BoardKey::Boot, PressMode::LongPress, 0), 0);
+        assert_eq!(board_event(&mut b, true, BoardKey::Boot, PressMode::LongPress, 30000), 0);
+        assert_eq!(board_event(&mut b, true, BoardKey::Boot, PressMode::LongPress, 730000), 512);
+        assert_eq!(board_event(&mut b, true, BoardKey::Boot, PressMode::LongPress, 731000), 0);
+    }
+    #[test]
+    fn live_power_triggers_once_per_press() {
+        let mut b = Button::default();
+        let mut event = |down, t| board_event(&mut b, down, BoardKey::Power, PressMode::Live, t);
+        assert_eq!(event(true, 0), 0);
+        assert_eq!(event(true, 29999), 0);
+        assert_eq!(event(true, 30000), 2048);
+        assert_eq!(event(false, 31000), 0);
+        assert_eq!(event(false, 61000), 0);
     }
 }

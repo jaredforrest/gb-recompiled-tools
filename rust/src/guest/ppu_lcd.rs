@@ -2,52 +2,55 @@
 unsafe fn write_lcdc(ppu: *mut GBPPU, ctx: *mut GBContext, value: u8) {
     let old_lcdc = (*ppu).lcdc;
     (*ppu).lcdc = value;
-    if old_lcdc as i32 & 0x80 != 0 && value as i32 & 0x80 == 0 {
-        #[cfg(raster)]
+    if (old_lcdc ^ value) & 0x80 == 0 {
+        return;
+    }
+    let lcd_enabled = value & 0x80 != 0;
+    #[cfg(raster)]
+    if !lcd_enabled {
         raster::finish();
-        (*ppu).ly = 0;
-        (*ppu).scanline = 0;
-        (*ppu).window_line = 0;
-        (*ppu).window_triggered = false;
-        (*ppu).window_y_triggered = false;
-        (*ppu).window_active_line = false;
-        (*ppu).window_rendered_line = false;
-        (*ppu).mode = PPU_MODE_HBLANK;
-        (*ppu).visible_mode = PPU_MODE_HBLANK as u8;
-        (*ppu).stat_irq_mode = PPU_MODE_HBLANK as u8;
-        (*ppu).lcd_startup_phase = LCD_STARTUP_NONE as u8;
-        (*ppu).mode_cycles = 0;
-        (*ppu).mode3_length = 172;
-        (*ppu).hblank_length = 204;
-        (*ppu).frame_ready = false;
-        (*ppu).stat &= !3;
-        *(*ctx).io.add(0x41) = (*ppu).stat;
-        *(*ctx).io.add(0x44) = 0;
-        gbrt_note_lcd_transition(ctx, false, old_lcdc, value, (*ppu).ly, (*ppu).mode as u8);
-    } else if old_lcdc as i32 & 0x80 == 0 && value as i32 & 0x80 != 0 {
-        (*ppu).ly = 0;
-        (*ppu).scanline = 0;
-        (*ppu).window_line = 0;
-        (*ppu).window_triggered = false;
-        (*ppu).window_y_triggered = false;
-        (*ppu).window_active_line = false;
-        (*ppu).window_rendered_line = false;
-        (*ppu).mode = PPU_MODE_HBLANK;
-        (*ppu).visible_mode = PPU_MODE_HBLANK as u8;
-        (*ppu).stat_irq_mode = PPU_MODE_HBLANK as u8;
-        (*ppu).lcd_startup_phase = LCD_STARTUP_MODE0 as u8;
-        (*ppu).mode_cycles = 0;
-        (*ppu).mode3_length = 172;
-        (*ppu).hblank_length = 204;
-        (*ppu).frame_ready = false;
+    }
+    (*ppu).ly = 0;
+    (*ppu).scanline = 0;
+    (*ppu).window_line = 0;
+    (*ppu).window_triggered = false;
+    (*ppu).window_y_triggered = false;
+    (*ppu).window_active_line = false;
+    (*ppu).window_rendered_line = false;
+    (*ppu).mode = PPU_MODE_HBLANK;
+    (*ppu).visible_mode = PPU_MODE_HBLANK as u8;
+    (*ppu).stat_irq_mode = PPU_MODE_HBLANK as u8;
+    (*ppu).lcd_startup_phase = if lcd_enabled {
+        LCD_STARTUP_MODE0 as u8
+    } else {
+        LCD_STARTUP_NONE as u8
+    };
+    (*ppu).mode_cycles = 0;
+    (*ppu).mode3_length = 172;
+    (*ppu).hblank_length = 204;
+    (*ppu).frame_ready = false;
+    if lcd_enabled {
         update_stat(ppu, ctx);
         check_stat_interrupt(
             ppu,
             ctx,
             b"lcd-enable-lyc\0" as *const u8 as *const ::core::ffi::c_char,
         );
-        gbrt_note_lcd_transition(ctx, true, old_lcdc, value, (*ppu).ly, (*ppu).mode as u8);
+    } else {
+        (*ppu).stat &= !3;
+        *(*ctx).io.add(0x41) = (*ppu).stat;
+        *(*ctx).io.add(0x44) = 0;
     }
+    gbrt_note_lcd_transition(
+        ctx,
+        LcdTransition {
+            lcd_enabled,
+            old_lcdc,
+            new_lcdc: value,
+            ly: (*ppu).ly,
+            mode: (*ppu).mode as u8,
+        },
+    );
 }
 /// Called only at dot zero of mode 2, DMG, no enabled STAT source,
 /// tracing or startup, with OAM indexed and a tracked video context.

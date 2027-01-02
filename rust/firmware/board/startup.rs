@@ -97,15 +97,9 @@ unsafe fn replay_route(ctx: *mut GBContext) {
     sample::start(count);
     #[cfg(barrier_probe)]
     barriers::start(count);
-    ink_replay(
-        ctx,
-        0,
-        ROUTE.as_ptr(),
-        ROUTE.len(),
-        trace.cast(),
-        count,
-        &mut len,
-    );
+    // PSRAM contains exactly count uninitialized Slice slots, owned until dump_trace.
+    let slots = core::slice::from_raw_parts_mut(trace.cast(), count);
+    super::super::board::ink_replay(ctx, 0, ROUTE, slots, &mut len);
     assert_eq!(len as usize, count);
     report_workers();
     #[cfg(playout)]

@@ -6,7 +6,7 @@ mod interpreter;
 mod gbrt_data_mod;
 mod gbrt_hash;
 mod ppu;
-#[cfg(target_arch="xtensa")]
+#[cfg(all(target_arch = "xtensa", board_firmware))]
 mod board;
 #[cfg(audio_worker)]
 #[cfg_attr(audio_stream, path = "audio_stream.rs")]

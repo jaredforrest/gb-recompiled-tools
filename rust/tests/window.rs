@@ -10,17 +10,13 @@ use state::*;
 static gbrt_rgb_framebuffer_enabled: bool = false;
 #[no_mangle]
 unsafe extern "C" fn gbrt_hdma_hblank(_: *mut GBContext) {}
-macro_rules! trace_stub {
- ($($name:ident),*) => {$(
-    #[no_mangle] unsafe extern "C" fn $name() {std::process::abort()}
- )*}
+#[no_mangle]
+unsafe extern "C" fn gbrt_log_oam_snapshot(_: *mut GBContext, _: *const core::ffi::c_char) {
+    std::process::abort()
 }
-trace_stub!(
-    gbrt_log_ppu_scanline,
-    gbrt_log_oam_snapshot,
-    gbrt_log_stat_irq_request,
-    gbrt_log_stat_irq_check
-);
+
+#[path = "window/trace.rs"]
+mod gbrt;
 
 #[path = "window/timing.rs"]
 mod timing;
@@ -138,16 +134,6 @@ fn compare_window_timing() {
     });
 }
 
-// The standalone check uses a polling consumer to exercise claim/cancel
-// races independently of task notification latency on the board.
-#[cfg(raster_worker)]
-mod gbrt {
-    pub mod app {
-        pub fn notify_raster() {
-            std::thread::yield_now();
-        }
-    }
-}
 #[cfg(raster_check)]
 fn main() {
     use std::{

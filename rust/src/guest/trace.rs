@@ -22,23 +22,23 @@ pub unsafe extern "C" fn gbrt_log_trace(ctx: *mut GBContext, bank: u16, addr: u1
         );
     }
 }
-#[no_mangle]
-pub unsafe extern "C" fn gbrt_log_ppu_scanline(
-    ctx: *mut GBContext,
-    ly: u8,
-    mode: u8,
-    lcdc: u8,
-    stat: u8,
-    scx: u8,
-    scy: u8,
-    wx: u8,
-    wy: u8,
-    bgp: u8,
-    obp0: u8,
-    obp1: u8,
-    window_line: u8,
-    window_triggered: bool,
-) {
+use super::ppu::Scanline;
+pub(super) unsafe fn gbrt_log_ppu_scanline(ctx: *mut GBContext, event: Scanline) {
+    let Scanline {
+        ly,
+        mode,
+        lcdc,
+        stat,
+        scx,
+        scy,
+        wx,
+        wy,
+        bgp,
+        obp0,
+        obp1,
+        window_line,
+        window_triggered,
+    } = event;
     let frame_index: u64 = if !ctx.is_null() {
         (*ctx).completed_frames.wrapping_add(1)
     } else {
@@ -73,15 +73,15 @@ visible as i32, irq as i32, dots, blank, sprites,
 i32::from(window_triggered),
     );
 }
-#[no_mangle]
-pub unsafe extern "C" fn gbrt_log_ppu_register_write(
-    ctx: *mut GBContext,
-    addr: u16,
-    old_value: u8,
-    new_value: u8,
-    ly: u8,
-    mode: u8,
-) {
+use super::ppu::RegisterWrite;
+pub(super) unsafe fn gbrt_log_ppu_register_write(ctx: *mut GBContext, event: RegisterWrite) {
+    let RegisterWrite {
+        addr,
+        old_value,
+        new_value,
+        ly,
+        mode,
+    } = event;
     let frame_index: u64 = if !ctx.is_null() {
         (*ctx).completed_frames.wrapping_add(1)
     } else {

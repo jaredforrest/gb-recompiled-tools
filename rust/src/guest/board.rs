@@ -1,7 +1,7 @@
 //! Single board task. The callbacks here are synchronous IDF and InkBoy bindings.
 use super::{
     audio::samples,
-    gbrt::{play_slice, s3_halt_cycles, s3_step_cycles},
+    gbrt::{app::board_report, play_slice, s3_halt_cycles, s3_step_cycles},
     state::{GBContext, GBPPU},
 };
 use crate::replay::{Pacer, Row, Slice, Stats};
@@ -10,14 +10,6 @@ extern "C" {
     fn esp_timer_get_time() -> i64;
     fn board_cycles() -> u32;
     fn board_begin(mode: u32) -> u32;
-    fn board_report(
-        ctx: *mut GBContext,
-        stats: *const Stats,
-        row: u32,
-        end: u32,
-        mode: u32,
-        ticks: u32,
-    );
     fn board_live();
     fn board_poll() -> u8;
     fn board_script(mask: u8) -> u8;
@@ -38,19 +30,13 @@ unsafe fn present(ctx: *mut GBContext) {
 
 /// Caller owns the context, a static route, and an exclusive, aligned PSRAM
 /// trace buffer for the duration of the replay. No callback retains the trace.
-#[no_mangle]
-unsafe extern "C" fn ink_replay(
+pub(super) unsafe fn ink_replay(
     ctx: *mut GBContext,
     mode: u32,
-    route: *const Row,
-    count: usize,
-    buffer: *mut Slice,
-    capacity: usize,
-    length: *mut u32,
+    route: &[Row],
+    trace: &mut [core::mem::MaybeUninit<Slice>],
+    length: &mut u32,
 ) -> u32 {
-    let route = core::slice::from_raw_parts(route, count);
-    let trace =
-        core::slice::from_raw_parts_mut(buffer.cast::<core::mem::MaybeUninit<Slice>>(), capacity);
     let mut cursor = 0;
     let mut previous = 0;
     let epoch = now();
@@ -88,7 +74,7 @@ unsafe extern "C" fn ink_replay(
         stats.elapsed = now() - start - stats.paused;
         let ticks = board_cycles().wrapping_sub(start_ticks);
         stats.interpreted = (*ctx).total_interpreter_cycles.wrapping_sub(initial);
-        board_report(ctx, &stats, index as u32 + 1, cursor as u32, mode, ticks);
+        board_report(ctx, &stats, index as u32 + 1, cursor as u32, ticks);
         assert_eq!((*ctx).has_unimplemented_interpreter_opcode, 0);
     }
     *length = cursor as u32;

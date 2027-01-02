@@ -122,19 +122,21 @@ unsafe fn trace_line(ppu: *mut GBPPU, ctx: *mut GBContext) {
     if !(*ctx).ppu_trace_file.is_null() {
         gbrt_log_ppu_scanline(
             ctx,
-            (*ppu).ly,
-            (*ppu).mode as u8,
-            (*ppu).lcdc,
-            (*ppu).stat,
-            (*ppu).scx,
-            (*ppu).scy,
-            (*ppu).wx,
-            (*ppu).wy,
-            (*ppu).bgp,
-            (*ppu).obp0,
-            (*ppu).obp1,
-            (*ppu).window_line,
-            (*ppu).window_triggered,
+            Scanline {
+                ly: (*ppu).ly,
+                mode: (*ppu).mode as u8,
+                lcdc: (*ppu).lcdc,
+                stat: (*ppu).stat,
+                scx: (*ppu).scx,
+                scy: (*ppu).scy,
+                wx: (*ppu).wx,
+                wy: (*ppu).wy,
+                bgp: (*ppu).bgp,
+                obp0: (*ppu).obp0,
+                obp1: (*ppu).obp1,
+                window_line: (*ppu).window_line,
+                window_triggered: (*ppu).window_triggered,
+            },
         );
     }
 }
